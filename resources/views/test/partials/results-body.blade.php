@@ -2,6 +2,8 @@
     $placement = $analysis['placement'];
     $checks = $analysis['checks'];
     $providers = $analysis['providers'];
+    // Sans précision, on considère le test clos (affichage définitif)
+    $testFinished = $isFinished ?? true;
 
     // Motif affiché sur les contrôles sans donnée
     $unavailableReason = $placement['received'] === 0
@@ -260,7 +262,10 @@
                             'inbox' => ['text-emerald-600', 'bg-emerald-50', 'bg-emerald-500', __('messages.results.inbox')],
                             'spam' => ['text-amber-600', 'bg-amber-50', 'bg-amber-500', __('messages.results.spam')],
                             'other' => ['text-blue-600', 'bg-blue-50', 'bg-blue-500', __('messages.results.promotions')],
-                            default => ['text-muted-foreground', 'bg-muted', 'bg-muted-foreground/40', __('messages.results.not_received')],
+                            // Tant que le test court, une boîte muette n'est qu'en retard :
+                            // elle ne devient « non reçue » qu'à l'expiration.
+                            default => ['text-muted-foreground', 'bg-muted', 'bg-muted-foreground/40',
+                                __($testFinished ? 'messages.results.not_received' : 'messages.results.not_yet_received')],
                         })
                         <div class="flex items-center gap-4 border border-border rounded-xl p-4 bg-card">
                             @include('test.partials.provider-icon', ['provider' => $row['provider']])
@@ -271,6 +276,9 @@
                                         @include('test.partials.provider-flag', ['provider' => $row['provider']])
                                     </div>
                                     <span class="inline-flex items-center gap-1 text-sm font-medium shrink-0 {{ $tone[0] }} {{ $tone[1] }} px-2.5 py-0.5 rounded-full">
+                                        @if ($row['placement'] === 'missing' && ! $testFinished)
+                                            <span class="w-2 h-2 rounded-full bg-muted-foreground animate-pulse" aria-hidden="true"></span>
+                                        @endif
                                         {{ $tone[3] }}
                                     </span>
                                 </div>

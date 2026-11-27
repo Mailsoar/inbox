@@ -152,7 +152,7 @@
         @endif
 
         <div class="space-y-6">
-            @include('test.partials.results-body', ['test' => $test, 'analysis' => $analysis])
+            @include('test.partials.results-body', ['test' => $test, 'analysis' => $analysis, 'isFinished' => $isFinished])
         </div>
 
         {{-- Relancer un test : l'action qui suit naturellement la lecture --}}
