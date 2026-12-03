@@ -1,4 +1,5 @@
-@extends('layouts.public')
+{{-- La version standalone (iframe sur mailsoar.com) ne garde que l'attente et les résultats --}}
+@extends(($standalone ?? false) ? 'layouts.standalone' : 'layouts.public')
 
 @section('title', ($hasResults ? __('messages.results.title') : __('messages.results.test_progress')) . ' — ' . $test->unique_id)
 
@@ -7,13 +8,23 @@
 @endsection
 
 @section('content')
-<div class="max-w-3xl mx-auto px-4 py-10 sm:py-16">
+@php
+    $standalone = $standalone ?? false;
+    // En standalone, le suivi reste dans l'iframe et garde la langue choisie
+    // par la page hôte (pas de session de langue).
+    $trackUrl = $standalone
+        ? route('standalone.track', $test->unique_id) . '?lang=' . app()->getLocale() . '&'
+        : route('test.track', $test->unique_id) . '?';
+@endphp
+<div class="max-w-3xl mx-auto px-4 {{ $standalone ? 'py-4' : 'py-10 sm:py-16' }}">
 
     @if (! $hasResults)
         {{-- ══════════ ATTENTE ══════════ --}}
+        @unless ($standalone)
         <div class="flex justify-center mb-8">
             @include('partials.logo', ['class' => 'h-10 w-auto'])
         </div>
+        @endunless
 
         <div class="flex flex-col items-center w-full">
 
@@ -96,15 +107,18 @@
                 <div data-feed-pending class="hidden px-4 py-2 border-t border-border text-xs text-muted-foreground"></div>
             </div>
 
-            <a data-partial href="{{ route('test.track', $test->unique_id) }}?partial=1"
+            <a data-partial href="{{ $trackUrl }}partial=1"
                class="{{ $test->results->isNotEmpty() ? '' : 'hidden' }} mt-4 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2">
                 {{ __('messages.test.see_partial_now') }}
             </a>
 
-            {{-- Rappel : la page peut être quittée puis rouverte --}}
+            {{-- Rappel : la page peut être quittée puis rouverte. Pas en
+                 standalone : recharger la page hôte relance un nouveau test. --}}
+            @unless ($standalone)
             <p class="mt-6 text-xs text-muted-foreground text-center max-w-sm">
                 {{ __('messages.test.bookmark_hint') }}
             </p>
+            @endunless
         </div>
     @else
         {{-- ══════════ RÉSULTATS ══════════ --}}
@@ -122,12 +136,14 @@
                 </p>
             </div>
             {{-- Sobre en haut : l'action principale de cette page, ce sont les résultats --}}
+            @unless ($standalone)
             <a href="{{ route('home') }}" class="btn-outline btn-md gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                 </svg>
                 {{ __('messages.home.create_test') }}
             </a>
+            @endunless
         </div>
 
         @if (! $isFinished)
@@ -152,10 +168,11 @@
         @endif
 
         <div class="space-y-6">
-            @include('test.partials.results-body', ['test' => $test, 'analysis' => $analysis, 'isFinished' => $isFinished])
+            @include('test.partials.results-body', ['test' => $test, 'analysis' => $analysis, 'isFinished' => $isFinished, 'standalone' => $standalone])
         </div>
 
         {{-- Relancer un test : l'action qui suit naturellement la lecture --}}
+        @unless ($standalone)
         <div class="flex justify-center mt-10">
             <a href="{{ route('home') }}" class="btn-primary btn-lg gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -164,6 +181,7 @@
                 {{ __('messages.results.run_another_test') }}
             </a>
         </div>
+        @endunless
     @endif
 </div>
 @endsection
@@ -194,8 +212,19 @@
 @endpush
 @endif
 
-{{-- Popup Calendly : chargée uniquement quand les résultats sont affichés --}}
-@if ($hasResults)
+{{-- Standalone : la page hôte est prévenue de l'affichage des résultats --}}
+@if ($hasResults && ($standalone ?? false))
+@push('scripts')
+<script>
+    if (window.InboxStandalone) {
+        window.InboxStandalone.notify({ type: 'inbox:results_shown', testId: @json($test->unique_id) });
+    }
+</script>
+@endpush
+@endif
+
+{{-- Popup Calendly : chargée uniquement quand les résultats sont affichés, hors standalone --}}
+@if ($hasResults && ! ($standalone ?? false))
 @push('head')
 <link rel="stylesheet" href="https://assets.calendly.com/assets/external/widget.css">
 <style>

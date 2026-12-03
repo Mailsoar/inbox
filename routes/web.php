@@ -332,6 +332,22 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
 
 /*
 |--------------------------------------------------------------------------
+| Version standalone, intégrée en iframe sur mailsoar.com
+|--------------------------------------------------------------------------
+| Formulaire, attente puis résultats, sans en-tête, pied de page ni GTM.
+| La création passe par le même POST /test que le site : mêmes données,
+| même alerte Slack, même admin.
+*/
+
+Route::middleware('standalone')->prefix('standalone')->group(function () {
+    Route::get('/', [HomeController::class, 'standalone'])->name('standalone.home');
+    Route::get('/{trackingId}', [TestController::class, 'trackStandalone'])
+        ->where('trackingId', 'MS-[A-Za-z0-9]{6}')
+        ->name('standalone.track');
+});
+
+/*
+|--------------------------------------------------------------------------
 | Suivi public d'un test — URL courte et partageable : /MS-XXXXXX
 |--------------------------------------------------------------------------
 | Déclarée en dernier, et contrainte au format de l'identifiant, pour ne

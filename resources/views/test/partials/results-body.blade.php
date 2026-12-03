@@ -118,7 +118,8 @@
     </div>
 </div>
 
-{{-- Parler à un expert --}}
+{{-- Parler à un expert (absent de la version standalone) --}}
+@unless ($standalone ?? false)
 <div class="border border-primary/20 rounded-2xl p-6 bg-primary/5 flex flex-col sm:flex-row items-center justify-between gap-4">
     <div class="flex items-start gap-3">
         <div class="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0">
@@ -140,6 +141,7 @@
         </svg>
     </a>
 </div>
+@endunless
 
 {{-- Conformité technique : SPF, DKIM, DMARC --}}
 @php

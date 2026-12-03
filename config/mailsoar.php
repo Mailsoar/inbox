@@ -157,4 +157,18 @@ return [
         'MAILSOAR_EXPERT_URL',
         'https://calendly.com/pierre-mailsoar/talk-expert-test-deliverability'
     ),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Version standalone (/standalone), intégrée en iframe sur mailsoar.com
+    |--------------------------------------------------------------------------
+    | Origines autorisées à afficher le test en iframe (CSP frame-ancestors),
+    | séparées par des espaces.
+    */
+    'standalone' => [
+        'frame_ancestors' => env(
+            'STANDALONE_FRAME_ANCESTORS',
+            'https://mailsoar.com https://www.mailsoar.com'
+        ),
+    ],
 ];

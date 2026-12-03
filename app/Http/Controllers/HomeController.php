@@ -26,6 +26,25 @@ class HomeController extends Controller
         ]);
     }
 
+    /**
+     * Version standalone du formulaire, intégrée en iframe sur mailsoar.com.
+     * La langue vient de l'URL de l'iframe (?lang=fr|en), sans redirection :
+     * c'est la page hôte qui la choisit.
+     */
+    public function standalone(Request $request, PublicTestPreview $preview)
+    {
+        $language = in_array($request->query('lang'), ['fr', 'en'], true)
+            ? $request->query('lang')
+            : $this->detectLanguage($request);
+        app()->setLocale($language);
+
+        return view('welcome', [
+            'trackingId' => $preview->trackingId(),
+            'seedList' => $preview->seedList(),
+            'standalone' => true,
+        ]);
+    }
+
     private function detectLanguage(Request $request)
     {
         $acceptLanguage = $request->header('Accept-Language');

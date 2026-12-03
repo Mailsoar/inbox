@@ -1,4 +1,5 @@
-@extends('layouts.public')
+{{-- La version standalone (iframe sur mailsoar.com) ne garde que le formulaire --}}
+@extends(($standalone ?? false) ? 'layouts.standalone' : 'layouts.public')
 
 @section('title')
 @if(app()->getLocale() === 'fr')
@@ -48,11 +49,12 @@ Inbox — Free email inbox placement test by MailSoar
 @endphp
 
 @section('content')
-<div class="max-w-3xl mx-auto px-4 py-10 sm:py-16">
+<div class="max-w-3xl mx-auto px-4 {{ ($standalone ?? false) ? 'py-4' : 'py-10 sm:py-16' }}">
 
     {{-- ══════════ ÉTAT 1 : préparation et lancement ══════════ --}}
     <section data-state="idle">
 
+        @unless ($standalone ?? false)
         <div class="flex justify-center mb-6">
             @include('partials.logo', ['class' => 'h-10 w-auto'])
         </div>
@@ -99,6 +101,7 @@ Inbox — Free email inbox placement test by MailSoar
                 </div>
             @endforeach
         </div>
+        @endunless
 
         <div class="card p-6 sm:p-8 shadow-sm">
 
@@ -228,6 +231,9 @@ Inbox — Free email inbox placement test by MailSoar
         'siteKey' => config('services.recaptcha.site_key'),
         'seeds' => $seedList,
         'locale' => app()->getLocale(),
+        // Le suivi reste dans la version d'où le test est lancé
+        'trackBase' => ($standalone ?? false) ? '/standalone/' : '/',
+        'standalone' => (bool) ($standalone ?? false),
     ];
     $jsLabels = [
         'creating' => __('messages.test.creating_test'),
@@ -316,8 +322,12 @@ Inbox — Free email inbox placement test by MailSoar
                 return;
             }
 
+            if (CFG.standalone && window.InboxStandalone) {
+                window.InboxStandalone.notify({ type: 'inbox:test_created', testId: data.test_id });
+            }
+
             // Le suivi vit à son URL propre : l'actualisation ne perd rien.
-            window.location.href = '/' + data.test_id + '?lang=' + CFG.locale;
+            window.location.href = CFG.trackBase + data.test_id + '?lang=' + CFG.locale;
         } catch (error) {
             errorBox.textContent = error.message || 'Network error';
             errorBox.classList.remove('hidden');

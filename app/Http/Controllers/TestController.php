@@ -313,6 +313,25 @@ class TestController extends Controller
             app()->setLocale(session('language', $this->detectLanguage($request)));
         }
 
+        return $this->renderTrack($request, $trackingId, false);
+    }
+
+    /**
+     * Même page de suivi, dans la version standalone intégrée en iframe :
+     * attente puis résultats, sans rien autour.
+     */
+    public function trackStandalone(Request $request, $trackingId)
+    {
+        $language = in_array($request->query('lang'), ['fr', 'en'], true)
+            ? $request->query('lang')
+            : $this->detectLanguage($request);
+        app()->setLocale($language);
+
+        return $this->renderTrack($request, $trackingId, true);
+    }
+
+    private function renderTrack(Request $request, string $trackingId, bool $standalone)
+    {
         $test = Test::where('unique_id', $trackingId)
             ->with(['emailAccounts', 'results'])
             ->firstOrFail();
@@ -336,6 +355,7 @@ class TestController extends Controller
             // sa copie, les cartes s'affichent en attente plutôt qu'à vide.
             // Sans email reçu, le diagnostic n'a pas démarré : rien à attendre.
             'analysisPending' => $showResults && $test->results->isNotEmpty() && $test->domain_analyzed_at === null,
+            'standalone' => $standalone,
         ]);
     }
 
