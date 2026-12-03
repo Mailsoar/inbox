@@ -165,7 +165,21 @@
                         {{-- Folder Mapping --}}
                         <div class="mb-4">
                             <h6>Mapping des dossiers</h6>
-                            <p class="text-muted small">Indiquez les noms exacts des dossiers dans ce compte email</p>
+                            @php
+                                $autoDetectedFolders = $emailAccount->provider !== 'gmail' && (
+                                    $detectionData['existing_mappings']->where('folder_type', 'spam')->isNotEmpty()
+                                    || isset($detectionData['suggested_mapping'][1])
+                                );
+                            @endphp
+                            @if($autoDetectedFolders)
+                                <div class="alert alert-success py-2 small">
+                                    <i class="fas fa-magic"></i>
+                                    <strong>Dossiers détectés automatiquement.</strong>
+                                    Vous n'avez rien à changer : cliquez simplement sur le bouton en bas de la page pour valider.
+                                </div>
+                            @else
+                                <p class="text-muted small">Indiquez les noms exacts des dossiers dans ce compte email</p>
+                            @endif
                             
                             {{-- Main folders --}}
                             <div id="mainFolders">

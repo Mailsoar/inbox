@@ -218,6 +218,9 @@ class EmailAccountController extends Controller
                         'connection_status' => 'success',
                         'last_connection_check' => now(),
                     ]);
+
+                    // Détecter automatiquement Boîte de réception / Spam
+                    \App\Services\FolderRoleDetector::autoConfigure($account);
                     
                     session()->flash('success', 'Connexion vérifiée avec succès. Veuillez finaliser la configuration du compte.');
                     
@@ -229,7 +232,8 @@ class EmailAccountController extends Controller
                 } else {
                     $account->update(['connection_status' => 'failed']);
                     
-                    session()->flash('warning', 'Compte créé mais la connexion a échoué : ' . ($testResult['error'] ?? 'Erreur inconnue'));
+                    $error = $testResult['error'] ?? $testResult['message'] ?? 'Erreur inconnue';
+                    session()->flash('warning', 'Compte créé mais la connexion a échoué : ' . $error . $this->connectionHint($account, $error));
                     
                     return response()->view('admin.email-accounts.redirect', [
                         'url' => route('admin.email-accounts.edit', $account),
@@ -310,6 +314,34 @@ class EmailAccountController extends Controller
         return redirect()
             ->route('admin.email-accounts.index')
             ->with('success', 'Compte email mis à jour avec succès.');
+    }
+
+    /**
+     * Conseil affiché quand la connexion IMAP échoue, selon le fournisseur.
+     */
+    private function connectionHint(EmailAccount $account, string $error): string
+    {
+        $domain = strtolower(substr(strrchr($account->email, '@') ?: '', 1));
+        $authFailed = stripos($error, 'authentication failed') !== false
+            || stripos($error, 'AUTHENTICATIONFAILED') !== false
+            || stripos($error, 'LOGIN failed') !== false;
+
+        if (str_starts_with($domain, 'gmx.') || in_array($domain, ['web.de'])) {
+            return ' — GMX / Web.de : l\'accès IMAP est désactivé par défaut. Activez-le dans le webmail '
+                . '(Paramètres → POP3 & IMAP → « Autoriser l\'accès via POP3 et IMAP »), puis réessayez. '
+                . 'Si la validation en deux étapes est activée, utilisez un mot de passe d\'application.';
+        }
+
+        if (in_array($domain, ['proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me'])) {
+            return ' — Proton Mail ne propose pas d\'accès IMAP direct : il faut passer par Proton Mail Bridge.';
+        }
+
+        if ($authFailed) {
+            return ' — Identifiants refusés par le serveur. Vérifiez que l\'accès IMAP est activé chez le fournisseur '
+                . 'et utilisez un mot de passe d\'application si la double authentification est active.';
+        }
+
+        return '';
     }
 
     public function destroy(EmailAccount $emailAccount)
@@ -603,8 +635,35 @@ class EmailAccountController extends Controller
                 $detectionData['detected_antispam'] = null;
             }
             
+            // Les dossiers déjà mappés doivent toujours figurer dans la liste
+            foreach ($detectionData['existing_mappings'] as $mapping) {
+                if (!in_array($mapping->folder_name, $detectionData['folders'], true)) {
+                    $detectionData['folders'][] = $mapping->folder_name;
+                }
+            }
+
             // 4. Suggérer un mapping de dossiers
-            if ($detectionData['detected_antispam']) {
+            // En priorité : détection fiable via les attributs IMAP (\Junk)
+            if ($emailAccount->provider !== 'gmail' && $detectionData['existing_mappings']->isEmpty()) {
+                try {
+                    $roles = \App\Services\FolderRoleDetector::detectForAccount($emailAccount);
+                    if ($roles && $roles['spam']) {
+                        foreach (['inbox', 'spam'] as $role) {
+                            if (!in_array($roles[$role], $detectionData['folders'], true)) {
+                                $detectionData['folders'][] = $roles[$role];
+                            }
+                        }
+                        $detectionData['suggested_mapping'] = [
+                            ['folder_type' => 'inbox', 'folder_name' => $roles['inbox'], 'display_name' => 'Boîte de réception'],
+                            ['folder_type' => 'spam', 'folder_name' => $roles['spam'], 'display_name' => 'Spam/Indésirables'],
+                        ];
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Special-use folder detection failed', ['error' => $e->getMessage()]);
+                }
+            }
+
+            if ($detectionData['detected_antispam'] && empty($detectionData['suggested_mapping'])) {
                 try {
                     $detectionData['suggested_mapping'] = $this->suggestFolderMapping(
                         $detectionData['folders'], 
@@ -1033,7 +1092,7 @@ class EmailAccountController extends Controller
                 foreach ($folders as $folder) {
                     $lower = strtolower($folder);
                     if ($lower === 'junk email' || $lower === 'junk' || $lower === 'courrier indésirable') {
-                        $mapping['spam'] = $folder;
+                        $defaultMapping['spam'] = $folder;
                         break;
                     }
                 }
@@ -1043,7 +1102,7 @@ class EmailAccountController extends Controller
                 foreach ($folders as $folder) {
                     $lower = strtolower($folder);
                     if ($lower === 'bulk mail' || $lower === 'spam') {
-                        $mapping['spam'] = $folder;
+                        $defaultMapping['spam'] = $folder;
                         break;
                     }
                 }

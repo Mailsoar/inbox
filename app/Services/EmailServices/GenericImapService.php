@@ -595,6 +595,22 @@ class GenericImapService extends BaseEmailService
     }
     
     /**
+     * Liste brute des dossiers avec leurs attributs IMAP (\Junk, \Sent…),
+     * utilisée pour détecter automatiquement le dossier spam.
+     *
+     * @return array<string, array{delimiter: string, flags: array}>
+     */
+    public function listFoldersWithFlags(): array
+    {
+        $this->connect();
+        try {
+            return $this->client->getConnection()->folders('', '*')->validatedData();
+        } finally {
+            $this->disconnect();
+        }
+    }
+
+    /**
      * Get all folders recursively, including subfolders
      */
     private function getAllFoldersRecursively(): array

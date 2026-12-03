@@ -305,6 +305,9 @@ class OAuthController extends Controller
                         'account_id' => $emailAccount->id,
                         'email' => $emailAccount->email
                     ]);
+
+                    // Détecter automatiquement Boîte de réception / Spam
+                    \App\Services\FolderRoleDetector::autoConfigure($emailAccount);
                 } else {
                     Log::warning('Connection still failing after token refresh', [
                         'account_id' => $emailAccount->id,

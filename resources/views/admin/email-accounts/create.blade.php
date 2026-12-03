@@ -327,6 +327,8 @@
                         </div>
                     </div>
                     
+                    <div class="alert alert-warning mt-3" id="provider-instructions" style="display: none;"></div>
+
                     <div class="alert alert-info mt-3">
                         <i class="fas fa-info-circle"></i> 
                         <strong>Astuce :</strong> Sélectionnez votre fournisseur pour configurer automatiquement les paramètres IMAP.
@@ -426,6 +428,7 @@ function updateImapSettings() {
         document.getElementById('imap_port').value = '993';
         document.getElementById('imap_encryption').value = 'ssl';
         providerHint.style.display = 'none';
+        showProviderInstructions(null);
         providerLogo.style.display = 'none';
         autoConfigBadge.style.display = 'none';
         hostAutoBadge.style.display = 'none';
@@ -441,12 +444,19 @@ function updateImapSettings() {
         this.src = '/images/providers/generic.svg';
     };
     providerLogo.style.display = 'block';
+    showProviderInstructions(provider);
     
     // Only auto-fill if it's not custom configuration
     if (provider.name !== 'custom') {
-        document.getElementById('imap_host').value = provider.imap_host;
-        document.getElementById('imap_port').value = provider.imap_port;
-        document.getElementById('imap_encryption').value = provider.encryption;
+        const port = String(provider.imap_port || 993);
+        let encryption = (provider.imap_encryption || '').toLowerCase();
+        if (encryption === 'starttls') encryption = 'tls';
+        if (!['ssl', 'tls', 'none'].includes(encryption)) {
+            encryption = port === '993' ? 'ssl' : 'tls';
+        }
+        document.getElementById('imap_host').value = providerHostFor(provider);
+        document.getElementById('imap_port').value = port;
+        document.getElementById('imap_encryption').value = encryption;
         
         // Show auto-configuration indicators
         autoConfigBadge.style.display = 'inline';
@@ -478,7 +488,7 @@ function suggestProvider() {
     
     // Find provider that supports this domain
     const suggestedProvider = imapProviders.find(provider => 
-        provider.common_domains && provider.common_domains.includes(domain)
+        Array.isArray(provider.domains) && provider.domains.includes(domain)
     );
     
     if (suggestedProvider) {
@@ -492,6 +502,35 @@ function suggestProvider() {
     // Analyze MX records for account type recommendation
     analyzeMxRecords(emailInput.value);
 }
+
+// Certains fournisseurs ont un serveur différent selon le domaine
+function providerHostFor(provider) {
+    const email = document.getElementById('imap_email').value || '';
+    const domain = (email.split('@')[1] || '').toLowerCase();
+    if (provider.name === 'gmx' && domain && !['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch'].includes(domain)) {
+        return 'imap.gmx.com'; // GMX international (gmx.com, gmx.fr, gmx.us…)
+    }
+    return provider.imap_host || '';
+}
+
+function showProviderInstructions(provider) {
+    const box = document.getElementById('provider-instructions');
+    if (!provider || !provider.instructions) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+    box.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <strong>' + provider.display_name + ' :</strong> ';
+    box.appendChild(document.createTextNode(provider.instructions));
+    box.style.display = 'block';
+}
+
+// Garder port et chiffrement cohérents (993 = SSL/TLS, 143 = STARTTLS)
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('imap_port').addEventListener('change', function() {
+        document.getElementById('imap_encryption').value = this.value === '993' ? 'ssl' : 'tls';
+    });
+});
 
 function showAutoDetectionAlert(providerName, domain) {
     // Create a temporary alert
