@@ -45,4 +45,16 @@ class ProviderDetectionCacheTest extends TestCase
 
         $this->assertSame('Google Mail', EmailHelper::detectProviderFromEmail('a@gmail.com'));
     }
+
+    public function test_an_unknown_domain_is_retried_after_ten_minutes(): void
+    {
+        // « Aucun fournisseur » peut venir d'une panne DNS : gardé 10 min, pas 6 h (revue r14)
+        $this->assertNull(EmailHelper::detectProviderFromEmail('a@unknown-domain.invalid'));
+        EmailProvider::withoutEvents(fn () => EmailProvider::create(['name' => 'acme', 'display_name' => 'Acme',
+            'domains' => ['unknown-domain.invalid'], 'is_active' => true]));
+
+        $this->assertNull(EmailHelper::detectProviderFromEmail('a@unknown-domain.invalid'));
+        $this->travel(11)->minutes();
+        $this->assertSame('Acme', EmailHelper::detectProviderFromEmail('a@unknown-domain.invalid'));
+    }
 }

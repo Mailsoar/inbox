@@ -85,15 +85,15 @@ class EmailHelper
 
         // Appelé pour chaque boîte à chaque poll de la page publique : le résultat par domaine est
         // gardé 6 h (une résolution MX par domaine), invalidé quand un fournisseur change (T-048).
-        // '' marque « aucun fournisseur » : Cache::remember ne garde pas null.
+        // '' marque « aucun fournisseur » : gardé 10 min seulement, une panne DNS passagère ne
+        // fige pas un mauvais libellé pour 6 h (revue r14).
         $key = 'provider_detect:'.EmailProvider::cacheVersion().':'.md5($domain);
-        $detected = self::$detected[$key] ??= Cache::remember($key, 6 * 3600, fn () => self::detectProvider($domain) ?? '');
+        // Pas de mémo statique : dans le démon il survivrait aux durées du cache (revue r14)
+        $detected = Cache::get($key) ?? tap(self::detectProvider($domain) ?? '',
+            fn (string $found) => Cache::put($key, $found, $found === '' ? 600 : 6 * 3600));
 
         return $detected === '' ? null : $detected;
     }
-
-    /** @var array<string, string> mémo de la requête en cours */
-    private static array $detected = [];
 
     private static function detectProvider(string $domain): ?string
     {

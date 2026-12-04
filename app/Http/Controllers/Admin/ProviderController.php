@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EmailProvider;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class ProviderController extends Controller
 {
@@ -277,76 +276,5 @@ class ProviderController extends Controller
             'success' => $overallSuccess,
             'message' => implode("\n", $messages),
         ]);
-    }
-
-    /**
-     * Réinitialiser les providers avec les valeurs par défaut
-     */
-    public function reset()
-    {
-        DB::transaction(function () {
-            // Supprimer les providers existants (sauf ceux avec des comptes)
-            EmailProvider::whereDoesntHave('emailAccounts')->delete();
-
-            // Recréer les providers par défaut
-            $defaults = [
-                [
-                    'name' => 'gmail',
-                    'display_name' => 'Gmail',
-                    'provider_type' => 'b2c',
-                    'imap_host' => 'imap.gmail.com',
-                    'imap_port' => 993,
-                    'imap_encryption' => 'ssl',
-                    'smtp_host' => 'smtp.gmail.com',
-                    'smtp_port' => 587,
-                    'smtp_encryption' => 'tls',
-                    'supports_oauth' => true,
-                    'oauth_provider' => 'google',
-                    'requires_app_password' => true,
-                    'domains' => ['gmail.com', 'googlemail.com'],
-                    'mx_patterns' => ['google.com', 'googlemail.com'],
-                ],
-                [
-                    'name' => 'outlook',
-                    'display_name' => 'Outlook / Hotmail',
-                    'provider_type' => 'b2c',
-                    'imap_host' => 'outlook.office365.com',
-                    'imap_port' => 993,
-                    'imap_encryption' => 'ssl',
-                    'smtp_host' => 'smtp.office365.com',
-                    'smtp_port' => 587,
-                    'smtp_encryption' => 'tls',
-                    'supports_oauth' => true,
-                    'oauth_provider' => 'microsoft',
-                    'requires_app_password' => false,
-                    'domains' => ['outlook.com', 'hotmail.com', 'live.com', 'msn.com'],
-                    'mx_patterns' => ['outlook.com', 'hotmail.com'],
-                ],
-                [
-                    'name' => 'yahoo',
-                    'display_name' => 'Yahoo Mail',
-                    'provider_type' => 'b2c',
-                    'imap_host' => 'imap.mail.yahoo.com',
-                    'imap_port' => 993,
-                    'imap_encryption' => 'ssl',
-                    'smtp_host' => 'smtp.mail.yahoo.com',
-                    'smtp_port' => 587,
-                    'smtp_encryption' => 'tls',
-                    'supports_oauth' => false,
-                    'requires_app_password' => true,
-                    'domains' => ['yahoo.com', 'yahoo.fr', 'ymail.com'],
-                    'mx_patterns' => ['yahoo.com', 'yahoodns.net'],
-                ],
-            ];
-
-            foreach ($defaults as $provider) {
-                EmailProvider::firstOrCreate(
-                    ['name' => $provider['name']],
-                    $provider
-                );
-            }
-        });
-
-        return response()->json(['success' => true]);
     }
 }

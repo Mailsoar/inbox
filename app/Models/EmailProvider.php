@@ -5,23 +5,35 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class EmailProvider extends Model
 {
     /**
      * Version des caches tirés de cette table (détection de fournisseur par domaine, T-048) :
-     * changer un fournisseur change la version, les anciennes entrées ne sont plus lues.
+     * changer un fournisseur change la version, les anciennes entrées ne sont plus lues. Jeton au
+     * hasard plutôt que compteur : un cache vidé ne retombe pas sur une version déjà servie (revue r14).
      */
-    public static function cacheVersion(): int
+    public static function cacheVersion(): string
     {
-        return (int) Cache::rememberForever('email_providers:version', fn () => 1);
+        return (string) Cache::rememberForever('email_providers:version', fn () => Str::random(12));
+    }
+
+    /**
+     * Nouvelle version, après le commit : écrite dans la transaction, une requête concurrente
+     * remettrait en cache les anciennes lignes sous la nouvelle version (revue r14). Hors
+     * transaction, immédiat. À appeler après une écriture de masse, qui ne déclenche aucun événement.
+     */
+    public static function bumpCacheVersion(): void
+    {
+        DB::afterCommit(fn () => Cache::forever('email_providers:version', Str::random(12)));
     }
 
     protected static function booted(): void
     {
-        $bump = fn () => Cache::forever('email_providers:version', self::cacheVersion() + 1);
-        static::saved($bump);
-        static::deleted($bump);
+        static::saved(fn () => self::bumpCacheVersion());
+        static::deleted(fn () => self::bumpCacheVersion());
     }
 
     /**
