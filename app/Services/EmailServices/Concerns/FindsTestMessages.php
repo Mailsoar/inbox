@@ -307,7 +307,10 @@ trait FindsTestMessages
             preg_match_all('/MS-[A-Z0-9]{6}/i', (string) $text, $m);
             $ids = array_values(array_unique(array_map('strtoupper', $m[0])));
         } catch (\Throwable) {
-            // Corps illisible : pas d'ID pour ce passage, rien en cache
+            // Corps illisible : le même échec se répéterait à chaque passage et userait le plafond de
+            // lectures ; gardé 15 min, puis réessayé (revue r14). Un message disparu (null) n'est pas gardé.
+            Cache::put($key, [], min($this->bodyIdsTtl, 900));
+
             return $scan['ids'][$uid] = [];
         }
         Cache::put($key, $ids, $this->bodyIdsTtl);

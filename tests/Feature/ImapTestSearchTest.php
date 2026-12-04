@@ -253,4 +253,21 @@ class ImapTestSearchTest extends TestCase
         $this->assertSame([], $first);
         $this->assertCount(1, $second);
     }
+
+    public function test_an_unparsable_body_is_not_refetched_on_every_pass(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $broken = new FakeImapMessage('Notre newsletter', text: 'Code MS-IMAP01');
+        $broken->unparsable = true;
+        $before = FakeImapQuery::$bodiesFetched;
+
+        $this->yahoo(['Inbox' => [$broken]], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+        $this->yahoo(['Inbox' => [$broken]], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+        $this->assertSame(1, FakeImapQuery::$bodiesFetched - $before);
+
+        // Réessayé une fois le marqueur expiré (15 min)
+        $this->travel(16)->minutes();
+        $this->yahoo(['Inbox' => [$broken]], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+        $this->assertSame(2, FakeImapQuery::$bodiesFetched - $before);
+    }
 }

@@ -23,8 +23,15 @@ class FakeImapMessage
         return $this->subject;
     }
 
+    /** Corps que webklex ne sait pas décoder : getTextBody() lève. */
+    public bool $unparsable = false;
+
     public function getTextBody(): string
     {
+        if ($this->unparsable) {
+            throw new \RuntimeException('charset not supported');
+        }
+
         return $this->text;
     }
 
