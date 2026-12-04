@@ -11,7 +11,11 @@ class OutlookService extends BaseEmailService
 {
     use FindsTestMessages;
 
-    protected Client $client;
+    /**
+     * Client webklex, ou le faux client des tests ; null avant la connexion. Typé Client, il refusait
+     * le null de ImapConnections::resolve() : toute connexion Outlook réelle levait une TypeError.
+     */
+    protected $client = null;
 
     /**
      * Test the connection
