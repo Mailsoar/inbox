@@ -8,7 +8,6 @@ use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\LoggerService;
 use App\Services\MailboxConnectionGate;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -16,12 +15,16 @@ use Illuminate\Support\Facades\Cache;
  * Retest quotidien des boîtes désactivées par `email:check-connections` : rien d'autre ne les
  * reteste, une panne passagère les laissait hors service jusqu'à une intervention manuelle.
  * Seules les boîtes dont le motif commence par REASON_PREFIX sont visées : une boîte désactivée à
- * la main, ou jamais activée, n'est pas touchée. Succès : réactivée, annoncée sur Slack. Échec :
- * motif mis à jour. Au-delà de GIVE_UP_AFTER_DAYS depuis le premier retest, le retest s'arrête et le
- * dit une fois sur Slack (le motif ne commence plus par REASON_PREFIX). Le délai part du premier
- * retest, pas de la désactivation : une boîte désactivée avant la mise en place de ce retest est
- * retestée elle aussi ; une réactivation par le retest ne le remet pas à zéro, une réactivation par
- * l'admin si (EmailAccount::booted).
+ * la main, ou jamais activée, n'est pas touchée.
+ *
+ * - Succès : boîte réactivée, annoncée sur Slack.
+ * - Échec : motif mis à jour ; après MAX_FAILED_RETESTS retests ratés d'affilée (un par jour),
+ *   abandon annoncé une fois (le motif ne commence plus par REASON_PREFIX).
+ * - Boîte instable : la MAX_REACTIVATIONS-ième réactivation sans STABLE_DAYS jours de stabilité
+ *   entre deux devient un abandon, au lieu d'une boucle quotidienne d'alertes.
+ * L'abandon suit toujours un vrai test. L'état du retest est dans le cache (clés du modèle) ; toute
+ * réactivation l'efface (EmailAccount::booted), sauf le compte de réactivations, que le retest
+ * réécrit après la sienne (revues r29, r30).
  */
 class RetestDisabledAccountsCommand extends Command
 {
@@ -30,16 +33,11 @@ class RetestDisabledAccountsCommand extends Command
     /** Motif écrit par email:check-connections quand il désactive une boîte. */
     public const REASON_PREFIX = 'Connection check failed';
 
-    private const GIVE_UP_AFTER_DAYS = 7;
+    private const MAX_FAILED_RETESTS = 7;
 
-    /**
-     * Durée de vie du début des retests : plus longue que la fenêtre, pour que l'abandon tombe, et
-     * bornée, pour qu'une boîte restée saine reparte d'une fenêtre neuve à sa prochaine coupure.
-     */
-    private const STARTED_TTL_DAYS = 10;
+    private const MAX_REACTIVATIONS = 3;
 
-    /** Vrai pendant une réactivation par le retest : la fenêtre n'est pas refermée (revue r29). */
-    public static bool $reactivating = false;
+    private const STABLE_DAYS = 7;
 
     protected $signature = 'email:retest-disabled';
 
@@ -57,16 +55,6 @@ class RetestDisabledAccountsCommand extends Command
             ->get();
 
         foreach ($accounts as $account) {
-            // Une réactivation par le retest ne remet pas la fenêtre à zéro : une boîte instable
-            // (réactivée le matin, redésactivée dans la journée) est abandonnée au bout de 7 jours
-            // au lieu de boucler, avec deux messages Slack par jour (revue r29)
-            Cache::add(self::startedKey($account), now()->toIso8601String(), now()->addDays(self::STARTED_TTL_DAYS));
-            if (Carbon::parse(Cache::get(self::startedKey($account)))->lt(now()->subDays(self::GIVE_UP_AFTER_DAYS))) {
-                $this->giveUp($account);
-
-                continue;
-            }
-
             // Pause après limitation, plafond horaire : la boîte sera retestée demain
             if ($deferral = $gate->deferral($account)) {
                 $this->info("Skipping ({$deferral}): {$account->email}");
@@ -78,38 +66,37 @@ class RetestDisabledAccountsCommand extends Command
             try {
                 $result = EmailServiceFactory::make($account)->testConnection();
                 $connected = (bool) ($result['success'] ?? $result['status'] ?? false);
-                $error = $result['error'] ?? $result['message'] ?? 'Unknown connection error';
+                $error = (string) ($result['error'] ?? $result['message'] ?? 'Unknown connection error');
             } catch (\Throwable $e) {
                 $connected = false;
                 $error = $e->getMessage();
             }
 
-            $connected ? $this->reactivate($account) : $this->stillFailing($account, $gate, (string) $error);
+            $connected ? $this->connectedAgain($account) : $this->stillFailing($account, $gate, $error);
         }
 
         return self::SUCCESS;
     }
 
-    /** Début des retests de la boîte, gardé STARTED_TTL_DAYS jours. */
-    public static function startedKey(EmailAccount $account): string
+    private function connectedAgain(EmailAccount $account): void
     {
-        return "retest-disabled:started:{$account->id}";
-    }
+        $reactivations = (int) Cache::get($account->retestReactivationsKey(), 0) + 1;
+        if ($reactivations >= self::MAX_REACTIVATIONS) {
+            $this->giveUp($account, "unstable, reactivated {$reactivations} times without ".self::STABLE_DAYS.' stable days');
 
-    private function reactivate(EmailAccount $account): void
-    {
-        self::$reactivating = true;
-        try {
-            $account->forceFill([
-                'is_active' => true,
-                'connection_status' => 'success',
-                'connection_error' => null,
-                'last_connection_check' => now(),
-            ])->save();
-        } finally {
-            self::$reactivating = false;
+            return;
         }
-        // Le compteur d'échecs repart de zéro : la boîte n'est pas redésactivée au premier raté
+
+        $account->forceFill([
+            'is_active' => true,
+            'connection_status' => 'success',
+            'connection_error' => null,
+            'last_connection_check' => now(),
+        ])->save();
+        // Après l'enregistrement, qui efface l'état du retest : la boîte doit rester saine
+        // STABLE_DAYS jours pour que ce compte retombe à zéro
+        Cache::put($account->retestReactivationsKey(), $reactivations, now()->addDays(self::STABLE_DAYS));
+        // Le compteur d'échecs de la vérification repart de zéro : pas redésactivée au premier raté
         Cache::forget("connection-failures:{$account->id}");
         Cache::forget("connection-alert:down:{$account->id}");
 
@@ -129,22 +116,28 @@ class RetestDisabledAccountsCommand extends Command
             'disabled_reason' => self::REASON_PREFIX.': '.substr($error, 0, 200),
         ])->save();
 
-        $this->warn("Still failing: {$account->email}");
-        $this->logger->info('Mailbox still failing on retest', ['account_id' => $account->id]);
+        $failures = (int) Cache::get($account->retestFailuresKey(), 0) + 1;
+        if ($failures >= self::MAX_FAILED_RETESTS) {
+            $this->giveUp($account, $error);
+
+            return;
+        }
+        Cache::forever($account->retestFailuresKey(), $failures);
+
+        $this->warn("Still failing ({$failures}/".self::MAX_FAILED_RETESTS."): {$account->email}");
+        $this->logger->info('Mailbox still failing on retest', ['account_id' => $account->id, 'failed_retests' => $failures]);
     }
 
-    private function giveUp(EmailAccount $account): void
+    private function giveUp(EmailAccount $account, string $why): void
     {
-        $last = trim(substr((string) $account->disabled_reason, strlen(self::REASON_PREFIX)), ': ');
-        $account->forceFill([
-            'disabled_reason' => 'Retest stopped after '.self::GIVE_UP_AFTER_DAYS.' days: '.substr($last, 0, 180),
-        ])->save();
-        Cache::forget(self::startedKey($account));
+        $account->forceFill(['disabled_reason' => 'Retest stopped: '.substr($why, 0, 200)])->save();
+        Cache::forget($account->retestFailuresKey());
+        Cache::forget($account->retestReactivationsKey());
 
         $this->warn("Retest stopped: {$account->email}");
         $this->logger->info('Mailbox retest stopped', ['account_id' => $account->id]);
-        $this->notifySlack(':no_entry: Mailbox still failing after '.self::GIVE_UP_AFTER_DAYS." days of daily retests, left disabled: {$account->email} (".$this->providerName($account).")\n"
-            .'Last reason: '.$this->escapeSlack(substr($last, 0, 300))."\n"
+        $this->notifySlack(":no_entry: Mailbox left disabled, daily retests stopped: {$account->email} (".$this->providerName($account).")\n"
+            .'Reason: '.$this->escapeSlack(substr($why, 0, 300))."\n"
             .'<'.route('admin.email-accounts.edit', $account).'|Fix it in the admin>');
     }
 }

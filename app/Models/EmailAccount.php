@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Console\Commands\RetestDisabledAccountsCommand;
 use App\Helpers\EmailHelper;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,8 +17,9 @@ class EmailAccount extends Model
 
     /**
      * Réactiver une boîte, par l'admin ou par le retest, efface le motif de sa désactivation
-     * automatique : une boîte coupée ensuite à la main n'est jamais retestée sur un motif périmé.
-     * Une réactivation par l'admin ferme aussi la fenêtre de retest (revue r29).
+     * automatique et l'état du retest : une boîte coupée ensuite à la main n'est jamais retestée sur
+     * un motif périmé, et une boîte recoupée plus tard repart d'un compte neuf (revues r29, r30).
+     * Le retest réécrit lui-même son compte de réactivations après l'enregistrement.
      */
     protected static function booted(): void
     {
@@ -27,11 +27,24 @@ class EmailAccount extends Model
             if ($account->isDirty('is_active') && $account->is_active) {
                 $account->disabled_at = null;
                 $account->disabled_reason = null;
-                if (! RetestDisabledAccountsCommand::$reactivating) {
-                    Cache::forget(RetestDisabledAccountsCommand::startedKey($account));
+                if ($account->exists) {
+                    Cache::forget($account->retestFailuresKey());
+                    Cache::forget($account->retestReactivationsKey());
                 }
             }
         });
+    }
+
+    /** Retests ratés d'affilée depuis la dernière désactivation (email:retest-disabled). */
+    public function retestFailuresKey(): string
+    {
+        return "retest-disabled:failures:{$this->id}";
+    }
+
+    /** Réactivations par le retest sans 7 jours de stabilité entre elles. */
+    public function retestReactivationsKey(): string
+    {
+        return "retest-disabled:reactivations:{$this->id}";
     }
 
     protected $fillable = [

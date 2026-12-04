@@ -36,8 +36,8 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   de production de `config/services.php` prises par défaut en production seulement ; suite de tests
   verte, garde contre une configuration en cache.
 - Boîtes désactivées par la vérification des connexions retestées chaque matin
-  (`email:retest-disabled`) : réactivées si elles répondent, abandonnées après 7 jours, annoncées
-  sur Slack. « Try again later » compte comme une limitation passagère, qui ne désactive plus.
+  (`email:retest-disabled`) : réactivées si elles répondent, abandonnées après 7 retests ratés
+  d'affilée ou si elles restent instables, annoncées sur Slack. « Try again later » compte comme une limitation passagère, qui ne désactive plus.
 
 ## [1.1.1] - 2025-01-06
 
