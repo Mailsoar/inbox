@@ -10,6 +10,7 @@ use App\Models\Test;
 use App\Services\HubSpotLeadService;
 use App\Services\TestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -191,10 +192,13 @@ class MarketingConsentTest extends TestCase
         config(['services.slack_feedback.bot_token' => 'xoxb-test', 'services.slack_feedback.alerts_channel_id' => 'C123']);
         Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-        (new WithdrawMarketingConsentJob('alice@example.com'))->failed(new \RuntimeException('HubSpot 503'));
+        // Le message d'une panne réseau contient l'URL HubSpot, donc l'adresse (revue r41)
+        (new WithdrawMarketingConsentJob('alice@example.com'))->failed(new ConnectionException(
+            'cURL error 28: Operation timed out for https://api.hubapi.com/crm/v3/objects/contacts/alice%40example.com'));
 
         Http::assertSent(fn ($request) => str_contains($request->url(), 'slack.com')
             && str_contains($request['text'], '@example.com')
+            && str_contains($request['text'], 'ConnectionException')
             && ! str_contains($request['text'], 'alice'));
     }
 

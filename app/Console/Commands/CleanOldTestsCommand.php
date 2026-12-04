@@ -157,13 +157,20 @@ class CleanOldTestsCommand extends Command
             return;
         }
 
+        // Chaque lot relu sous verrou avec la condition de date : un consentement renouvelé entre la
+        // lecture et la suppression reste ; suppression et job de retrait (file en base) partent
+        // dans la même transaction (revue r41)
+        $cutoff = now()->subYears(MarketingConsent::RETENTION_YEARS);
         $count = 0;
-        $expired->chunkById(500, function ($consents) use (&$count) {
-            $active = $consents->whereNull('withdrawn_at')->pluck('email');
-            $count += MarketingConsent::whereIn('id', $consents->pluck('id'))->delete();
-            foreach ($active as $email) {
-                WithdrawMarketingConsentJob::dispatch($email);
-            }
+        $expired->select('id')->chunkById(500, function ($ids) use (&$count, $cutoff) {
+            DB::transaction(function () use ($ids, &$count, $cutoff) {
+                $consents = MarketingConsent::whereIn('id', $ids->pluck('id'))
+                    ->where('updated_at', '<', $cutoff)->lockForUpdate()->get(['id', 'email', 'withdrawn_at']);
+                $count += MarketingConsent::whereIn('id', $consents->pluck('id'))->delete();
+                foreach ($consents->whereNull('withdrawn_at') as $consent) {
+                    WithdrawMarketingConsentJob::dispatch($consent->email);
+                }
+            });
         });
         $this->line("   - purgé, marketing_consents: {$count}");
     }

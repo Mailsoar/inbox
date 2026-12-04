@@ -44,8 +44,9 @@ class WithdrawMarketingConsentJob implements ShouldQueue
 
     /**
      * Les 5 essais ont échoué : HubSpot montre encore la personne comme consentante. Alerte dans le
-     * canal technique (domaine seulement, pas l'adresse), pour relancer le job depuis la page Files
-     * de l'admin avant sa purge à 7 jours (queue:prune-failed) (revue r40).
+     * canal technique (domaine seulement, pas l'adresse), pour relancer le job depuis la page « File
+     * d'attente » de l'admin avant sa purge à 7 jours (queue:prune-failed) (revue r40). Seule la
+     * classe de l'erreur part : son message peut contenir l'URL HubSpot, donc l'adresse (revue r41).
      */
     public function failed(?\Throwable $e): void
     {
@@ -53,7 +54,7 @@ class WithdrawMarketingConsentJob implements ShouldQueue
         $domain = substr((string) strrchr($this->email, '@'), 1) ?: 'unknown';
         $this->logger->error('HubSpot consent withdrawal failed after all retries', ['domain' => $domain]);
         $this->notifySlack(":rotating_light: A marketing consent withdrawal could not reach HubSpot after {$this->tries} tries (address @{$domain}). "
-            .'Retry the failed job from the admin Queues page within 7 days, or withdraw the consent by hand in HubSpot.'
-            .($e ? ' Error: '.$this->escapeSlack(substr($e->getMessage(), 0, 200)) : ''));
+            ."Retry the failed job from the admin « File d'attente » page within 7 days, or withdraw the consent by hand in HubSpot."
+            .($e ? ' Error: '.class_basename($e) : ''));
     }
 }
