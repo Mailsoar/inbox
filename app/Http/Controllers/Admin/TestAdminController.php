@@ -287,10 +287,16 @@ class TestAdminController extends Controller
 
     public function show(Test $test)
     {
-        $test->load(['receivedEmails' => fn ($q) => $q->select(['id', 'test_id', 'email_account_id', 'from_email', 'subject',
+        // `results` (et non son alias receivedEmails) : unavailableCount() le lit, sans quoi il rechargeait
+        // tous les résultats, en-têtes bruts compris. Boîtes non supprimées, comme la liste et la page
+        // publique (revue r15).
+        $test->load(['results' => fn ($q) => $q->select(['id', 'test_id', 'email_account_id', 'from_email', 'subject',
             'folder_name', 'placement', 'spf_result', 'dkim_result', 'dmarc_result', 'created_at']),
-            'emailAccounts' => fn ($q) => $q->withTrashed()->orderBy('email_accounts.provider')]);
-        $results = $test->receivedEmails->keyBy('email_account_id');
+            'emailAccounts' => fn ($q) => $q->with('emailProvider')->orderBy('email_accounts.provider')]);
+        $test->setRelation('receivedEmails', $test->results);
+        $results = $test->results->keyBy('email_account_id');
+        // Fournisseur calculé une fois par boîte, pour les totaux et pour la ligne
+        $providers = $test->emailAccounts->mapWithKeys(fn ($account) => [$account->id => $account->getRealProvider()]);
         $unavailable = ComplianceScoreService::unavailableCount($test);
 
         // Vue absente depuis toujours : la page, liée par Slack, HubSpot et le tableau de bord, levait une
@@ -302,7 +308,7 @@ class TestAdminController extends Controller
             'pending_count' => max(0, $test->emailAccounts->count() - $results->count() - $unavailable),
         ] + ComplianceScoreService::placementCounts($test->receivedEmails, $test->emailAccounts->count(), $unavailable);
 
-        $providerStats = $test->emailAccounts->groupBy(fn ($account) => $account->getRealProvider())
+        $providerStats = $test->emailAccounts->groupBy(fn ($account) => $providers[$account->id])
             ->map(fn ($accounts) => [
                 'total' => $accounts->count(),
                 'inbox' => $accounts->filter(fn ($a) => in_array($results->get($a->id)?->placement, Test::INBOX_PLACEMENTS, true))->count(),
@@ -313,7 +319,7 @@ class TestAdminController extends Controller
             $check => $test->receivedEmails->countBy(fn ($r) => $r->{$check.'_result'} ?: 'none')->sortDesc()->all(),
         ]);
 
-        return view('admin.tests.show', compact('test', 'results', 'stats', 'providerStats', 'authStats'));
+        return view('admin.tests.show', compact('test', 'results', 'providers', 'stats', 'providerStats', 'authStats'));
     }
 
     public function destroy(Test $test)

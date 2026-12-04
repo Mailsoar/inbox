@@ -175,4 +175,28 @@ class AdminPagesLoadTest extends TestCase
 
         $this->assertSame('cancelled', $test->fresh()->status);
     }
+
+    public function test_the_detail_page_hides_actions_the_admin_cannot_run(): void
+    {
+        $this->seedTests(1);
+        $viewer = AdminUser::create(['name' => 'V', 'email' => 'v@example.com', 'role' => 'viewer', 'is_active' => true]);
+
+        $page = $this->actingAs($viewer, 'admin')->get(route('admin.tests.show', Test::first()))->assertOk();
+
+        $page->assertSee(route('admin.tests.force-recheck', Test::first()), false);
+        $page->assertDontSee('>Supprimer<', false);
+    }
+
+    public function test_the_detail_page_does_not_reload_the_raw_headers(): void
+    {
+        $this->seedTests(1);
+        $admin = $this->admin();
+        DB::enableQueryLog();
+
+        $this->actingAs($admin, 'admin')->get(route('admin.tests.show', Test::first()))->assertOk();
+
+        $results = collect(DB::getQueryLog())->pluck('query')->filter(fn ($q) => str_contains($q, 'from "test_results"'));
+        $this->assertCount(1, $results);
+        $this->assertStringNotContainsString('*', $results->first());
+    }
 }

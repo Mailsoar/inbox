@@ -1,12 +1,14 @@
 @extends('layouts.admin')
 
 @section('title', 'Test '.$test->unique_id)
+@section('page-title', 'Test '.$test->unique_id)
 
 @section('content')
 @php
     $admin = auth('admin')->user();
     $open = in_array($test->status, \App\Models\Test::OPEN_STATUSES, true);
     $statusClass = ['pending' => 'secondary', 'in_progress' => 'primary', 'completed' => 'success', 'cancelled' => 'dark', 'timeout' => 'warning'][$test->status] ?? 'secondary';
+    $statusLabel = ['pending' => 'En attente', 'in_progress' => 'En cours', 'completed' => 'Terminé', 'cancelled' => 'Annulé', 'timeout' => 'Expiré'][$test->status] ?? $test->status;
     $placementClass = fn (?string $p) => $p === 'spam' ? 'danger' : (in_array($p, \App\Models\Test::INBOX_PLACEMENTS, true) ? 'success' : 'secondary');
 @endphp
 <div class="container-fluid">
@@ -18,16 +20,9 @@
         </ol>
     </nav>
 
-    @if (session('success'))
-        <div class="alert alert-success">{{ session('success') }}</div>
-    @endif
-    @if (session('error'))
-        <div class="alert alert-danger">{{ session('error') }}</div>
-    @endif
-
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
         <div>
-            <h1 class="h3 mb-1">Test {{ $test->unique_id }} <span class="badge bg-{{ $statusClass }} align-middle">{{ $test->status }}</span></h1>
+            <h1 class="h3 mb-1">Test {{ $test->unique_id }} <span class="badge bg-{{ $statusClass }} align-middle">{{ $statusLabel }}</span></h1>
             <div class="text-muted small">
                 {{ $test->visitor_email }} · audience {{ $test->audience_type ?? '—' }} · langue {{ $test->language ?? '—' }}
                 · créé le {{ $test->created_at?->format('d/m/Y H:i') }}
@@ -38,13 +33,13 @@
             <a href="{{ route('test.track', ['trackingId' => $test->unique_id]) }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">Page publique</a>
             @if ($admin?->hasPermission('manage_tests'))
                 <form action="{{ route('admin.tests.force-recheck', $test->id) }}" method="POST"
-                      onsubmit="return confirm('Re-vérifier le test {{ $test->unique_id }} ? Les emails manquants seront recherchés.')">
+                      onsubmit="return confirm({{ Js::from('Re-vérifier le test '.$test->unique_id.' ? Les emails manquants seront recherchés.') }})">
                     @csrf @method('PATCH')
                     <button class="btn btn-outline-primary btn-sm">Re-vérifier</button>
                 </form>
                 @if ($open)
                     <form action="{{ route('admin.tests.cancel', $test->id) }}" method="POST"
-                          onsubmit="return confirm('Annuler le test {{ $test->unique_id }} ?')">
+                          onsubmit="return confirm({{ Js::from('Annuler le test '.$test->unique_id.' ?') }})">
                         @csrf @method('PATCH')
                         <button class="btn btn-outline-warning btn-sm">Annuler</button>
                     </form>
@@ -52,7 +47,7 @@
             @endif
             @if ($admin?->hasPermission('delete_data'))
                 <form action="{{ route('admin.tests.destroy', $test->id) }}" method="POST"
-                      onsubmit="return confirm('Supprimer le test {{ $test->unique_id }} ? Cette action est irréversible.')">
+                      onsubmit="return confirm({{ Js::from('Supprimer le test '.$test->unique_id.' ? Cette action est irréversible.') }})">
                     @csrf @method('DELETE')
                     <button class="btn btn-outline-danger btn-sm">Supprimer</button>
                 </form>
@@ -132,8 +127,8 @@
                         @forelse ($test->emailAccounts as $account)
                             @php($result = $results->get($account->id))
                             <tr>
-                                <td>{{ $account->email }} @if ($account->trashed())<span class="badge bg-secondary">supprimée</span>@endif</td>
-                                <td>{{ $account->getRealProvider() }} <span class="text-muted small">{{ $account->account_type }}</span></td>
+                                <td>{{ $account->email }}</td>
+                                <td>{{ $providers[$account->id] }} <span class="text-muted small">{{ $account->account_type }}</span></td>
                                 <td>
                                     @if ($result)
                                         <span class="badge bg-{{ $placementClass($result->placement) }}">{{ $result->placement }}</span>
