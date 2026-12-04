@@ -204,8 +204,8 @@ Answer, with `file:line` for every claim about the repository:
 ## Project facts you need (true on 2026-12-04, re-check before relying on one)
 
 - **Stack.** Laravel `v10.50.4` (`composer.lock`), PHP 8.5 CLI, PostgreSQL, Blade + Tailwind
-  (`tailwind.config.js`, `package.json`) — no Livewire, no SPA. `README.md:25-27` still says
-  "Laravel 11, PHP 8.2, MySQL, Bootstrap 5": do not trust README for stack facts.
+  (`tailwind.config.js`, `package.json`) for public pages, Bootstrap in the admin — no Livewire, no
+  SPA. Take stack facts from `composer.lock` and `php -v`, not from README prose.
 - **Environments.** `.env` points at `DB_DATABASE=inbox`, the LIVE dev database; tests run only on
   `inbox_testing` (`tests/TestCase.php:21-35` refuses any other, `phpunit.xml:26-27` forces it).
   There is no auto-deploy; routes are not cached (removed 2026-12-04), so a new route is served at

@@ -10,10 +10,11 @@ use Illuminate\Support\Facades\Log;
 /**
  * Recherche de l'email d'un test dans les dossiers IMAP mappés d'un compte (T-042, T-043).
  *
- * Le serveur cherche d'abord l'ID (TEXT couvre en-têtes et corps, HTML compris, sans tenir compte
- * de la casse). S'il refuse ou ne trouve rien, les messages les plus RÉCENTS de la fenêtre sont
- * relus : webklex les rend par défaut du plus ancien au plus récent, et une limite sur cet ordre
- * ne voyait jamais l'email d'un test arrivé après les N premiers de la journée.
+ * Le serveur cherche d'abord l'ID (TEXT : en-têtes et corps, selon ce que le serveur indexe).
+ * S'il ne trouve rien, les sujets des messages les plus RÉCENTS de la fenêtre sont relus sans les
+ * corps (l'index de certains serveurs, Outlook, prend du retard) ; s'il refuse la recherche, ces
+ * messages sont relus en entier. webklex les rend par défaut du plus ancien au plus récent, et une
+ * limite sur cet ordre ne voyait jamais l'email d'un test arrivé après les N premiers du jour.
  */
 trait FindsTestMessages
 {
@@ -116,24 +117,30 @@ trait FindsTestMessages
         return [];
     }
 
-    /** Début de la fenêtre de recherche : une heure avant la création du test, sept jours au plus. */
+    /**
+     * Début de la fenêtre : la veille de la création du test, sept jours au plus. SINCE d'IMAP ne
+     * compare que des dates, et le serveur peut dater en UTC : une heure de marge ne suffisait pas
+     * autour de minuit.
+     */
     protected function searchSince($test): Carbon
     {
         if (! $test || ! $test->created_at) {
-            return now()->subDays(3);
+            return now()->subDays(3)->startOfDay();
         }
 
-        return max($test->created_at->copy()->subHour(), now()->subDays(7));
+        return max($test->created_at->copy()->subDay()->startOfDay(), now()->subDays(7)->startOfDay());
     }
 
     /** Le message du test dans ce dossier, ou null. */
     protected function findTestMessage($folder, string $uniqueId, \DateTimeInterface $since)
     {
+        $searched = false;
         try {
             $hit = $folder->query()->since($since)->text($uniqueId)->setFetchOrderDesc()->limit(1)->get()->first();
             if ($hit) {
                 return $hit;
             }
+            $searched = true;
         } catch (\Throwable $e) {
             Log::debug('IMAP: recherche serveur refusée, relecture des messages récents', [
                 'account_id' => $this->account->id,
@@ -141,21 +148,25 @@ trait FindsTestMessages
             ]);
         }
 
-        $recent = $folder->query()->since($since)->setFetchOrderDesc()->limit($this->scanLimit)->get();
+        // Le cas normal d'un test en attente : le serveur n'a rien trouvé. Seuls les en-têtes sont
+        // relus, puis le message retrouvé par son sujet est chargé en entier.
+        $recent = $folder->query()->since($since)->setFetchOrderDesc()->limit($this->scanLimit)
+            ->setFetchBody(! $searched)->get();
         foreach ($recent as $message) {
-            if ($this->mentionsTestId($message, $uniqueId)) {
-                return $message;
+            if ($this->mentionsTestId($message, $uniqueId, withBody: ! $searched)) {
+                return $searched ? $folder->query()->getMessageByUid($message->getUid()) : $message;
             }
         }
 
         return null;
     }
 
-    /** L'ID apparaît dans le sujet, le texte ou le HTML, quelle que soit la casse. */
-    protected function mentionsTestId($message, string $uniqueId): bool
+    /** L'ID apparaît dans le sujet (et le texte ou le HTML si chargés), quelle que soit la casse. */
+    protected function mentionsTestId($message, string $uniqueId, bool $withBody = true): bool
     {
         try {
-            foreach ([$message->getSubject(), $message->getTextBody(), $message->getHTMLBody()] as $part) {
+            $parts = $withBody ? [$message->getSubject(), $message->getTextBody(), $message->getHTMLBody()] : [$message->getSubject()];
+            foreach ($parts as $part) {
                 if (stripos((string) $part, $uniqueId) !== false) {
                     return true;
                 }

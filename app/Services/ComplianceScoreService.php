@@ -48,6 +48,7 @@ class ComplianceScoreService
         'promotions' => 70,
         'updates' => 70,
         'forums' => 70,
+        'social' => 70,
         'other' => 20,
         'spam' => 20,
     ];

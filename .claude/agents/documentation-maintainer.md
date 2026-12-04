@@ -230,13 +230,13 @@ covers, report the stale lines of that topic (not the whole file every time):
   (`php artisan --version`), PHP 8.5, PostgreSQL (`DB_CONNECTION=pgsql`,
   `database/schema/pgsql-schema.sql`), Blade + Tailwind for public pages (`tailwind.config.js`),
   Bootstrap for the admin, cache and sessions on `file`, queue on `database`.
-- **Configuration** (`:85-112`): env variables list; check any new `env()` key in `config/` is
+- **Configuration** (section `## Configuration`): env variables list; check any new `env()` key in `config/` is
   listed (e.g. `STANDALONE_FRAME_ANCESTORS`, `SPAM_ALERT_*`, HubSpot keys in `config/services.php`,
   `GOOGLE_ALLOWED_DOMAINS`). `EMAIL_RETENTION_DAYS` is listed but read nowhere in `app/`.
-- **Planification** (`:140-152`): says emails are processed "chaque minute"; `Kernel.php:19-32`
+- **Planification** (section `## Planification (Cron)`): says emails are processed "chaque minute"; `Kernel.php:19-32`
   runs them every five minutes, and `metrics:clean` (03:00) and `microsoft:repair-accounts`
   (hourly) are missing.
-- **Sécurité** (`:201-210`): claims "Soft delete pour préserver l'historique" (only
+- **Sécurité** (section `## Sécurité`): claims "Soft delete pour préserver l'historique" (only
   `EmailAccount` uses `SoftDeletes`), "Sessions sécurisées en base de données" (sessions are files).
   A security claim that is false is `MEDIUM`.
 - Features added since: marketing consent and newsletter export, HubSpot lead sync, Slack spam

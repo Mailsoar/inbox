@@ -311,6 +311,8 @@
         'spam' => __('messages.results.spam'),
         'promotions' => __('messages.results.promotions'),
         'updates' => __('messages.results.updates'),
+        'social' => __('messages.results.social'),
+        'forums' => __('messages.results.forums'),
         'received' => __('messages.test.received_count'),
         'waitingEmails' => __('messages.test.waiting_emails'),
         'ringWaiting' => __('messages.test.ring_waiting'),
@@ -463,6 +465,8 @@
             case 'inbox':      return [T.inbox, 'text-emerald-500', 'bg-emerald-50', 'text-emerald-600'];
             case 'promotions': return [T.promotions, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             case 'updates':    return [T.updates, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
+            case 'social':     return [T.social, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
+            case 'forums':     return [T.forums, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             default:           return [T.spam, 'text-amber-500', 'bg-amber-50', 'text-amber-600'];
         }
     }

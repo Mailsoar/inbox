@@ -302,6 +302,8 @@ return [
         'spam' => 'Spam',
         'promotions' => 'Promotions',
         'updates' => 'Updates',
+        'social' => 'Social',
+        'forums' => 'Forums',
         'detailed_results' => 'Detailed Results',
         'email_address' => 'Email Address',
         'received' => 'Received',

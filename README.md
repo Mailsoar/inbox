@@ -22,7 +22,7 @@ Application de test de placement d'emails permettant de vérifier où arrivent v
 
 ## Technologies
 
-- **Backend** : Laravel 10, PHP 8.2+ (8.5 sur les serveurs)
+- **Backend** : Laravel 10, PHP 8.1+ (8.5 sur les serveurs)
 - **Base de données** : PostgreSQL
 - **Frontend** : Blade + Tailwind (pages publiques), Bootstrap 5 et Chart.js (admin)
 - **Email** : IMAP, OAuth2 (Gmail, Outlook)

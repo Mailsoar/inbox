@@ -290,7 +290,8 @@ design, not what runs.
 - `validate_cert`, port and encryption must come from the account/provider settings; a
   hard-coded `false` is only acceptable for Proton Bridge on loopback.
 - Search criteria: `TEXT`/`BODY` searches with a `SINCE` window bounded by the test's creation
-  (`OutlookService.php:436-527`); an unbounded search on a large mailbox is slow and some
+  (`app/Services/EmailServices/Concerns/FindsTestMessages.php`, shared by Outlook, Yahoo and
+  generic IMAP); an unbounded search on a large mailbox is slow and some
   servers (Yahoo, GMX) time out or throttle it. Check the `limit()` used and the window edges
   (timezone of `since()`, day granularity of IMAP `SINCE`).
 

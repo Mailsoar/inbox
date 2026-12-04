@@ -220,13 +220,14 @@ received, under a global 30 s lock plus a 10 s per-account lock. Its duplicate c
 O(accounts x queued jobs) SELECTs per cycle, on top of `ShouldBeUnique`
 (`ProcessEmailAddressJob.php:56-67`, `uniqueFor` 300 s), which already dedupes.
 
-`ProcessEmailAddressJob::handle()` then: loads pending tests (`:140-150`), gates each test by
-age with **minute** granularity (`shouldCheckTest`, `:193-227`: 1 min / 2 min / 3 min, one
-`SELECT last_checked_at` per test), and calls `searchByUniqueId()` **once per test**
-(`:233-262`). Every service connects inside `searchByUniqueId` (e.g. `OutlookService.php:426`,
-`GenericImapService.php:48`), so N pending tests on one mailbox = N IMAP logins per job.
-Consequence: the daemon's 10 s cadence cannot re-check a test sooner than the job's 1-minute
-gate - a cadence change that ignores `shouldCheckTest` changes nothing but DB load.
+`ProcessEmailAddressJob::handle()` then: loads pending tests, gates each test by age
+(`shouldCheckTest`: 1 min / 2 min / 3 min, counted in seconds with a 15 s slack, one
+`SELECT last_checked_at` per test), and calls `searchForTests()` **once per account** for all
+eligible tests: one IMAP session (`Concerns/FindsTestMessages::searchForTests`) or one Gmail token.
+Per test and mapped folder the cost is one server `SEARCH TEXT`, then, while nothing is found, a
+header-only fetch of the 100 most recent messages. Consequence: the daemon's 10 s cadence cannot
+re-check a test sooner than the job's 1-minute gate - a cadence change that ignores
+`shouldCheckTest` changes nothing but DB load.
 
 **Rate limiting is not on the live path.** `checkRateLimits()` (`backoff_until`,
 `email_connection_tracking`, `email_providers.max_connections_per_hour`, default 60 at

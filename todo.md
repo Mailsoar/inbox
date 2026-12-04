@@ -204,6 +204,8 @@ Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifi�
 - `microsoft:repair-accounts` marque `success` sans tester IMAP (`RepairMicrosoftAccounts.php:70`) ;
 - `email:check-connections` garde `failed` même si le rafraîchissement Gmail réussit (`:102`) ;
 - Outlook ne se déconnecte pas sur les chemins d'erreur hors recherche (`getEmail`, `getEmailsFromFolder`) ;
+- webklex charge le corps (RFC822.TEXT pose \Seen) puis remet chaque message non lu : un processus
+  tué entre les deux laisse des messages lus ; la relecture sans corps (lot 4) réduit le cas ;
 - traduction des dossiers Gmail par sous-chaîne : une boîte additionnelle non reconnue n'est jamais cherchée.
 
 - Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
