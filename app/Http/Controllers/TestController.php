@@ -616,6 +616,9 @@ class TestController extends Controller
             // essais faits pendant qu'un code est en attente : sinon, 20 essais lancés d'avance
             // feraient annuler par le propriétaire son propre code (revue r23). Ce plafond ne
             // verrouille pas l'adresse ; un tiers peut encore annuler les codes du jour (revues r21, r22).
+            // Décision : au-delà de 20 essais, la réponse « code bloqué » révèle qu'un code était en
+            // attente (sinon « code invalide »). Le sondage annule ce code ; le propriétaire doit savoir
+            // qu'il lui en faut un autre, d'où ce message plutôt qu'une réponse uniforme (revue r24).
             $codePending = EmailVerification::whereEmailIs($email)
                 ->whereNull('verified_at')
                 ->where('expires_at', '>', now())
