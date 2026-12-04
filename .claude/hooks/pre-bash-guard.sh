@@ -16,7 +16,9 @@
 #   - what switches the git hooks off (--no-verify, `git commit -n`, core.hooksPath): a refused
 #     trailer, review or gate is fixed, not skipped; a real emergency is the user's own terminal;
 #   - a test run while bootstrap/cache/config.php exists: the cached config ignores phpunit.xml and
-#     RefreshDatabase would wipe the live database. Run `php artisan config:clear` first;
+#     RefreshDatabase would wipe the live database. Run `php artisan config:clear` first. A test run
+#     in a directory the guard cannot read (`cd "$X"`, `cd $(…)`, `cd -`) is refused the same way:
+#     write the directory literally;
 #   - a command nested too deep to be read (`#too-deep`): it may hide one of the above.
 # Out of reach by design (threat model: errors, not malice — lib/common.sh): a command run by another
 # interpreter (`php -r 'passthru(…)'`), a name produced by a substitution (`"$(echo db:wipe)"`),
@@ -258,22 +260,24 @@ while IFS=$'\t' read -r bypass dir c; do
     # Répertoire inconnu (`?` : `cd "$X"`, `cd -`…) : refusé, on ne peut pas vérifier (revue r16).
     # Jetons lus sans glob (`read -ra`), seulement pour un lancement de tests ; phpunit/pest appelés
     # par leur chemin comptent comme artisan.
+    # Limite connue : un chemin entre guillemets contenant une espace est découpé par cmdsplit.
     cached_config=0
     if (( test_run )); then
-        config_roots=("$INBOX_ROOT" "$cwd")
         if [[ "$dir" == "?" ]]; then
-            cached_config=1
-        elif [[ -n "$dir" && "$dir" != "-" ]]; then
-            config_roots+=("$dir")
+            hard+="  - test suite in a directory the guard cannot read (cd \"\$X\", cd \$(…), cd -): it cannot check that directory for bootstrap/cache/config.php. Write the directory literally"$'\n'
+            hook_log "refused (no bypass): test run in an unreadable directory — ${cmd:0:200}"
         fi
+        base="$dir"; [[ -z "$base" || "$base" == "-" || "$base" == "?" ]] && base="$cwd"
+        config_roots=("$INBOX_ROOT" "$cwd" "$base")
         read -ra toks <<<"$c"
         for tok in "${toks[@]}"; do
             case "$tok" in
                 */artisan) root="${tok%/artisan}" ;;
-                */vendor/bin/phpunit|*/vendor/bin/pest) root="${tok%/vendor/bin/*}" ;;
+                */vendor/bin/*) root="${tok%/vendor/bin/*}" ;;
+                */vendor/phpunit/phpunit/phpunit) root="${tok%/vendor/phpunit/*}" ;;
                 *) continue ;;
             esac
-            [[ "$root" == /* ]] || root="${dir#-}/$root"
+            [[ "$root" == /* ]] || root="$base/$root"
             config_roots+=("$root")
         done
         for root in "${config_roots[@]}"; do

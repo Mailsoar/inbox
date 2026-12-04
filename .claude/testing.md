@@ -7,7 +7,8 @@
 - **Config en cache = danger** : avec `bootstrap/cache/config.php`, Laravel ignore les valeurs de
   `phpunit.xml` et les tests tourneraient sur la base vivante `inbox` (`RefreshDatabase` la viderait).
   La garde Bash refuse tout lancement de tests tant que ce fichier existe :
-  `php artisan config:clear`.
+  `php artisan config:clear`. Elle refuse aussi un lancement dans un répertoire qu'elle ne sait pas
+  lire (`cd "$X"`, `cd $(…)`, `cd -`) : écrire le chemin en clair.
 - `RefreshDatabase` est permis (sur `inbox_testing`, que Laravel reconstruit depuis
   `database/schema/pgsql-schema.sql` puis les migrations).
 - Lancer : `php artisan test` (toute la suite), `php artisan test tests/Unit/XTest.php` (un fichier).
