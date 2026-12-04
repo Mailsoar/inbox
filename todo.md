@@ -63,13 +63,16 @@ Décidé le 2026-12-04, sans changement : logique de verrou et `ownsTest()` rest
 `TestController` (code revu en profondeur par les revues r21 à r28, un déplacement n'apporte rien) ;
 `BimiAnalyzer` reçoit `SafeFetcher` par injection, le `new` n'est qu'un repli ; l'apostrophe devant
 une cellule CSV qui commence par - + = @ est voulue (injection de formule) ; `renderTrack()` appelle
-`ownsTest()`, une lecture de session sans requête ; épinglage DNS de `SafeFetcher` non testable
+`ownsTest()` à chaque affichage : lecture de session, sinon une ou deux requêtes indexées sur
+l'appareil de confiance ou la vérification (coût accepté pour une page vue) ; épinglage DNS de `SafeFetcher` non testable
 hors réseau, couvert par les cas d'IP interdites ; reprise des consentements (langue `fr`, date,
 source) acceptée telle quelle ; compteurs par IP hors `gdpr:erase` (non rattachés à l'adresse,
 purgés à 24 h) ; faux positifs du garde-fou sur `grep`, `gh --body`, `python3 -c` acceptés (sens
 prudent) ; consentements anciens présents seulement dans HubSpot (désinscription HubSpot possible) ;
 `verifiedAddress()` garde sa préférence prudente ; redirections 301 avec renommage de paramètre
 gardées en closures ; classes `btn btn-primary` de la page de désinscription conformes au CSS
-(`.btn` défini) ; index `LOWER(tests.visitor_email)` déjà créé par 2026_12_04_180000.
+(`.btn` défini) ; index `LOWER(tests.visitor_email)` déjà créé par 2026_12_04_180000 ; l'ancien
+`storage/logs/laravel.log` n'est plus lu par la page Logs et reste purgé par le logrotate de Forge
+(`storage/logs/*.log`, voir `docs/CRON_SETUP.md`).
 
 - Verifier : manuel : l'item se ferme quand les trois décisions sont prises et appliquées

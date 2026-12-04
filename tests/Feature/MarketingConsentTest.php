@@ -184,4 +184,17 @@ class MarketingConsentTest extends TestCase
         $this->assertNull(app(HubSpotLeadService::class)->contactIdFor('alice@example.com'));
         Http::assertNothingSent();
     }
+
+    public function test_a_withdrawal_that_never_reaches_hubspot_alerts_without_the_address(): void
+    {
+        // Le job en échec est purgé à 7 jours : l'échec définitif prévient le canal technique (revue r40)
+        config(['services.slack_feedback.bot_token' => 'xoxb-test', 'services.slack_feedback.alerts_channel_id' => 'C123']);
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+        (new WithdrawMarketingConsentJob('alice@example.com'))->failed(new \RuntimeException('HubSpot 503'));
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'slack.com')
+            && str_contains($request['text'], '@example.com')
+            && ! str_contains($request['text'], 'alice'));
+    }
 }

@@ -2052,7 +2052,6 @@ CREATE INDEX trusted_devices_trusted_devices_token_index ON public.trusted_devic
 CREATE UNIQUE INDEX trusted_devices_trusted_devices_token_unique ON public.trusted_devices USING btree (token);
 
 
-
 --
 -- Name: email_connection_tracking email_connection_tracking_email_account_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
 --

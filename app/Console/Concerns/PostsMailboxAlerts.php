@@ -6,7 +6,8 @@ use App\Models\EmailAccount;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Alertes Slack des commandes de contrôle des boîtes (vérification, retest des boîtes désactivées).
+ * Alertes Slack du canal technique : commandes de contrôle des boîtes, échec définitif d'un retrait
+ * de consentement HubSpot.
  * La classe qui l'utilise fournit `$this->logger` (LoggerService).
  */
 trait PostsMailboxAlerts

@@ -51,7 +51,9 @@ inutilisé (2026-12-04). Connexion admin : Google OAuth seul (Socialite). Refus�
 domaine Workspace (`hd`) n'est pas dans `services.google.allowed_domains`, ou si Google n'a pas
 vérifié l'adresse ; un compte `admin_users` désactivé n'est jamais réactivé par la connexion (sauf
 super-admin système) ; une première connexion crée un compte actif au rôle `viewer`.
-`allowed_emails` n'est lu nulle part. HubSpot, alertes Slack.
+`services.google.allowed_emails` (`GOOGLE_ALLOWED_EMAILS`) est la liste des **super-admins
+système** (`AdminUser::isSystemSuperAdmin`) : rôle `super_admin` et compte réactivé à chaque
+connexion ; une adresse ajoutée là devient super-admin. HubSpot, alertes Slack.
 Files : driver `database` ; démon `emails:watch`, planificateur en secours toutes les 5 minutes.
 Langues : `lang/en`, `lang/fr`. Docs : `docs/CRON_SETUP.md`, `README.md`.
 

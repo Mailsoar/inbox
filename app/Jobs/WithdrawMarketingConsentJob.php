@@ -2,8 +2,10 @@
 
 namespace App\Jobs;
 
+use App\Console\Concerns\PostsMailboxAlerts;
 use App\Models\MarketingConsent;
 use App\Services\HubSpotLeadService;
+use App\Services\LoggerService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -15,7 +17,9 @@ use Illuminate\Queue\InteractsWithQueue;
  */
 class WithdrawMarketingConsentJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable;
+    use Dispatchable, InteractsWithQueue, PostsMailboxAlerts, Queueable;
+
+    private LoggerService $logger;
 
     public int $tries = 5;
 
@@ -36,5 +40,20 @@ class WithdrawMarketingConsentJob implements ShouldQueue
         }
 
         $hubspot->withdrawMarketingConsent($this->email);
+    }
+
+    /**
+     * Les 5 essais ont échoué : HubSpot montre encore la personne comme consentante. Alerte dans le
+     * canal technique (domaine seulement, pas l'adresse), pour relancer le job depuis la page Files
+     * de l'admin avant sa purge à 7 jours (queue:prune-failed) (revue r40).
+     */
+    public function failed(?\Throwable $e): void
+    {
+        $this->logger = new LoggerService('marketing-consent');
+        $domain = substr((string) strrchr($this->email, '@'), 1) ?: 'unknown';
+        $this->logger->error('HubSpot consent withdrawal failed after all retries', ['domain' => $domain]);
+        $this->notifySlack(":rotating_light: A marketing consent withdrawal could not reach HubSpot after {$this->tries} tries (address @{$domain}). "
+            .'Retry the failed job from the admin Queues page within 7 days, or withdraw the consent by hand in HubSpot.'
+            .($e ? ' Error: '.$this->escapeSlack(substr($e->getMessage(), 0, 200)) : ''));
     }
 }
