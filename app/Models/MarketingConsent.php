@@ -49,6 +49,9 @@ class MarketingConsent extends Model
         $consent = static::where('email', $email)->lockForUpdate()->first();
 
         if ($consent->withdrawn_at === null && $consent->consent_text !== '') {
+            // Preuve d'origine gardée ; la date de dernière activité avance (durée de conservation)
+            $consent->touch();
+
             return $consent;
         }
 
@@ -70,6 +73,12 @@ class MarketingConsent extends Model
 
         return $consent;
     }
+
+    /**
+     * Durée de conservation (décision du 2026-12-04) : 3 ans après la dernière activité de la ligne
+     * (`updated_at` : consentement, nouveau test coché par une adresse déjà consentante, retrait).
+     */
+    public const RETENTION_YEARS = 3;
 
     public static function isActiveFor(string $email): bool
     {

@@ -197,4 +197,36 @@ class MarketingConsentTest extends TestCase
             && str_contains($request['text'], '@example.com')
             && ! str_contains($request['text'], 'alice'));
     }
+
+    public function test_consents_without_activity_for_three_years_are_purged_and_withdrawn_in_hubspot(): void
+    {
+        // Durée de conservation décidée le 2026-12-04 : 3 ans après la dernière activité
+        Queue::fake();
+        $this->travel(-(3 * 365 + 2))->days();
+        MarketingConsent::record('old-active@example.com', 'fr', null);
+        MarketingConsent::record('old-withdrawn@example.com', 'fr', null)->forceFill(['withdrawn_at' => now()])->save();
+        MarketingConsent::record('confirmed@example.com', 'fr', null);
+        $this->travelBack();
+        // Nouveau test coché par une adresse déjà consentante : la preuve reste, l'activité avance
+        MarketingConsent::record('confirmed@example.com', 'fr', null);
+        MarketingConsent::record('recent@example.com', 'fr', null);
+
+        $this->artisan('tests:clean', ['--force' => true])->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing(['confirmed@example.com', 'recent@example.com'], MarketingConsent::pluck('email')->all());
+        $this->assertTrue(MarketingConsent::where('email', 'confirmed@example.com')->value('consented_at')->lt(now()->subYears(3)));
+        Queue::assertPushed(WithdrawMarketingConsentJob::class, 1);
+        Queue::assertPushed(WithdrawMarketingConsentJob::class, fn ($job) => $job->email === 'old-active@example.com');
+    }
+
+    public function test_a_dry_run_counts_expired_consents_without_deleting(): void
+    {
+        $this->travel(-(3 * 365 + 2))->days();
+        MarketingConsent::record('old@example.com', 'fr', null);
+        $this->travelBack();
+
+        $this->artisan('tests:clean', ['--dry-run' => true])->expectsOutputToContain('marketing_consents: 1')->assertSuccessful();
+
+        $this->assertSame(1, MarketingConsent::count());
+    }
 }

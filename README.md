@@ -198,7 +198,8 @@ Le scheduler gère automatiquement :
 - **Toutes les 20 min** : vérification des connexions (production seulement)
 - **Toutes les 30 min** : rafraîchissement des jetons OAuth (production seulement)
 - **Toutes les heures** : réparation des comptes Microsoft (production seulement)
-- **2h00** : suppression des tests expirés et purge des données personnelles expirées
+- **2h00** : suppression des tests expirés et purge des données personnelles expirées, dont les
+  consentements marketing sans activité depuis 3 ans
 - **3h00** : nettoyage des métriques
 - **3h30** : purge des jobs en échec de plus de 7 jours (`queue:prune-failed --hours=168`)
 - **4h00** : purge des entrées expirées du cache fichier (`cache:prune-files`)

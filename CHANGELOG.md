@@ -20,6 +20,10 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
 - Résultats supprimés avec leur test, purge des vérifications, appareils et limites expirés,
   commande `gdpr:erase {email}`, table `marketing_consents` et lien de désinscription signé (HubSpot
   mis à jour), adresses retirées des journaux et des alertes Slack.
+- Consentements marketing conservés 3 ans après leur dernière activité, retirés compris ; au-delà,
+  supprimés et, s'ils étaient actifs, retirés dans HubSpot. Pas de double opt-in pour l'instant ;
+  après un `gdpr:erase`, une personne qui refait un test peut consentir de nouveau (décisions du
+  2026-12-04).
 
 ### Résultats
 - Onglets Gmail (Promotions, Mises à jour, Forums, Réseaux sociaux) comptés en boîte de réception

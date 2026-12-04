@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\WithdrawMarketingConsentJob;
 use App\Models\EmailVerification;
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Models\TestResult;
 use App\Models\TrustedDevice;
@@ -137,5 +139,32 @@ class CleanOldTestsCommand extends Command
             $count = $dryRun ? $query->count() : $query->delete();
             $this->line(($dryRun ? '   - à purger, ' : '   - purgé, ')."{$table}: {$count}");
         }
+
+        $this->purgeExpiredConsents($dryRun);
+    }
+
+    /**
+     * Consentements marketing sans activité depuis 3 ans, retirés compris (décision du 2026-12-04).
+     * Un consentement encore actif est aussi retiré dans HubSpot : plus de prospection sur un
+     * consentement qui n'existe plus ici.
+     */
+    private function purgeExpiredConsents(bool $dryRun): void
+    {
+        $expired = MarketingConsent::where('updated_at', '<', now()->subYears(MarketingConsent::RETENTION_YEARS));
+        if ($dryRun) {
+            $this->line('   - à purger, marketing_consents: '.$expired->count());
+
+            return;
+        }
+
+        $count = 0;
+        $expired->chunkById(500, function ($consents) use (&$count) {
+            $active = $consents->whereNull('withdrawn_at')->pluck('email');
+            $count += MarketingConsent::whereIn('id', $consents->pluck('id'))->delete();
+            foreach ($active as $email) {
+                WithdrawMarketingConsentJob::dispatch($email);
+            }
+        });
+        $this->line("   - purgé, marketing_consents: {$count}");
     }
 }
