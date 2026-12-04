@@ -3,7 +3,7 @@
 # "## Fichiers prévus" section go through the same routing table as a commit
 # (.claude/hooks/lib/route-agents.sh, with no diff), plus the two process agents every plan gets.
 #
-#   scripts/plan-review-route.sh plans/AEDA T-042-slug.md
+#   scripts/plan-review-route.sh plans/T-042-slug.md
 # Prints one agent per line; exit 1 (with a message) when the plan has no usable section.
 set -uo pipefail
 ROOT=$(git rev-parse --show-toplevel)

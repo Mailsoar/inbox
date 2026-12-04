@@ -251,7 +251,9 @@ while IFS=$'\t' read -r bypass dir c; do
     a=""; is_test_run "$c" && test_run=1
     # A test run with a cached config: phpunit.xml is ignored and RefreshDatabase wipes the LIVE
     # database inbox. No bypass: `php artisan config:clear` is the fix, and it costs nothing.
-    if (( test_run )) && [[ -f "$INBOX_ROOT/bootstrap/cache/config.php" ]]; then
+    # Cache de config cherché aussi dans le répertoire où la commande s'exécute (session en
+    # worktree, tests lancés dans un autre checkout), pas seulement dans $INBOX_ROOT (T-060)
+    if (( test_run )) && { [[ -f "$INBOX_ROOT/bootstrap/cache/config.php" ]] || [[ -f "$cwd/bootstrap/cache/config.php" ]]; }; then
         hard+="  - test suite with bootstrap/cache/config.php present: the cached config ignores phpunit.xml, the tests would run (and RefreshDatabase wipe) the live database inbox. Run « php artisan config:clear » first"$'\n'
         hook_log "refused (no bypass): test run with a cached config — ${cmd:0:200}"
     fi
@@ -295,7 +297,7 @@ if [[ -n "$refused" || -n "$hard" ]]; then
         echo "bash-guard: REFUSED"
         printf '%s' "$hard" "$refused"
         if [[ -n "$hard" ]]; then
-            echo "No bypass for the rules above. Test run: « php artisan config:clear », then run the tests again. Git hooks (AEDA T-289): a refused commit-msg or pre-commit means fixing the trailer (it may say n/a: <reason>) or the guard; a refused push means review-registry.sh (waive, handle … todo:T-NNN) or fixing the gate. Re-pointing core.hooksPath after a release move is the user's to run: git config core.hooksPath $INBOX_ROOT/.githooks"
+            echo "No bypass for the rules above. Test run: « php artisan config:clear », then run the tests again. Git hooks: a refused commit-msg or pre-commit means fixing the trailer (it may say n/a: <reason>) or the guard; a refused push means review-registry.sh (waive, handle … todo:T-NNN) or fixing the gate. Re-pointing core.hooksPath after a release move is the user's to run: git config core.hooksPath $INBOX_ROOT/.githooks"
         fi
         if [[ -n "$refused" ]]; then
             echo "Deliberate and understood? Prefix THAT command with INBOX_GUARD_BYPASS=\"<reason>\" (journaled)."

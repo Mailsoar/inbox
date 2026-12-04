@@ -3,8 +3,8 @@
 #
 # BLOCKS now:
 #   - a SUBJECT holding `$NAME(` or `$VARIABLE`: Forge injects the subject into its deploy script
-#     and substitutes its macros in it — `$ACTIVATE_RELEASE()` in a subject failed a production
-#     deploy on 2026-09-18 (854bbf97, .claude/workflows.md "Le SUJET du commit").
+#     and substitutes its macros in it — a `$ACTIVATE_RELEASE()` subject once broke a deploy of the
+#     project this tooling comes from (.claude/workflows.md "Le SUJET du commit").
 # WARNS, then BLOCKS from DOD_ENFORCE_FROM (.claude/guards.conf):
 #   - trailers `Todo:` (T-NNN present in todo.md, or `n/a: <reason>`) and `Tests:` (a path, or
 #     `n/a: <reason>`), in the LAST paragraph with Co-Authored-By (git interpret-trailers reads only
@@ -26,7 +26,7 @@ subject=$(grep -m1 -v '^[[:space:]]*$' <<<"$msg" || true)
 fail=0; warn=""
 
 if grep -qE '\$[A-Za-z_][A-Za-z0-9_]*' <<<"$subject"; then
-    echo "commit-msg: REFUSED — the subject contains a \$NAME: Forge substitutes its macros in the subject and a match breaks the production deploy (854bbf97). Reword it; the body may cite it." >&2
+    echo "commit-msg: REFUSED — the subject contains a \$NAME: Forge substitutes its macros in the subject and a match breaks a Forge deploy. Reword it; the body may cite it." >&2
     fail=1
 fi
 grep -qE '^Merge ' <<<"$subject" || ! grep -q "'" <<<"$subject" || warn+="  - apostrophe in the subject (Forge injects the subject into its deploy script; avoid)\n"

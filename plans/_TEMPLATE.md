@@ -34,7 +34,7 @@ Les tests écrits AVANT le code, qui échouent sur le code actuel (rouge prouvé
 
 ## Définition de fini
 
-Ce qui doit être vrai pour supprimer l'item T-NNN : code, tests, BUSINESS_RULES, docs, revue.
+Ce qui doit être vrai pour supprimer l'item T-NNN : code, tests, docs (README, docs/, agents), revue.
 
 ## Vérification
 

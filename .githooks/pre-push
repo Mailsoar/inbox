@@ -42,12 +42,14 @@ while read -r lref lsha rref rsha; do
     TIPS+=("$lsha")
     excl=(--not "$remotes_opt")
     [[ "$rsha" != "$ZERO" ]] && git cat-file -e "$rsha^{commit}" 2>/dev/null && excl+=("$rsha")
-    while read -r c; do [[ -n "$c" ]] && NEW["$c"]=1; done < <(git rev-list --no-merges "$lsha" "${excl[@]}" 2>/dev/null || true)
+    # Un échec de rev-list ne doit pas laisser passer le push sans rien revoir (T-060)
+    revs=$(git rev-list --no-merges "$lsha" "${excl[@]}" 2>/dev/null) || { echo "pre-push: REFUSED — git rev-list failed for $lsha" >&2; exit 1; }
+    while read -r c; do [[ -n "$c" ]] && NEW["$c"]=1; done <<<"$revs"
 done
 
 # This is THE gate (CLAUDE.md). It reads the entry itself, not the state a script wrote into it:
 # `complete` is crossed once and never re-evaluated, so a lane recording a CRITICAL AFTER the entry
-# closed would otherwise sail through — and post-commit-doc-review.sh never re-announces a commit
+# closed would otherwise sail through — and .claude/hooks/post-commit-review.sh never re-announces a commit
 # whose review is closed, so nobody would hear about it again. It also sees entries written by
 # another copy of the script (a worktree runs its own), which `complete` cannot.
 missing=""

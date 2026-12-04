@@ -93,21 +93,6 @@ logs, script de déploiement traités le 2026-12-04) :
 
 - Verifier : `grep -c "inbox.mailsoar.com/oauth/gmail/callback" config/services.php` (> 0 = ouvert pour la première puce)
 
-## T-060 [NORMAL][outillage] Restes du portage AEDA et angles morts de l'outillage
-
-Rapporté par claude-docs-auditor et laravel-security-reviewer (audit du 2026-12-04) ; les défauts graves
-de l'outillage ont été corrigés dans le commit `fix(outillage)` du même jour. Reste :
-- restes AEDA : `plans/_TEMPLATE.md:37` (BUSINESS_RULES), `scripts/plan-review-route.sh:6` et
-  `scripts/todo-ids.mjs:15,186` (`plans/AEDA T-042…`), `.githooks/pre-push:50`
-  (`post-commit-doc-review.sh`), `pre-bash-guard.sh` (« AEDA T-289 » dans un message), commit `854bbf97`
-  et raison « déploiement Forge » dans `check-commit-dod.sh:29` et `workflows.md:9-10` ;
-- `workflows.md:51` dit `queue:restart`, qui ne redémarre pas le démon `emails:watch` (PLAUSIBLE) ;
-- `pre-bash-guard.sh` cherche le cache de config dans `$INBOX_ROOT`, pas dans le répertoire où la
-  commande de test s'exécute (cas d'une session en worktree qui lance les tests dans `current`) ;
-- `.githooks/pre-push:45` masque un échec de `git rev-list` (PLAUSIBLE, aucun déclencheur trouvé).
-
-- Verifier : `grep -rlE 'AEDA T-042|854bbf97|post-commit-doc-review' scripts .githooks plans | wc -l` (> 0 = ouvert)
-
 ## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
 
 Constaté le 2026-12-04 : l'utilisateur n'a plus accès au compte Azure qui porte l'application OAuth

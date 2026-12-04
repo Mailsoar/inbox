@@ -49,7 +49,8 @@ Après un changement de code servi :
 - config : ne JAMAIS la mettre en cache (`config:cache`, `optimize` : refusés par la garde) ;
 - assets : `npm run build` (écrit `public/build`) ; jamais `npm run dev` ici (il écrit `public/hot` et
   détache le site de ses assets compilés) ;
-- jobs et commandes planifiées : `php artisan queue:restart` si un worker tourne.
+- jobs et commandes planifiées : `queue:restart` ne suffit pas, il n'arrête pas le démon (voir
+  ci-dessous) ; les `queue:work` qu'il lance meurent seuls à chaque cycle.
 - démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire ;
   le redémarrer après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
   sur l'API Forge, ou depuis l'interface Forge).

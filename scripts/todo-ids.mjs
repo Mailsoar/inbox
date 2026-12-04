@@ -12,7 +12,7 @@
 // What it does NOT check: what a proof MEANS. A proof that counts a symbol the fix itself introduces
 // or keeps (AEDA T-126) passes here and still reads « open » forever; that is the review's job, and
 // running the proofs is AEDA T-301's runner. An « ok » from this script says nothing about either.
-// Not wired into any hook yet (AEDA T-291, plans/AEDA T-075): until it is, a refusal only shows when run.
+// Not wired into any hook yet: until it is, a refusal only shows when run.
 // Fails loudly: exit 1 + message whenever it cannot read or did not write.
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -183,7 +183,7 @@ function proofProblems(item, liveIds) {
 for (const item of items) problems.push(...proofProblems(item, seen));
 
 // → plans/… links
-// A link is a line of its own (`→ plans/AEDA T-042-slug.md`), so prose that mentions the format is not one.
+// A link is a line of its own (`→ plans/T-042-slug.md`), so prose that mentions the format is not one.
 for (const m of text.matchAll(/^[ \t]*(?:- )?→ (plans\/[^\s)`]+\.md)[ \t]*$/gm)) {
     if (!existsSync(join(root, m[1]))) problems.push(`dead link → ${m[1]}`);
 }
