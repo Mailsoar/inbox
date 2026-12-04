@@ -98,10 +98,16 @@ TEST_RETENTION_DAYS=7          # Jours avant suppression des tests
 EMAIL_RETENTION_DAYS=30        # Jours avant suppression des emails
 EMAIL_CHECK_TIMEOUT_MINUTES=30 # Timeout pour la réception des emails
 
-# OAuth Google (Admin)
+# Connexion admin (Google OAuth) : compte Google Workspace (claim hd) d'un domaine admis, adresse vérifiée
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-GOOGLE_ALLOWED_EMAILS=admin@example.com
+GOOGLE_ALLOWED_DOMAINS=example.com       # domaines admis, séparés par des virgules
+GOOGLE_ALLOWED_EMAILS=admin@example.com  # super-admins système : rôle super_admin, réactivés à chaque connexion
+
+# reCAPTCHA v3 (formulaires publics) : les DEUX clés ou aucune. Configuré, un jeton valide est exigé
+# pour créer un test et demander un code « mes tests » ; Google injoignable = refus.
+RECAPTCHA_SITE_KEY=
+RECAPTCHA_SECRET_KEY=
 
 # OAuth Microsoft (Comptes email)
 MICROSOFT_CLIENT_ID=
@@ -110,6 +116,9 @@ MICROSOFT_CLIENT_SECRET=
 # Calendly Integration
 CALENDLY_URL=https://calendly.com/pierre-mailsoar/talk-expert-test-deliverability
 ```
+
+Un admin désactivé dans le panel ne peut plus se reconnecter et perd sa session en cours ; seul un
+super-admin de `GOOGLE_ALLOWED_EMAILS` est réactivé à la connexion.
 
 ## Commandes Artisan
 
@@ -158,14 +167,13 @@ L'application intègre Calendly pour permettre aux utilisateurs de réserver des
 
 - **CTA principal** : Carte visible dans les résultats de test
 - **Bouton flottant** : "Talk to an expert" accessible sur toutes les pages
-- **Préremplissage intelligent** : 
-  - Email du créateur du test
+- **Préremplissage** :
+  - Email du testeur, seulement pour le propriétaire du test (la session qui l'a créé, ou « mes
+    tests » vérifié pour cette adresse) : la page publique /MS-XXXXXX ne l'expose pas à un lecteur
   - Lien direct vers les résultats du test
-  - Statistiques du test (taux inbox/spam)
 
-Configuration dans `resources/views/test/results.blade.php` :
-- URL Calendly : Modifiable dans la fonction `openCalendly()`
-- Position : Après les statistiques principales et en bouton flottant
+Configuration : URL dans `config/mailsoar.php` (`expert_booking_url`), script dans
+`resources/views/test/track.blade.php`.
 
 ## Structure du projet
 

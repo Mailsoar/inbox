@@ -192,8 +192,8 @@ grouping (not official prefixes): *Test lifecycle*, *Placement*, *Antispam detec
 
 ### 2. Every reader agrees
 A rule changed in one place must hold on every path that reads the same data. For inbox that means,
-at least: the public pages (`TestController` show/status/stream/results and the `/standalone`
-variant), the admin screens (`Admin\TestAdminController`, `Admin\DashboardController` — both compute
+at least: the public pages (`TestController` track (`/MS-…`), trackStandalone (`/standalone/MS-…`)
+and status (`/test/{id}/status`)), the admin screens (`Admin\TestAdminController`, `Admin\DashboardController` — both compute
 their own status/placement aggregates in raw SQL), the nightly metrics (`metrics:archive`,
 `ArchiveTestMetricsCommand`), the Slack alert (`SpamAlertService`) and the HubSpot sync. `grep` the
 column (`placement`, `status`, `spf_result`…) and the literal (`'spam'`, `'timeout'`) — not the

@@ -273,8 +273,8 @@ email subject/body or header to a log, unless it is needed and masked; prefer th
   `EmailProcessingOrchestrator.php:257` but NOT in `TestResultProcessor.php:42`. A new consumer
   of these columns (view, export, HubSpot, Slack, AI, log) is a new processing purpose.
 - Public pages show results to anyone holding the test id: check that a change does not expose
-  contents (`subject`, `from_email`, body) on `/test/{id}/results`, `/status`, `/stream`,
-  `/MS-…` or `/standalone/MS-…` beyond what the tester sent themselves.
+  contents (`subject`, `from_email`, body) on `/MS-…`, `/standalone/MS-…` or
+  `/test/{id}/status` beyond what the tester sent themselves.
 
 ## Project facts (true on 2026-12-04, re-check)
 

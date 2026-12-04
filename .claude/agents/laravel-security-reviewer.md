@@ -181,51 +181,53 @@ outbound payload; an encryption that is absent or silently skipped.
 ## Threat model (true on 2026-12-04, re-check)
 
 - **Who is anonymous:** everything outside `/admin` in `routes/web.php`. Any visitor can create a
-  test (`POST /test`), read any test by its id (`/test/{unique_id}/results`, `/status`, `/stream`,
-  `/MS-XXXXXX`, `/standalone/MS-XXXXXX`), request a 6-digit code by email (`/my-tests`) and redeem
-  it (`/my-tests/verify`). The test id IS the access control for results: treat its entropy and
-  every surface that echoes it (Slack alert, HubSpot `mailsoar_test_report_url`) as security-relevant.
+  test (`POST /test`), read any test by its id (`/MS-XXXXXX`, `/standalone/MS-XXXXXX`,
+  `/test/{unique_id}/status`; `/test/{id}/results` and `/test/{id}` are 301 redirects to `/MS-…`),
+  request a 6-digit code by email (`/my-tests`), redeem it (`/my-tests/verify`) and open a signed
+  unsubscribe link (`/unsubscribe`). The test id IS the access control for results: treat its
+  entropy and every surface that echoes it (Slack alert, HubSpot `mailsoar_test_report_url`) as
+  security-relevant.
 - **Who is an admin:** anyone who completes Google OAuth with an email whose domain is in
   `services.google.allowed_domains` (`app/Http/Controllers/Auth/GoogleAuthController.php:29-47`).
   There is NO Microsoft admin login: Microsoft OAuth only connects seed mailboxes
-  (`app/Http/Controllers/Admin/OAuthController.php:167-205`).
+  (`app/Http/Controllers/Admin/OAuthController.php`).
 - **The site is live while you review.** This checkout is served via `current`; a vulnerability in
   the working tree is exposed now, not "after deploy".
 
 ## Checklist — authentication and authorization
 
-1. **Admin guard.** `admin.auth` (`app/Http/Middleware/AdminAuthenticate.php`) only checks
-   `Auth::guard('admin')->check()`; it does NOT check `is_active`. Login re-sets `'is_active' => true`
-   on every Google callback (`GoogleAuthController.php:60-68`). A change touching deactivation,
-   roles or the callback must keep a deactivated admin out on BOTH paths (new login and existing
-   remember-me session — `login($adminUser, true)` at `:85`).
-2. **Permissions.** `permission:<name>` → `CheckAdminPermission` → `AdminUser::hasPermission()`
-   (`app/Models/AdminUser.php:87-138`). Roles: `super_admin`, `admin`, `viewer`; `viewer` has
-   `view_all` and `manage_tests`. Custom `permissions` (array cast) are ADDED to the role's. Several
-   admin routes carry no `permission:` middleware at all (filter-rules, antispam-systems,
-   `emails/{receivedEmail}`, `email-accounts/{id}/test`, `email-accounts/oauth/{provider}`,
-   `users/*` — the latter check `manage_admins` inside `AdminUserController`). A new admin route
-   without a permission is reachable by a `viewer`: say whether that is intended.
+1. **Admin guard.** `admin.auth` (`app/Http/Middleware/AdminAuthenticate.php`) logs out an admin
+   whose `is_active` is false, remember-me sessions included. The Google callback
+   (`GoogleAuthController`) refuses an inactive account, an unverified Google email and an account
+   whose `hd` is not its email domain; only a new account or a system super-admin is created
+   active. A change touching deactivation, roles or the callback must keep both paths closed.
+2. **Permissions.** `permission:<name>` → `CheckAdminPermission` → `AdminUser::hasPermission()`.
+   Roles: `super_admin`, `admin`, `viewer`; custom `permissions` (array cast) are ADDED to the
+   role's. Every authenticated admin route carries a `permission:` middleware
+   (`tests/Feature/AdminPermissionsTest.php` enforces it): a new admin route without one fails
+   that test. `AdminUserController` also refuses to grant a role, or touch an account, whose
+   permissions the editor does not hold (`AdminUser::canGrantRole`).
 3. **Role escalation.** `role` and `permissions` are in `AdminUser::$fillable`. Any `update()` or
    `fill()` from request data on `AdminUser` must whitelist fields; check `AdminUserController::update`
    for a non-super-admin granting themselves `super_admin` or `system_config`.
 4. **OAuth callbacks for seed mailboxes.** `oauth/gmail/callback` and `oauth/microsoft/callback`
-   are outside `admin.auth`, use `->stateless()` and never compare the `oauth_state` they store
-   in session (`OAuthController.php:31-41,59`). Anything that makes these callbacks do more
-   (activate an account, overwrite tokens of an existing account) widens an unauthenticated write.
-   `/oauth/*/callback` is also listed in `VerifyCsrfToken::$except`.
-5. **Visitor "my tests" login.** `TestController::verifyCode` matches `email + code` with no attempt
-   counter and no `throttle` (`routes/web.php` has none; `throttle` is only aliased in
-   `app/Http/Kernel.php:68`); codes live 1 hour (`TestController.php:594`). Any change here must be
-   read as a brute-force question: attempts per email, per IP, per code. `VerificationRateLimiter`
-   only limits code REQUESTS (`TestController.php:582`).
+   are under `admin.auth` + `permission:manage_email_accounts`; the `state` sent to the provider is
+   stored in session and checked once (`OAuthController::hasValidState`, `hash_equals`, same
+   provider). `oauth_reauth_account_id` is consumed at every callback. `/oauth/*/callback` is
+   still listed in `VerifyCsrfToken::$except` (GET anyway).
+5. **Visitor "my tests" login.** `TestController::verifyCode` allows 5 wrong codes per address per
+   15 minutes (`RateLimiter`, key `verify-code:sha1(email)`; a new code lifts the lock), routes
+   carry `throttle:20,1`; codes live 1 hour and are never logged. `VerificationRateLimiter` limits
+   code REQUESTS (3 per address, 5 per IP, rolling 24 h). Read any change as a brute-force
+   question: attempts per email, per IP, per code.
 6. **Trusted devices.** A `trusted_device` cookie (30 days, httpOnly, SameSite=lax) restores the
-   session from `TrustedDevice::where('token', …)->active()` (`TestController.php:881-910`). Check
-   token generation (`TrustedDevice::generateToken`), that deletion scopes by the session email
-   (`removeTrustedDevice`, `:1006-1020`), and that logout deletes the row (`:815-830`).
-7. **Public mutations.** `POST /test/{unique_id}/cancel` authorizes when `visitor_email` from the
-   request matches OR the IP matches (`TestController.php:512-522`). A new public mutation must say
-   what proves ownership.
+   session from `TrustedDevice::where('token', …)->active()`; the session then carries
+   `trusted_device_<token>` and every request re-checks that row, so revoking the device ends the
+   session (the one opened by the code too). Check token generation, that deletion scopes by the
+   session email, and that logout deletes the row.
+7. **Public mutations.** `POST /test/{unique_id}/cancel` is reserved to the owner (the creating
+   session's `owned_tests`, or a verified "my tests" session for that address) and to
+   pending/in_progress tests (409 otherwise). A new public mutation must say what proves ownership.
 
 ## Checklist — input, output, embed
 

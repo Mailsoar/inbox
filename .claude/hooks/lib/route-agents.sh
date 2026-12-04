@@ -63,7 +63,7 @@ route_agents() {
     _has "$files" '^tests/|^phpunit\.xml$' && _route_add laravel-best-practices
 
     # Auth, access, the public test flow and its iframe embed.
-    _has "$php" '^app/Http/(Middleware|Controllers/(Auth|Admin/(LoginController|OAuthController|AdminUserController)))/|^app/Http/Controllers/Admin/(LoginController|OAuthController|AdminUserController)\.php$|^app/Http/Controllers/(TestController|HomeController)\.php$|^app/Models/(AdminUser|TrustedDevice|EmailVerification|VerificationRateLimit)\.php$' \
+    _has "$php" '^app/Http/(Middleware|Controllers/(Auth|Admin/(OAuthController|AdminUserController)))/|^app/Http/Controllers/Admin/(OAuthController|AdminUserController)\.php$|^app/Http/Controllers/(TestController|HomeController)\.php$|^app/Models/(AdminUser|TrustedDevice|EmailVerification|VerificationRateLimit)\.php$' \
         && _route_add laravel-security-reviewer
     _has "$files" '^routes/|^config/(auth|session|cors|services|sanctum)\.php$' && _route_add laravel-security-reviewer
 
