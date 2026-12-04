@@ -152,7 +152,7 @@
                                                 <br>
                                                 <span class="text-danger">
                                                     <i class="fas fa-exclamation-circle"></i>
-                                                    {{ $visitor['spam_rate'] }}% spam
+                                                    {{ $visitor['spam_rate'] }}% spam <small title="Part des emails reçus classés en spam">(des reçus)</small>
                                                 </span>
                                             @endif
                                             @if($visitor['auth_score'] < 70)

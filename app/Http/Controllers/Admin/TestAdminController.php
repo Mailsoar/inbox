@@ -30,7 +30,9 @@ class TestAdminController extends Controller
 
         // Colonnes utiles seulement, boîtes comptées sans être chargées (T-049)
         $query = Test::with(['receivedEmails' => fn ($q) => $q->select(['id', 'test_id', 'placement', 'spf_result', 'dkim_result', 'dmarc_result'])])
-            ->withCount('emailAccounts');
+            ->withCount(['emailAccounts', 'emailAccounts as unavailable_count' => fn ($q) => $q
+                // Boîtes injoignables, hors du dénominateur comme sur la page publique (revue r14)
+                ->whereNotNull('test_email_accounts.check_error')->where('test_email_accounts.email_received', false)]);
 
         // Appliquer le filtre de période global
         $query->where('created_at', '>=', $periodStart);
@@ -89,8 +91,8 @@ class TestAdminController extends Controller
                 'completion_rate' => $totalAccounts > 0 ? round(($receivedEmails->count() / $totalAccounts) * 100, 1) : 0,
                 'auth_score' => $authScore,
                 'has_auth_issues' => $authScore !== null && $authScore < 70,
-                // Même règle que la page publique et l'alerte Slack : spam sur toutes les boîtes (revue r13)
-                'spam_rate' => (int) round(ComplianceScoreService::placementCounts($receivedEmails, $totalAccounts)['spam_rate']),
+                // Même règle que la page publique et l'alerte Slack : spam sur les boîtes joignables (revues r13, r14)
+                'spam_rate' => (int) round(ComplianceScoreService::placementCounts($receivedEmails, $totalAccounts, (int) $test->unavailable_count)['spam_rate']),
             ];
         });
 

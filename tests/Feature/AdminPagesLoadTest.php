@@ -122,6 +122,21 @@ class AdminPagesLoadTest extends TestCase
         $this->assertSame(25, $rows->first()->spam_rate);
     }
 
+    public function test_the_admin_spam_rate_leaves_unreachable_boxes_out(): void
+    {
+        $this->seedTests(1);
+        $test = Test::first();
+        foreach (range(1, 3) as $i) {
+            $test->emailAccounts()->attach(EmailAccount::create(['email' => "other{$i}@example.com", 'provider' => 'gmail', 'is_active' => true])->id,
+                ['check_error' => $i === 1 ? 'Boîte en pause' : null]);
+        }
+
+        $rows = $this->actingAs($this->admin(), 'admin')->get(route('admin.tests.index', ['period' => 7]))->viewData('tests');
+
+        // 1 spam sur 3 boîtes joignables, comme la page publique (revue r14)
+        $this->assertSame(33, $rows->first()->spam_rate);
+    }
+
     public function test_every_period_of_the_menu_is_kept(): void
     {
         $admin = $this->admin();
