@@ -253,6 +253,7 @@ return [
         'selector' => 'Sélecteur',
         'sending_domain' => "Domaine d'envoi",
         'spf_found' => 'Enregistrement SPF trouvé et publié.',
+        'spf_domain_guessed' => "Adresse d'expédition technique (Return-Path) absente des en-têtes : SPF vérifié sur :domain, le domaine de l'adresse From.",
         'dkim_found' => 'Clé DKIM publiée (sélecteur : :selector).',
         'dmarc_found' => 'Politique DMARC trouvée (:tag=:policy).',
         'bimi_found' => 'Enregistrement BIMI publié.',

@@ -144,15 +144,6 @@ Dev n'a aucune boîte active (2026-12-04) : à vérifier en production (lecture 
 
 - Verifier : manuel : la liste de l'aperçu et `test_email_accounts` du test créé sont identiques
 
-## T-064 [NORMAL][métier] Règles MX et Pattern Email sans effet ; repli SPF non affiché
-
-Revue r13 (2026-12-04) : les règles de filtrage `mx` et `email_pattern` actives (dont deux du seed)
-ne sont lues par rien ; l'aide admin le dit désormais. Les appliquer (MX du domaine du visiteur) ou
-retirer le type du formulaire et désactiver les lignes. `spf_domain_guessed` (SPF vérifié sur le
-domaine From faute d'expéditeur d'enveloppe) est enregistré mais jamais montré.
-
-- Verifier : `grep -rn "TYPE_MX\|'mx'" app/Http/Controllers/TestController.php app/Helpers app/Services | wc -l` (0 = ouvert)
-
 ## T-065 [NORMAL][boîtes] Connexions comptées hors de la porte, cache des corps, garde de test
 
 Revue r13 (2026-12-04) :

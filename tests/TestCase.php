@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Models\FilterRule;
 use App\Services\EmailServices\ImapConnections;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -58,11 +59,14 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         ImapConnections::resolveUsing(fn () => throw new RuntimeException('Connexion IMAP réelle interdite pendant les tests'));
+        // Règles MX : pas de résolution DNS réelle, aucun MX sauf ce qu'un test déclare (T-064)
+        FilterRule::$mxResolver = fn () => [];
     }
 
     protected function tearDown(): void
     {
         ImapConnections::resolveUsing(null);
+        FilterRule::$mxResolver = null;
         parent::tearDown();
     }
 }

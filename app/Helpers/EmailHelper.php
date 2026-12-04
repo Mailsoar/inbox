@@ -54,7 +54,7 @@ class EmailHelper
         // (« "a@b"@yopmail.com »), revue r13
         $domain = substr((string) strrchr($email, '@'), 1);
 
-        return FilterRule::isDomainBlocked($domain);
+        return FilterRule::isDomainBlocked($domain) || FilterRule::isMxBlocked($domain);
     }
 
     /**

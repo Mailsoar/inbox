@@ -75,6 +75,10 @@
     </div>
 
     <p class="text-sm text-muted-foreground mt-3">{{ $message }}</p>
+    @if ($dnsKey === 'spf' && ! empty($spfGuessedDomain))
+        {{-- Pas d'expéditeur d'enveloppe dans les en-têtes : SPF lu sur le domaine From (T-064) --}}
+        <p class="text-xs text-muted-foreground mt-1">{{ __('messages.results.spf_domain_guessed', ['domain' => $spfGuessedDomain]) }}</p>
+    @endif
 
     @if (! empty($dns['record']))
         <div class="mt-3 bg-muted/50 rounded-lg px-3 py-2 text-xs font-mono text-muted-foreground break-all max-h-20 overflow-hidden">

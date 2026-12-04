@@ -253,6 +253,7 @@ return [
         'selector' => 'Selector',
         'sending_domain' => 'Sending domain',
         'spf_found' => 'SPF record found and published.',
+        'spf_domain_guessed' => 'No technical sender address (Return-Path) in the headers: SPF checked on :domain, the From address domain.',
         'dkim_found' => 'DKIM key published (selector: :selector).',
         'dmarc_found' => 'DMARC policy found (:tag=:policy).',
         'bimi_found' => 'BIMI record published.',

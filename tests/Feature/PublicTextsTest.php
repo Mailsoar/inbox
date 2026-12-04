@@ -73,4 +73,17 @@ class PublicTextsTest extends TestCase
         $page->assertStatus(419);
         $this->assertStringContainsString('<html lang="fr">', $page->getContent());
     }
+
+    public function test_the_spf_card_says_when_the_spf_domain_was_guessed(): void
+    {
+        app()->setLocale('fr');
+        $card = fn (?string $guessed) => view('test.partials.compliance-card', [
+            'check' => ['status' => 'pass', 'passed' => 1, 'total' => 1], 'label' => 'SPF', 'description' => '',
+            'icon' => '', 'dns' => ['record' => 'v=spf1 -all'], 'dnsKey' => 'spf', 'spfGuessedDomain' => $guessed,
+        ])->render();
+
+        // Sans Return-Path, le SPF est lu sur le domaine From : le visiteur doit le savoir (T-064)
+        $this->assertStringContainsString('SPF vérifié sur brand.example', $card('brand.example'));
+        $this->assertStringNotContainsString('SPF vérifié sur', $card(null));
+    }
 }

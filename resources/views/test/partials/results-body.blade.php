@@ -179,6 +179,7 @@
                     'icon' => $authIcons[$key],
                     'dns' => $dns[$key] ?? null,
                     'dnsKey' => $key,
+                    'spfGuessedDomain' => ! empty($dns['spf_domain_guessed']) ? ($dns['spf_domain'] ?? null) : null,
                     'recommendation' => $recoByKey[$key] ?? null,
                 ])
             @endforeach

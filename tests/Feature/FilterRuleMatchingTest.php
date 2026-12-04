@@ -91,4 +91,24 @@ class FilterRuleMatchingTest extends TestCase
         $this->assertTrue($valid->invoke(null, '10.*.*.*'));
         $this->assertFalse($valid->invoke(null, '999.*.*.*'));
     }
+
+    public function test_an_mx_rule_blocks_a_domain_hosted_by_that_mail_server(): void
+    {
+        // Jetable hébergé sous un domaine neuf : le domaine passe, son MX le trahit (T-064)
+        $this->rule(FilterRule::TYPE_MX, 'mail.guerrillamail.com');
+        FilterRule::$mxResolver = fn (string $domain) => $domain === 'fresh-throwaway.example'
+            ? ['MAIL.GuerrillaMail.com.'] : ['mx.legit.example'];
+
+        $this->assertTrue(EmailHelper::isBlocked('a@fresh-throwaway.example'));
+        $this->assertFalse(EmailHelper::isBlocked('a@legit.example'));
+    }
+
+    public function test_an_mx_allow_rule_overrides_the_block(): void
+    {
+        $this->rule(FilterRule::TYPE_MX, 'guerrillamail.com');
+        $this->rule(FilterRule::TYPE_MX, 'mail.guerrillamail.com', 'allow');
+        FilterRule::$mxResolver = fn () => ['mail.guerrillamail.com'];
+
+        $this->assertFalse(EmailHelper::isBlocked('a@fresh-throwaway.example'));
+    }
 }

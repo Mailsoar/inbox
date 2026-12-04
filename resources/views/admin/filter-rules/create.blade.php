@@ -136,7 +136,7 @@
 
                     <h6 class="mt-3">Priorité des règles</h6>
                     <p class="small">Une règle "Autoriser" qui couvre la valeur l'emporte sur toute règle "Bloquer" : <code>test.example.com</code> autorisé reste accepté même si <code>example.com</code> est bloqué.</p>
-                    <p class="small text-muted">Seules les règles IP et Domaine sont appliquées aujourd'hui ; les règles MX et Pattern Email sont enregistrées sans effet.</p>
+                    <p class="small text-muted">Les règles MX portent sur les serveurs MX du domaine de l'adresse (un serveur et ses sous-domaines). Le type Pattern Email ne sert qu'aux réglages de normalisation (<code>normalization_settings</code>).</p>
                 </div>
             </div>
         </div>
