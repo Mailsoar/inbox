@@ -10,6 +10,7 @@ use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\EmailServiceInterface;
 use App\Services\EmailServices\GmailService;
 use App\Services\EmailServices\MailboxUnavailableException;
+use App\Services\OptimizedEmailCheckService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -161,5 +162,62 @@ class MailboxCheckTest extends TestCase
 
         $this->assertSame('social', $found['MS-GML003']['placement']);
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer token-123'));
+    }
+
+    private function foundEmail(string $id): array
+    {
+        return ['subject' => "Test {$id}", 'from' => 'sender@example.org', 'placement' => 'inbox',
+            'folder' => 'Inbox', 'headers' => 'X: y', 'date' => now()->toDateTimeString()];
+    }
+
+    public function test_a_result_left_by_an_interrupted_run_no_longer_blocks_the_test(): void
+    {
+        $test = $this->pendingTest('MS-HLF001');
+        // Un relevé précédent a créé le résultat puis échoué avant le pivot
+        DB::table('test_results')->insert([
+            'test_id' => $test->id, 'email_account_id' => $this->account->id, 'placement' => 'inbox',
+            'subject' => 'Test MS-HLF001', 'from_email' => 'sender@example.org', 'folder_name' => 'Inbox',
+            'size_bytes' => 1, 'raw_headers' => 'X: y', 'email_date' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->serviceDoing(fn () => ['MS-HLF001' => $this->foundEmail('MS-HLF001')]);
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $this->assertTrue((bool) DB::table('test_email_accounts')->where('test_id', $test->id)->value('email_received'));
+        $this->assertSame('completed', $test->fresh()->status);
+        $this->assertSame(1, $test->fresh()->received_emails);
+    }
+
+    public function test_a_box_disabled_during_the_test_does_not_hold_it_until_the_timeout(): void
+    {
+        $test = $this->pendingTest('MS-DIS001');
+        $test->update(['expected_emails' => 2]);
+        $other = EmailAccount::create(['email' => 'other@example.com', 'provider' => 'yahoo', 'is_active' => true]);
+        $test->emailAccounts()->attach($other->id, ['email_received' => false]);
+        $this->serviceDoing(fn () => ['MS-DIS001' => $this->foundEmail('MS-DIS001')]);
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+        $this->assertSame('in_progress', $test->fresh()->status);
+
+        $other->update(['is_active' => false]);
+        app(OptimizedEmailCheckService::class)->processPendingChecks();
+
+        $this->assertSame('completed', $test->fresh()->status);
+    }
+
+    public function test_a_box_checked_55_seconds_ago_is_checked_again(): void
+    {
+        $test = $this->pendingTest('MS-GAP001');
+        DB::table('test_email_accounts')->where('test_id', $test->id)->update(['last_checked_at' => now()->subSeconds(55)]);
+        $calls = 0;
+        $this->serviceDoing(function () use (&$calls) {
+            $calls++;
+
+            return [];
+        });
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $this->assertSame(1, $calls);
     }
 }

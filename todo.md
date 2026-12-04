@@ -196,16 +196,6 @@ relevé a échoué, et le score la compte comme non délivrée. À traiter avec 
 
 - Verifier : `grep -rc check_error app/Http resources/views | grep -v ':0' | wc -l` (0 = ouvert)
 
-## T-045 [NORMAL][boîtes] Un test ne peut plus se terminer si une boîte est désactivée ou si une écriture échoue à mi-chemin
-
-`OptimizedEmailCheckService.php:76-79` ne relève que les comptes actifs, mais `expected_emails` compte
-tous les comptes rattachés : un compte désactivé en cours de test fige le test jusqu'au `timeout`.
-`ProcessEmailAddressJob.php:288-339` crée le résultat, lance un job, incrémente et met à jour le pivot
-sans transaction : un échec après la création bloque le test pour de bon (l'index unique rejette les
-reprises, erreur avalée). Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : manuel : lire `processFoundEmails` (transaction ?) et la condition de fin de test
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :

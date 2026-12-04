@@ -72,6 +72,29 @@ class Test extends Model
             ->withTimestamps();
     }
 
+    /**
+     * Recompte les emails reçus depuis le pivot et termine le test quand plus aucune boîte ACTIVE
+     * n'est attendue (T-045) : une boîte désactivée en cours de test n'est plus relevée et ne doit
+     * pas figer le test jusqu'à son expiration. Sans aucun email reçu, le test va à l'expiration.
+     */
+    public function syncReceivedAndComplete(): bool
+    {
+        $received = $this->emailAccounts()->wherePivot('email_received', true)->count();
+        $waiting = $this->emailAccounts()
+            ->where('email_accounts.is_active', true)
+            ->wherePivot('email_received', false)
+            ->exists();
+
+        $this->received_emails = $received;
+        $done = ! $waiting && $received > 0 && in_array($this->status, ['pending', 'in_progress'], true);
+        if ($done) {
+            $this->status = 'completed';
+        }
+        $this->save();
+
+        return $done;
+    }
+
     public function results(): HasMany
     {
         return $this->hasMany(TestResult::class);

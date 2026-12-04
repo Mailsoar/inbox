@@ -41,6 +41,9 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
      */
     public $timeout = 120;
 
+    /** Marge sur l'intervalle de relevé : le passage du planificateur n'est jamais pile à 60 s. */
+    private const CHECK_SLACK_SECONDS = 15;
+
     /**
      * Create a new job instance
      */
@@ -193,40 +196,29 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Determine if a test should be checked based on progressive intervals
+     * Relevé toutes les minutes pendant 10 min, puis toutes les 2 min, puis toutes les 3 min.
+     * Compté en secondes avec une marge : le planificateur passe toutes les 60 s, et un écart en
+     * minutes entières arrondi vers le bas sautait un passage sur deux (T-045).
      */
     protected function shouldCheckTest($test, $now)
     {
-        $ageMinutes = $now->diffInMinutes($test->created_at);
-
-        // Get the last time we checked this test for this account
         $lastCheck = DB::table('test_email_accounts')
             ->where('test_id', $test->id)
             ->where('email_account_id', $this->emailAccount->id)
             ->value('last_checked_at');
 
-        $lastCheckedAt = $lastCheck ? Carbon::parse($lastCheck) : $test->created_at;
-        $minutesSinceLastCheck = $now->diffInMinutes($lastCheckedAt);
-
-        // If never checked, always check
         if (! $lastCheck) {
             return true;
         }
 
-        // Aggressive checking until timeout (30 minutes)
-        if ($ageMinutes <= 10) {
-            // 0-10 minutes: check every minute (emails usually arrive quickly)
-            return $minutesSinceLastCheck >= 1;
-        } elseif ($ageMinutes <= 20) {
-            // 10-20 minutes: check every 2 minutes
-            return $minutesSinceLastCheck >= 2;
-        } elseif ($ageMinutes <= 30) {
-            // 20-30 minutes: check every 3 minutes (last chance before timeout)
-            return $minutesSinceLastCheck >= 3;
-        } else {
-            // Test will timeout at 30 minutes, no need to check
-            return false;
-        }
+        $ageMinutes = $test->created_at->diffInMinutes($now);
+        $interval = match (true) {
+            $ageMinutes < 10 => 60,
+            $ageMinutes < 20 => 120,
+            default => 180,
+        };
+
+        return Carbon::parse($lastCheck)->diffInSeconds($now) >= $interval - self::CHECK_SLACK_SECONDS;
     }
 
     /**
@@ -286,92 +278,52 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             }
 
             try {
-                // Parse authentication and size data
                 $authData = $this->parseEmailAuthentication($emailData);
                 $sizeBytes = $this->parseEmailSize($emailData);
 
-                // Create test result
-                $result = TestResult::create([
-                    'test_id' => $test->id,
-                    'email_account_id' => $this->emailAccount->id,
-                    'message_id' => $emailData['message_id'] ?? null,
-                    'from_email' => $emailData['from'] ?? $test->visitor_email,
-                    'subject' => $emailData['subject'] ?? 'Test Email',
-                    'placement' => $emailData['placement'] ?? 'inbox',
-                    'folder_name' => $emailData['folder'] ?? 'INBOX',
-                    'email_date' => isset($emailData['date']) ?
-                        Carbon::parse($emailData['date']) : now(),
-                    'size_bytes' => $sizeBytes,
-                    'raw_headers' => $emailData['headers'] ?? null,
-                    'spf_result' => $authData['spf'],
-                    'dkim_result' => $authData['dkim'],
-                    'dmarc_result' => $authData['dmarc'],
-                ]);
+                // Résultat, pivot et compteur ensemble : un échec à mi-chemin ne laisse plus un
+                // résultat sans pivot que l'index unique empêchait ensuite de recréer (T-045)
+                $completed = DB::transaction(function () use ($test, $emailData, $authData, $sizeBytes) {
+                    TestResult::updateOrCreate(
+                        ['test_id' => $test->id, 'email_account_id' => $this->emailAccount->id],
+                        [
+                            'message_id' => $emailData['message_id'] ?? null,
+                            'from_email' => $emailData['from'] ?? $test->visitor_email,
+                            'subject' => $emailData['subject'] ?? 'Test Email',
+                            'placement' => $emailData['placement'] ?? 'inbox',
+                            'folder_name' => $emailData['folder'] ?? 'INBOX',
+                            'email_date' => isset($emailData['date']) ? Carbon::parse($emailData['date']) : now(),
+                            'size_bytes' => $sizeBytes,
+                            'raw_headers' => $emailData['headers'] ?? null,
+                            'spf_result' => $authData['spf'],
+                            'dkim_result' => $authData['dkim'],
+                            'dmarc_result' => $authData['dmarc'],
+                        ]
+                    );
+
+                    DB::table('test_email_accounts')
+                        ->where('test_id', $test->id)
+                        ->where('email_account_id', $this->emailAccount->id)
+                        ->update(['email_received' => true, 'received_at' => now(), 'check_error' => null]);
+
+                    return $test->syncReceivedAndComplete();
+                });
 
                 // Premier email reçu : on diagnostique le domaine d'envoi, hors ligne.
                 if ($test->domain_analyzed_at === null) {
                     AnalyzeSendingDomainJob::dispatch($test->id);
                 }
 
-                // Update test counts
-                Log::info('[ProcessEmailAddress] Updating test progress', [
+                Log::info('[ProcessEmailAddress] Email enregistré', [
                     'test_id' => $test->unique_id,
-                    'account' => $this->emailAccount->email,
-                    'current_received' => $test->received_emails,
-                    'will_be' => $test->received_emails + 1,
+                    'account_id' => $this->emailAccount->id,
+                    'placement' => $emailData['placement'] ?? 'inbox',
+                    'progress' => "{$test->received_emails}/{$test->expected_emails}",
+                    'completed' => $completed,
                 ]);
-
-                $test->increment('received_emails');
-
-                // Update pivot table
-                $updated = DB::table('test_email_accounts')
-                    ->where('test_id', $test->id)
-                    ->where('email_account_id', $this->emailAccount->id)
-                    ->update([
-                        'email_received' => true,
-                        'received_at' => now(),
-                    ]);
-
-                Log::info('[ProcessEmailAddress] Marked email as received in pivot', [
-                    'test_id' => $test->unique_id,
-                    'account' => $this->emailAccount->email,
-                    'rows_updated' => $updated,
-                ]);
-
-                // Reload test to get fresh count
-                $test->refresh();
-
-                // Check if test is complete
-                if ($test->received_emails >= $test->expected_emails) {
-                    $test->update(['status' => 'completed']);
-
-                    Log::info('[ProcessEmailAddress] ✅ TEST COMPLETED', [
-                        'account' => $this->emailAccount->email,
-                        'test_id' => $test->unique_id,
-                        'received' => $test->received_emails,
-                        'expected' => $test->expected_emails,
-                        'status' => 'completed',
-                    ]);
-                } else {
-                    Log::info('[ProcessEmailAddress] Test still in progress', [
-                        'test_id' => $test->unique_id,
-                        'received' => $test->received_emails,
-                        'expected' => $test->expected_emails,
-                        'remaining' => $test->expected_emails - $test->received_emails,
-                    ]);
-                }
-
-                Log::info('[ProcessEmailAddress] ✉️ Email processed successfully', [
-                    'account' => $this->emailAccount->email,
-                    'test_id' => $test->unique_id,
-                    'placement' => $emailData['placement'] ?? 'unknown',
-                    'folder' => $emailData['folder'] ?? 'INBOX',
-                    'test_progress' => "{$test->received_emails}/{$test->expected_emails}",
-                ]);
-
             } catch (\Exception $e) {
                 Log::error('[ProcessEmailAddress] Error processing found email', [
-                    'account' => $this->emailAccount->email,
+                    'account_id' => $this->emailAccount->id,
                     'test_id' => $testId,
                     'error' => $e->getMessage(),
                 ]);

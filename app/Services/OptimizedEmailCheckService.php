@@ -40,6 +40,11 @@ class OptimizedEmailCheckService
         $this->output('Getting active tests...');
         $activeTests = $this->getActiveTests();
 
+        // Plus aucune boîte active attendue (une boîte a été désactivée en cours de test) : le test
+        // se termine maintenant au lieu d'attendre son expiration (T-045)
+        $activeTests = $activeTests->reject(fn ($test) => $test->emailAccounts->every(fn ($account) => $account->pivot->email_received)
+            && $test->syncReceivedAndComplete());
+
         $this->output('Found '.$activeTests->count().' active tests');
         if ($activeTests->isNotEmpty()) {
             $this->output('Test IDs: '.implode(', ', $activeTests->pluck('unique_id')->toArray()));
