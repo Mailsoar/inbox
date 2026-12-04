@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-061
+> Prochain ID : T-062
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -637,3 +637,15 @@ de l'outillage ont été corrigés dans le commit `fix(outillage)` du même jour
 - `.githooks/pre-push:45` masque un échec de `git rev-list` (PLAUSIBLE, aucun déclencheur trouvé).
 
 - Verifier : `grep -rlE 'AEDA T-042|854bbf97|post-commit-doc-review' scripts .githooks plans | wc -l` (> 0 = ouvert)
+
+## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
+
+Constaté le 2026-12-04 : l'utilisateur n'a plus accès au compte Azure qui porte l'application OAuth
+Microsoft (ou ne le retrouve pas). Sur inbox-dev, aucune application n'est configurée
+(`MICROSOFT_CLIENT_ID` absent du `.env`) : la connexion OAuth d'une boîte Outlook y est impossible, et
+on ne peut pas y ajouter l'URL `https://inbox-dev.myaeda.com/oauth/microsoft/callback`. Non vérifié en
+production : les jetons déjà émis continuent de se rafraîchir sans URL de redirection, mais toute
+nouvelle connexion, ou toute rotation du secret client, en dépend. À faire : retrouver le compte ou
+créer une nouvelle inscription d'application (Entra ID, multi-tenant, IMAP.AccessAsUser.All +
+offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`.
+- Verifier : `grep -c '^MICROSOFT_CLIENT_ID=.' /home/forge/inbox-dev.myaeda.com/.env` (0 = ouvert)
