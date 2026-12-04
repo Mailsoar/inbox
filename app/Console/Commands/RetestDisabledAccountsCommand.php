@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Cache;
  * motif mis à jour. Au-delà de GIVE_UP_AFTER_DAYS depuis le premier retest, le retest s'arrête et le
  * dit une fois sur Slack (le motif ne commence plus par REASON_PREFIX). Le délai part du premier
  * retest, pas de la désactivation : une boîte désactivée avant la mise en place de ce retest est
- * retestée elle aussi.
+ * retestée elle aussi ; une réactivation par le retest ne le remet pas à zéro, une réactivation par
+ * l'admin si (EmailAccount::booted).
  */
 class RetestDisabledAccountsCommand extends Command
 {
@@ -30,6 +31,15 @@ class RetestDisabledAccountsCommand extends Command
     public const REASON_PREFIX = 'Connection check failed';
 
     private const GIVE_UP_AFTER_DAYS = 7;
+
+    /**
+     * Durée de vie du début des retests : plus longue que la fenêtre, pour que l'abandon tombe, et
+     * bornée, pour qu'une boîte restée saine reparte d'une fenêtre neuve à sa prochaine coupure.
+     */
+    private const STARTED_TTL_DAYS = 10;
+
+    /** Vrai pendant une réactivation par le retest : la fenêtre n'est pas refermée (revue r29). */
+    public static bool $reactivating = false;
 
     protected $signature = 'email:retest-disabled';
 
@@ -47,7 +57,10 @@ class RetestDisabledAccountsCommand extends Command
             ->get();
 
         foreach ($accounts as $account) {
-            Cache::add(self::startedKey($account), now()->toIso8601String());
+            // Une réactivation par le retest ne remet pas la fenêtre à zéro : une boîte instable
+            // (réactivée le matin, redésactivée dans la journée) est abandonnée au bout de 7 jours
+            // au lieu de boucler, avec deux messages Slack par jour (revue r29)
+            Cache::add(self::startedKey($account), now()->toIso8601String(), now()->addDays(self::STARTED_TTL_DAYS));
             if (Carbon::parse(Cache::get(self::startedKey($account)))->lt(now()->subDays(self::GIVE_UP_AFTER_DAYS))) {
                 $this->giveUp($account);
 
@@ -77,7 +90,7 @@ class RetestDisabledAccountsCommand extends Command
         return self::SUCCESS;
     }
 
-    /** Début des retests de la boîte (sans expiration : le cache fichier le garde). */
+    /** Début des retests de la boîte, gardé STARTED_TTL_DAYS jours. */
     public static function startedKey(EmailAccount $account): string
     {
         return "retest-disabled:started:{$account->id}";
@@ -85,18 +98,20 @@ class RetestDisabledAccountsCommand extends Command
 
     private function reactivate(EmailAccount $account): void
     {
-        $account->forceFill([
-            'is_active' => true,
-            'connection_status' => 'success',
-            'connection_error' => null,
-            'last_connection_check' => now(),
-            'disabled_at' => null,
-            'disabled_reason' => null,
-        ])->save();
+        self::$reactivating = true;
+        try {
+            $account->forceFill([
+                'is_active' => true,
+                'connection_status' => 'success',
+                'connection_error' => null,
+                'last_connection_check' => now(),
+            ])->save();
+        } finally {
+            self::$reactivating = false;
+        }
         // Le compteur d'échecs repart de zéro : la boîte n'est pas redésactivée au premier raté
         Cache::forget("connection-failures:{$account->id}");
         Cache::forget("connection-alert:down:{$account->id}");
-        Cache::forget(self::startedKey($account));
 
         $this->info("Reactivated: {$account->email}");
         $this->logger->info('Mailbox reactivated after retest', ['account_id' => $account->id]);

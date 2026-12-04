@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Console\Commands\RetestDisabledAccountsCommand;
 use App\Helpers\EmailHelper;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,10 +10,29 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 
 class EmailAccount extends Model
 {
     use HasFactory, SoftDeletes;
+
+    /**
+     * Réactiver une boîte, par l'admin ou par le retest, efface le motif de sa désactivation
+     * automatique : une boîte coupée ensuite à la main n'est jamais retestée sur un motif périmé.
+     * Une réactivation par l'admin ferme aussi la fenêtre de retest (revue r29).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (EmailAccount $account) {
+            if ($account->isDirty('is_active') && $account->is_active) {
+                $account->disabled_at = null;
+                $account->disabled_reason = null;
+                if (! RetestDisabledAccountsCommand::$reactivating) {
+                    Cache::forget(RetestDisabledAccountsCommand::startedKey($account));
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'email',

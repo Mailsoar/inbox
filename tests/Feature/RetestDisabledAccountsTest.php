@@ -122,7 +122,58 @@ class RetestDisabledAccountsTest extends TestCase
 
         $this->assertSame(1, $this->connections);
         $this->assertTrue((bool) $account->fresh()->is_active);
-        $this->assertNull(Cache::get(RetestDisabledAccountsCommand::startedKey($account)));
+    }
+
+    public function test_a_box_disabled_by_hand_after_an_admin_reactivation_is_not_retested(): void
+    {
+        // Le motif automatique ne survit pas à la réactivation par l'admin (revue r29)
+        $account = $this->disabledAccount();
+        $account->update(['is_active' => true]);
+        $account->update(['is_active' => false]);
+        $this->connection(['status' => true]);
+
+        $this->artisan('email:retest-disabled')->assertSuccessful();
+
+        $this->assertSame(0, $this->connections);
+        $this->assertFalse((bool) $account->fresh()->is_active);
+    }
+
+    public function test_a_flapping_box_is_given_up_after_seven_days_instead_of_looping(): void
+    {
+        // Réactivée chaque matin puis redésactivée : la fenêtre ne repart pas à zéro (revue r29)
+        $account = $this->disabledAccount();
+        $this->connection(['status' => true]);
+        $disable = fn () => $account->fresh()->forceFill(['is_active' => false, 'disabled_at' => now(),
+            'disabled_reason' => 'Connection check failed: reset'])->save();
+
+        $this->artisan('email:retest-disabled');
+        $this->assertTrue((bool) $account->fresh()->is_active);
+        foreach (range(1, 8) as $day) {
+            // La vérification ne désactive qu'une boîte active
+            if ($account->fresh()->is_active) {
+                $disable();
+            }
+            $this->travel(1)->days();
+            $this->artisan('email:retest-disabled');
+        }
+
+        $this->assertFalse((bool) $account->fresh()->is_active);
+        $this->assertStringStartsWith('Retest stopped', $account->fresh()->disabled_reason);
+    }
+
+    public function test_an_admin_reactivation_starts_a_fresh_window(): void
+    {
+        // Une fenêtre périmée ne fait pas abandonner une boîte désactivée de nouveau (revue r29)
+        $account = $this->disabledAccount();
+        Cache::put(RetestDisabledAccountsCommand::startedKey($account), now()->subDays(8)->toIso8601String(), now()->addDay());
+        $account->update(['is_active' => true]);
+        $account->forceFill(['is_active' => false, 'disabled_at' => now(), 'disabled_reason' => 'Connection check failed: again'])->save();
+        $this->connection(['status' => true]);
+
+        $this->artisan('email:retest-disabled')->assertSuccessful();
+
+        $this->assertSame(1, $this->connections);
+        $this->assertTrue((bool) $account->fresh()->is_active);
     }
 
     public function test_boxes_disabled_by_hand_or_never_activated_are_left_alone(): void
