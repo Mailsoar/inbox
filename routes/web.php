@@ -64,8 +64,11 @@ Route::get('/test/{unique_id}/stream', [TestController::class, 'stream'])->name(
 Route::get('/test/{unique_id}/status', [TestController::class, 'status'])->name('test.status');
 
 // Retrouver ses tests par email (avec vérification)
-Route::match(['get', 'post'], '/my-tests', [TestController::class, 'requestAccess'])->name('test.request-access');
-Route::match(['get', 'post'], '/my-tests/verify', [TestController::class, 'verifyCode'])->name('test.verify-code');
+// Limités par IP en plus des limites par adresse du contrôleur (T-008)
+Route::match(['get', 'post'], '/my-tests', [TestController::class, 'requestAccess'])->name('test.request-access')
+    ->middleware('throttle:20,1');
+Route::match(['get', 'post'], '/my-tests/verify', [TestController::class, 'verifyCode'])->name('test.verify-code')
+    ->middleware('throttle:20,1');
 Route::get('/my-tests/authenticated', [TestController::class, 'myTestsAuthenticated'])->name('test.my-tests-authenticated');
 Route::post('/my-tests/logout', [TestController::class, 'logout'])->name('test.logout');
 Route::get('/my-tests/devices', [TestController::class, 'trustedDevices'])->name('test.trusted-devices');

@@ -18,6 +18,7 @@ use App\Services\VerificationRateLimiter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Jenssegers\Agent\Agent;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -25,6 +26,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TestController extends Controller
 {
     protected $testService;
+
+    /** Codes faux tolérés par adresse et par quart d'heure (T-008). */
+    private const MAX_CODE_ATTEMPTS = 5;
 
     public function __construct(TestService $testService)
     {
@@ -626,12 +630,15 @@ class TestController extends Controller
                 'code' => 'required|digits:6',
             ]);
 
-            // Debug logging
-            \Log::info('Code verification attempt', [
-                'email' => $email,
-                'code' => $request->input('code'),
-                'ip' => $request->ip(),
-            ]);
+            // 5 codes faux par adresse et par quart d'heure, puis les codes en attente sont
+            // annulés : un code à 6 chiffres valable une heure ne se devine plus (T-008).
+            $attemptsKey = 'verify-code:'.sha1(strtolower(trim($email)));
+            if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
+                return back()->withErrors(['code' => __('messages.verification.code_locked')]);
+            }
+
+            // Jamais le code dans le journal (T-012)
+            \Log::info('Code verification attempt', ['ip' => $request->ip()]);
 
             $verification = EmailVerification::where('email', $email)
                 ->where('code', $request->input('code'))
@@ -640,14 +647,16 @@ class TestController extends Controller
                 ->first();
 
             if (! $verification) {
-                // Log pour debug
-                \Log::warning('Code verification failed - not found', [
-                    'email' => $email,
-                    'code' => $request->input('code'),
-                    'existing_codes' => EmailVerification::where('email', $email)
-                        ->where('verified_at', null)
-                        ->pluck('code'),
-                ]);
+                RateLimiter::hit($attemptsKey, 15 * 60);
+                \Log::warning('Code verification failed', ['ip' => $request->ip()]);
+
+                if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
+                    EmailVerification::where('email', $email)
+                        ->whereNull('verified_at')
+                        ->update(['expires_at' => now()]);
+
+                    return back()->withErrors(['code' => __('messages.verification.code_locked')]);
+                }
 
                 return back()->withErrors(['code' => __('messages.verification.invalid_code')]);
             }
@@ -657,6 +666,7 @@ class TestController extends Controller
             }
 
             // Marquer comme vérifié et créer la session
+            RateLimiter::clear($attemptsKey);
             $verification->markAsVerified();
 
             // Créer une session sécurisée avec empreinte du navigateur

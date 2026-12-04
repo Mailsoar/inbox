@@ -1,0 +1,87 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EmailVerification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Tests\TestCase;
+
+/**
+ * Code de vérification de « mes tests » : essais limités, code hors des journaux (T-008, T-012).
+ */
+class VerificationCodeTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        RateLimiter::clear('verify-code:'.sha1('alice@example.com'));
+    }
+
+    private function pendingCode(string $code = '424242'): EmailVerification
+    {
+        return EmailVerification::create([
+            'email' => 'alice@example.com',
+            'code' => $code,
+            'ip_address' => '203.0.113.5',
+            'expires_at' => now()->addHour(),
+        ]);
+    }
+
+    private function submit(string $code)
+    {
+        return $this->from('/my-tests/verify?email=alice@example.com')
+            ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => $code]);
+    }
+
+    public function test_the_right_code_still_opens_the_session(): void
+    {
+        $this->pendingCode();
+
+        $this->submit('424242')->assertRedirect(route('test.my-tests-authenticated'));
+    }
+
+    public function test_after_five_wrong_codes_even_the_right_one_is_refused(): void
+    {
+        $verification = $this->pendingCode();
+
+        foreach (['000001', '000002', '000003', '000004', '000005'] as $wrong) {
+            $this->submit($wrong)->assertSessionHasErrors('code');
+        }
+
+        $this->submit('424242')->assertSessionHasErrors('code');
+        $this->assertNull($verification->fresh()->verified_at);
+    }
+
+    public function test_verify_and_request_routes_are_throttled_by_ip(): void
+    {
+        foreach (['test.verify-code', 'test.request-access'] as $name) {
+            $middleware = Route::getRoutes()->getByName($name)->gatherMiddleware();
+            $this->assertNotEmpty(
+                array_filter($middleware, fn ($m) => is_string($m) && str_starts_with($m, 'throttle:')),
+                "$name sans throttle"
+            );
+        }
+    }
+
+    public function test_codes_are_never_logged(): void
+    {
+        $this->pendingCode('424242');
+        $logged = [];
+        Log::listen(function ($message) use (&$logged) {
+            $logged[] = $message->message.' '.json_encode($message->context);
+        });
+
+        $this->submit('111111');
+        $this->submit('424242');
+
+        foreach ($logged as $line) {
+            $this->assertStringNotContainsString('424242', $line);
+            $this->assertStringNotContainsString('111111', $line);
+        }
+    }
+}

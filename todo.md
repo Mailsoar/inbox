@@ -61,14 +61,6 @@ retirer Sanctum, ou ajouter la table au dump.
 - Verifier : `grep -c 'CREATE TABLE public.personal_access_tokens' database/schema/pgsql-schema.sql` (0 = ouvert)
 
 
-## T-008 [BLOQUANT][sécurité] Code de vérification à 6 chiffres sans limite d'essais
-
-`/my-tests/verify` (`routes/web.php:56`, `TestController::verifyCode`) n'a ni `throttle` ni compteur
-d'essais, pour un code valable une heure : il se devine par force brute. Le code soumis est en outre
-journalisé en clair (`TestController.php:636-640`). Vérifié le 2026-12-04 (lecture du code).
-
-- Verifier : `grep -c 'throttle' routes/web.php` (0 = ouvert)
-
 
 ## T-010 [BLOQUANT][sécurité] Un admin désactivé se réactive en se reconnectant
 
@@ -91,13 +83,14 @@ enregistrement DNS contrôlé par le testeur, avec redirections, après un simpl
 
 - Verifier : `grep -n "https://" app/Services/DomainAuthentication/BimiAnalyzer.php` (manuel : lire 279-300 et chercher un filtre d'IP privées)
 
-## T-012 [NORMAL][rgpd] Données personnelles dans `laravel.log`, sans rotation, lisibles par le rôle admin
+## T-012 [NORMAL][rgpd] Données personnelles dans les journaux, lisibles par le rôle admin
 
-Adresses, IP et codes de vérification journalisés ; un seul fichier jamais purgé, affiché par
-`Admin/LogsController.php:14` (permission `view_logs`). Rapporté par l'agent de revue sécurité le
-2026-12-04, non revérifié.
-
-- Verifier : `grep -cF "'code' => \$request->input('code')" app/Http/Controllers/TestController.php` (> 0 = ouvert ; `-F` : sans lui le motif ne trouvait rien, corrigé par l'audit du 2026-12-04)
+Adresses et IP des visiteurs journalisées un peu partout (création de test, « mes tests », jobs).
+Depuis le 2026-12-04 : les codes de vérification ne sont plus journalisés (commit du T-008), et le
+`.env` est passé en `LOG_CHANNEL=daily` — mais `Admin/LogsController.php:14,79,139` lit toujours
+`laravel.log`, que plus rien n'alimente : la page « Logs » montre un journal figé. Rétention des
+fichiers quotidiens à fixer (`LOG_DAILY_DAYS`, 14 par défaut) avec la politique RGPD (lot 2).
+- Verifier : `grep -c "logs/laravel.log" app/Http/Controllers/Admin/LogsController.php` (> 0 = ouvert)
 
 ## T-013 [NORMAL][rgpd] Preuve de consentement marketing supprimée après 7 jours, pas de désinscription
 
