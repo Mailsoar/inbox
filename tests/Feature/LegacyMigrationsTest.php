@@ -38,7 +38,8 @@ class LegacyMigrationsTest extends TestCase
     /** @dataProvider irreversible */
     public function test_a_rollback_that_would_lose_data_is_refused(string $name): void
     {
-        $this->expectException(\RuntimeException::class);
+        // Le refus voulu, pas une autre erreur (QueryException hérite aussi de RuntimeException)
+        $this->expectExceptionMessage('Migration irréversible');
 
         $this->migration($name)->down();
     }

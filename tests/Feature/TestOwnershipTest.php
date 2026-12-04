@@ -167,4 +167,9 @@ class TestOwnershipTest extends TestCase
             ->assertOk()
             ->assertSee('MS-ABC123');
     }
+
+    public function test_an_email_array_in_the_query_is_not_a_server_error(): void
+    {
+        $this->get('/my-tests?email[]=alice@example.com')->assertOk();
+    }
 }

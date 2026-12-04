@@ -22,7 +22,7 @@ Application de test de placement d'emails permettant de vérifier où arrivent v
 
 ## Technologies
 
-- **Backend** : Laravel 11, PHP 8.2
+- **Backend** : Laravel 10, PHP 8.2+ (8.5 sur les serveurs)
 - **Base de données** : PostgreSQL
 - **Frontend** : Bootstrap 5, Chart.js
 - **Email** : IMAP, OAuth2 (Gmail, Outlook)
@@ -135,12 +135,13 @@ MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
 
 # Lien « Parler à un expert » sous les résultats
-MAILSOAR_EXPERT_URL=https://calendly.com/pierre-mailsoar/talk-expert-test-deliverability
+# MAILSOAR_EXPERT_URL=https://calendly.com/votre-agenda   # absente = agenda de production
 ```
 
 La liste complète des clés lues (HubSpot, Slack, Microsoft, révélation des résultats, iframe
-`/standalone`…) est dans `.env.example`. Hors production, renseigner `GMAIL_REDIRECT_URI` et les
-canaux Slack : leurs défauts en dur visent la production.
+`/standalone`…) est dans `.env.example`. Hors production, renseigner `GMAIL_REDIRECT_URI`,
+`SLACK_ALERTS_CHANNEL_ID`, `HUBSPOT_PORTAL_ID` et `HUBSPOT_LEAD_OWNER_FR`/`_EN` : leurs défauts en dur
+visent la production. Une clé présente mais vide remplace le défaut par une chaîne vide.
 
 Un admin désactivé dans le panel ne peut plus se reconnecter et perd sa session en cours ; seul un
 super-admin de `GOOGLE_ALLOWED_EMAILS` est réactivé à la connexion.

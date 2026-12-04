@@ -142,7 +142,7 @@ class TestController extends Controller
                         'rate_limit' => [
                             'allowed' => false,
                             'remaining' => 0,
-                            'limit' => config('mailsoar.rate_limit_per_email', 10),
+                            'limit' => config('mailsoar.rate_limit_per_email', 50),
                         ],
                         'error_code' => 'RATE_LIMIT_EXCEEDED',
                         'is_rate_limited' => true,
@@ -159,7 +159,7 @@ class TestController extends Controller
                     'rate_limit' => [
                         'allowed' => false,
                         'remaining' => 0,
-                        'limit' => config('mailsoar.rate_limit_per_ip', 20),
+                        'limit' => config('mailsoar.rate_limit_per_ip', 100),
                     ],
                     'error_code' => 'RATE_LIMIT_EXCEEDED',
                     'is_rate_limited' => true,
@@ -810,7 +810,8 @@ class TestController extends Controller
 
         // 3. Vérifier la préférence sauvegardée (si email disponible)
         $email = $request->input('email') ?? $request->query('email') ?? session('verified_email');
-        if ($email) {
+        // Une chaîne seulement : email[]=… finissait en TypeError (500) (revue de 56f2b80)
+        if (is_string($email) && $email !== '') {
             $preference = UserPreference::whereEmailIs($email)->first();
             if ($preference) {
                 return $preference->language;

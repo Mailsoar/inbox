@@ -6,8 +6,8 @@ return [
     | Rate Limiting
     |--------------------------------------------------------------------------
     */
-    'rate_limit_per_email' => env('RATE_LIMIT_PER_EMAIL', 50), // Increased for testing
-    'rate_limit_per_ip' => env('RATE_LIMIT_PER_IP', 100), // Increased for testing
+    'rate_limit_per_email' => env('RATE_LIMIT_PER_EMAIL', 50), // tests par jour et par adresse
+    'rate_limit_per_ip' => env('RATE_LIMIT_PER_IP', 100), // tests par jour et par IP
 
     /*
     |--------------------------------------------------------------------------
@@ -25,7 +25,8 @@ return [
     'max_email_size_kb' => env('MAX_EMAIL_SIZE_KB', 500),
 
     // Destinataires des alertes de connexion des boîtes de test (séparés par des virgules)
-    'alert_emails' => env('ADMIN_ALERT_EMAILS', env('ADMIN_EMAIL', '')),
+    // ?: et non un défaut : une clé présente mais vide doit aussi retomber sur ADMIN_EMAIL
+    'alert_emails' => env('ADMIN_ALERT_EMAILS') ?: env('ADMIN_EMAIL', ''),
 
     /*
     |--------------------------------------------------------------------------

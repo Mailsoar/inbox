@@ -96,7 +96,7 @@ tail -f storage/logs/imap-idle-manager.log
 tail -f storage/logs/idle/imap-idle-*.log
 
 # Logs Laravel (erreurs, debug)
-tail -f storage/logs/laravel-$(date +%F).log
+tail -f storage/logs/laravel-$(TZ=Europe/Paris date +%F).log  # fichiers nommés à l'heure de Paris
 ```
 
 ### Vérifier les processus

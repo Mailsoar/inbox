@@ -279,7 +279,8 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 - `period` non borné, une requête par jour, enregistré comme défaut (`DashboardController.php:21-32,401`) ;
 - page Logs : le fichier du jour (5 Mo au plus) lu et analysé deux fois, liste et statistiques ;
 - `whereEmailIs` (`LOWER(col) = ?`) n'utilise plus les index simples sur `tests.visitor_email`,
-  `trusted_devices.email`, `email_verifications` : index fonctionnels `LOWER(...)` à ajouter ;
+  `trusted_devices.email`, `email_verifications`, `user_preferences.email` : index fonctionnels
+  `LOWER(...)` à ajouter ; l'index unique de `user_preferences.email` tolère deux casses ;
 - déjà connus et confirmés : N+1 `DashboardController.php:196`, `:283-285`, `FilterRule` `Cache::flush()`
   (qui efface aussi les verrous `ShouldBeUnique`, PLAUSIBLE), index manquants sur `tests.created_at`.
 

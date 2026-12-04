@@ -87,23 +87,17 @@ Cela créera les tables :
 
 ### 2. Configurer le cron
 
-Ajouter au crontab :
-
-```bash
-# Option 1 : Via le scheduler Laravel (recommandé)
-* * * * * cd /path/to/project && php artisan schedule:run >> /dev/null 2>&1
-
-# Option 2 : Directement la commande
-* * * * * cd /path/to/project && php artisan emails:process >> /dev/null 2>&1
-```
+Le planificateur Laravel est lancé chaque minute par une tâche planifiée Forge : voir
+`docs/CRON_SETUP.md`. Le relevé courant est fait par le démon `emails:watch`.
 
 ## Monitoring
 
 ### Logs
 
 Les logs sont stockés dans :
-- `storage/logs/email-processing.log` : Logs de traitement
-- `storage/logs/metrics-cleanup.log` : Logs de nettoyage
+- `storage/logs/email-processing-optimized.log`, `email-queue-processing.log` : relevé planifié
+- `storage/logs/email-connection-check.log`, `oauth-refresh.log`, `microsoft-repair.log` : comptes
+- `storage/logs/metrics-cleanup.log`, `metrics-archive.log`, `tests-cleanup.log` : nettoyage
 - `storage/logs/laravel-AAAA-MM-JJ.log` : Logs généraux (canal `daily`, un fichier par jour)
 
 Rotation automatique tous les 7 jours pour `laravel-*.log` seulement : les journaux des commandes
@@ -155,7 +149,7 @@ GROUP BY ea.provider;
 php artisan emails:process --account=123 --dry-run
 
 # Voir les logs en temps réel
-tail -f storage/logs/email-processing.log
+tail -f storage/logs/email-processing-optimized.log
 
 # Nettoyer manuellement les métriques
 php artisan metrics:clean --days=7
@@ -207,8 +201,8 @@ php artisan schedule:list
 
 ### L'orchestrateur ne traite pas les emails
 
-1. Vérifier le cron : `crontab -l`
-2. Vérifier les logs : `tail -100 storage/logs/email-processing.log`
+1. Vérifier le planificateur : tâche planifiée Forge du site, puis `php artisan schedule:list`
+2. Vérifier les logs : `tail -100 storage/logs/email-processing-optimized.log`
 3. Tester manuellement : `php artisan emails:process`
 
 ### Compte désactivé automatiquement

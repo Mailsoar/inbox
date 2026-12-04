@@ -14,7 +14,8 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 1. **Binaire PHP** : celui de la version du site (`php8.5`), en mode CLI
 2. **Chemin** : `current/`, le lien que Forge fait pointer sur la release déployée
 
-3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans `app/Console/Kernel.php`)
+3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
+   `app/Console/Kernel.php`), sauf la file `alerts`, qui ne journalise que dans `laravel-*.log`
 
 ## Tâches Planifiées
 

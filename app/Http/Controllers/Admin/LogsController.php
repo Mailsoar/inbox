@@ -120,50 +120,49 @@ class LogsController extends Controller
 
     private function getLogStatistics(): array
     {
-        // Hier et aujourd'hui : le compteur « erreurs des dernières 24 h » ne repart pas de zéro à minuit
-        $files = array_values(array_unique(array_filter([
-            $this->fileFor(now()->subDay()->format('Y-m-d')), $this->fileFor(now()->format('Y-m-d')),
-        ])));
         $stats = [
             'total' => 0,
             'today' => 0,
-            'by_level' => [
-                'error' => 0,
-                'warning' => 0,
-                'info' => 0,
-                'debug' => 0,
-            ],
+            'by_level' => ['error' => 0, 'warning' => 0, 'info' => 0, 'debug' => 0],
             'recent_errors' => [],
         ];
 
-        if ($files === []) {
-            return $stats;
-        }
+        // Cartes « total », « aujourd'hui » et niveaux : le fichier du jour, comme avant
+        $todayFile = $this->fileFor(now()->format('Y-m-d'));
+        // Erreurs des dernières 24 h : aussi le fichier quotidien d'hier (sans repli sur laravel.log),
+        // pour ne pas repartir de zéro à minuit
+        $yesterdayFile = storage_path('logs/laravel-'.now()->subDay()->format('Y-m-d').'.log');
 
-        $lines = array_merge(...array_map(fn ($f) => $this->tailLines($f), $files));
         $today = now()->format('Y-m-d');
+        // Comparaison de chaînes « AAAA-MM-JJ HH:MM:SS » : Carbon::parse sur chaque ligne coûtait ~1 s
+        $cutoff = now()->subHours(24)->format('Y-m-d H:i:s');
+        $pattern = '/^\[([\d-]+\s[\d:]+)\]\s(\w+\.(\w+)):\s(.+)/';
 
-        foreach ($lines as $line) {
-            if (preg_match('/^\[([\d-]+\s[\d:]+)\]\s(\w+\.(\w+)):\s(.+)/', $line, $matches)) {
-                $stats['total']++;
+        $sources = array_filter([
+            'yesterday' => File::exists($yesterdayFile) ? $yesterdayFile : null,
+            'today' => $todayFile,
+        ]);
 
-                $date = Carbon::parse($matches[1]);
+        foreach ($sources as $source => $file) {
+            foreach ($this->tailLines($file) as $line) {
+                if (! preg_match($pattern, $line, $matches)) {
+                    continue;
+                }
                 $level = strtolower($matches[3]);
 
-                // Compter par niveau
-                if (isset($stats['by_level'][$level])) {
-                    $stats['by_level'][$level]++;
+                if ($source === 'today') {
+                    $stats['total']++;
+                    if (isset($stats['by_level'][$level])) {
+                        $stats['by_level'][$level]++;
+                    }
+                    if (str_starts_with($matches[1], $today)) {
+                        $stats['today']++;
+                    }
                 }
 
-                // Compter aujourd'hui
-                if ($date->format('Y-m-d') === $today) {
-                    $stats['today']++;
-                }
-
-                // Collecter les erreurs récentes
-                if ($level === 'error' && $date->isAfter(now()->subHours(24))) {
+                if ($level === 'error' && $matches[1] > $cutoff) {
                     $stats['recent_errors'][] = [
-                        'timestamp' => $date,
+                        'timestamp' => Carbon::parse($matches[1]),
                         'message' => substr($matches[4], 0, 100).'...',
                     ];
                 }
