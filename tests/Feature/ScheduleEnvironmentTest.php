@@ -41,4 +41,42 @@ class ScheduleEnvironmentTest extends TestCase
             $this->assertStringContainsString($task, $prod);
         }
     }
+
+    public function test_production_ids_are_defaults_in_production_only(): void
+    {
+        // Sans clé dans le .env, le dev n'écrit plus dans le canal Slack ni le portail HubSpot de la
+        // production, et son callback Gmail suit APP_URL (T-059)
+        $services = function (string $env): array {
+            // Le .env de ce checkout définit GMAIL_REDIRECT_URI : masqué, comme en production
+            $keys = ['APP_ENV' => $env, 'GMAIL_REDIRECT_URI' => null];
+            $saved = [$_SERVER, $_ENV, getenv('GMAIL_REDIRECT_URI')];
+            foreach ($keys as $key => $value) {
+                unset($_SERVER[$key], $_ENV[$key]);
+                if ($value !== null) {
+                    $_SERVER[$key] = $_ENV[$key] = $value;
+                }
+            }
+            putenv('GMAIL_REDIRECT_URI');
+            try {
+                return require config_path('services.php');
+            } finally {
+                [$_SERVER, $_ENV] = $saved;
+                if ($saved[2] !== false) {
+                    putenv('GMAIL_REDIRECT_URI='.$saved[2]);
+                }
+            }
+        };
+
+        $local = $services('local');
+        $this->assertNull($local['slack_feedback']['alerts_channel_id']);
+        $this->assertNull($local['hubspot']['portal_id']);
+        $this->assertNull($local['hubspot']['lead_owners']['fr']['id']);
+        $this->assertStringEndsWith('/oauth/gmail/callback', $local['gmail']['redirect']);
+        $this->assertStringNotContainsString('inbox.mailsoar.com', $local['gmail']['redirect']);
+
+        // La production n'a pas ces clés dans son .env : elle garde ses valeurs
+        $production = $services('production');
+        $this->assertSame('C0A3W5GAECE', $production['slack_feedback']['alerts_channel_id']);
+        $this->assertSame('https://inbox.mailsoar.com/oauth/gmail/callback', $production['gmail']['redirect']);
+    }
 }

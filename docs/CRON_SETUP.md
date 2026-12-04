@@ -15,7 +15,9 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 2. **Chemin** : `current/`, le lien que Forge fait pointer sur la release déployée
 
 3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
-   `app/Console/Kernel.php`)
+   `app/Console/Kernel.php`). Rotation hors dépôt, par le logrotate que Forge installe pour le site
+   (`/etc/logrotate.d/forge-*` : `storage/logs/*.log` chaque semaine ou au-delà de 100 Mo, deux
+   générations compressées). Un nouveau serveur sans site Forge doit en prévoir une équivalente.
 4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
    `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main, par
    l'API ou l'interface Forge, ou par un `kill -TERM` du processus que Supervisor relance (voir
@@ -59,8 +61,8 @@ Pour vérifier que le cron fonctionne :
 # Voir les logs du cron
 tail -f storage/logs/email-processing-optimized.log storage/logs/email-queue-processing.log
 
-# Voir les logs de l'orchestrateur
-tail -f storage/logs/email-processing.log
+# Voir les logs applicatifs (démon emails:watch, jobs ; canal daily)
+tail -f storage/logs/laravel-$(date +%F).log
 
 # Vérifier les tâches planifiées
 php artisan schedule:list

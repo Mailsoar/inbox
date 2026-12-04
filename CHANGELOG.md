@@ -5,6 +5,35 @@ Tous les changements notables de ce projet seront documentés dans ce fichier.
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Non publié] - campagne de l'audit du 2026-12-04
+
+Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants dans `todo.md`.
+
+### Sécurité
+- IP du visiteur non falsifiable (proxies de confiance), permissions sur les routes d'administration
+  des boîtes, filtres et anti-spam, rôle super-admin réservé, OAuth avec état, reCAPTCHA obligatoire
+  quand configuré, limites par adresse normalisée, sessions « mes tests » bornées et régénérées,
+  annulation réservée au créateur, analyse BIMI sans requête vers un réseau privé, journaux sans mot
+  de passe IMAP ni code de vérification.
+
+### RGPD
+- Résultats supprimés avec leur test, purge des vérifications, appareils et limites expirés,
+  commande `gdpr:erase {email}`, table `marketing_consents` et lien de désinscription signé (HubSpot
+  mis à jour), adresses retirées des journaux et des alertes Slack.
+
+### Résultats
+- Onglets Gmail (Promotions, Mises à jour, Forums, Réseaux sociaux) comptés en boîte de réception
+  partout ; boîte injoignable exclue du calcul et signalée ; Outlook et Yahoo lisent les messages
+  récents ; une session par boîte pour tous les tests en attente ; SPF sur le Return-Path, DMARC et
+  BIMI sur le From ; règles de filtrage IP (CIDR), domaine (frontière de point) et MX appliquées ;
+  IP d'envoi, DNS inverse et filtres anti-spam enregistrés.
+
+### Exploitation
+- Seed des fournisseurs, systèmes anti-spam et règles à partir des données de production ; tâches de
+  relevé et de réparation des boîtes limitées à la production ; files de secours du démon ; valeurs
+  de production de `config/services.php` prises par défaut en production seulement ; suite de tests
+  verte, garde contre une configuration en cache.
+
 ## [1.1.1] - 2025-01-06
 
 ### Supprimé

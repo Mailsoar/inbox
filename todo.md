@@ -52,18 +52,6 @@ seule), fusionner les doublons éventuels, puis remplacer l'index.
 - Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
   en production, puis index unique `LOWER(email)` présent
 
-## T-059 [NORMAL][docs] Défauts de production en dur dans la configuration, journal des changements
-
-Reste de l'audit documentation du 2026-12-04 (clés d'environnement, Calendly, crons, rotation des
-logs, script de déploiement traités le 2026-12-04) :
-- défauts de production en dur : `GMAIL_REDIRECT_URI` (callback de production), canal Slack
-  technique, portail et propriétaires HubSpot (`config/services.php`). Un environnement de dev sans
-  ces clés écrit dans les outils de production dès qu'un jeton est présent ;
-- les journaux des commandes planifiées (`appendOutputTo`) ne tournent pas ;
-- `CHANGELOG.md` arrêté au 2025-01-06.
-
-- Verifier : `grep -c "inbox.mailsoar.com/oauth/gmail/callback" config/services.php` (> 0 = ouvert pour la première puce)
-
 ## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
 
 Constaté le 2026-12-04 : l'utilisateur n'a plus accès au compte Azure qui porte l'application OAuth
