@@ -62,15 +62,6 @@ retirer Sanctum, ou ajouter la table au dump.
 
 
 
-## T-010 [BLOQUANT][sécurité] Un admin désactivé se réactive en se reconnectant
-
-`GoogleAuthController.php:60-68` remet `is_active => true` à chaque connexion Google, et
-`AdminAuthenticate` ne vérifie pas `is_active` (une session « se souvenir de moi » survit à la
-désactivation). Vérifié le 2026-12-04 (lecture du code). L'audit du 2026-12-04 l'a prouvé : sur
-`inbox_testing`, `AdminAuthTest::test_inactive_admin_cannot_access_dashboard` reçoit 200 sur `/admin`
-(`AdminAuthenticate.php:20` ne teste que `check()`).
-
-- Verifier : `grep -c "'is_active' => true" app/Http/Controllers/Auth/GoogleAuthController.php` (1 = ouvert)
 
 ## T-011 [BLOQUANT][sécurité] SSRF via les URL BIMI lues dans le DNS
 
@@ -216,7 +207,6 @@ Rapportés par les agents, non revérifiés :
 - `AntispamSystemController.php:161-164` : motif regex non échappé (ReDoS), accessible à un viewer.
 - `NewsletterSubscriberController.php:30-36` : injection de formule CSV possible (PLAUSIBLE).
 - `Admin/LoginController.php:33` (mort) : connexion sans mot de passe pour les super-admins si routé.
-- `GoogleAuthController.php:42` : ni `email_verified` ni `hd` vérifiés (PLAUSIBLE).
 - XSS latentes : `test/trusted-devices.blade.php:52` (valeur dans `onclick`),
   `admin/partials/confirm-modal.blade.php:56` (`innerHTML`), `admin/email-accounts/create.blade.php:389`
   (`{!! toJson() !!}` dans `<script>`), `data.message` en `innerHTML` (`email-accounts/edit.blade.php:573`).

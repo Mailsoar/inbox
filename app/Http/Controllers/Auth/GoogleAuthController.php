@@ -46,6 +46,15 @@ class GoogleAuthController extends Controller
                 return redirect()->route('admin.login')->with('error', 'Accès non autorisé. Votre domaine email (@'.$emailDomain.') n\'est pas autorisé.');
             }
 
+            // Adresse vérifiée par Google, et compte géré par le Workspace du domaine (hd) : une
+            // adresse du domaine ouverte comme compte Google personnel ne suffit pas (T-030).
+            $raw = $googleUser->getRaw();
+            if (($raw['email_verified'] ?? false) !== true || ($raw['hd'] ?? null) !== $emailDomain) {
+                \Log::warning('Google Auth refused: unverified email or not a Workspace account', ['email_domain' => $emailDomain]);
+
+                return redirect()->route('admin.login')->with('error', 'Accès non autorisé : connectez-vous avec votre compte Google Workspace.');
+            }
+
             // Créer ou mettre à jour l'utilisateur admin
             // Tronquer l'URL de l'avatar si elle est trop longue
             $avatarUrl = $googleUser->getAvatar();
@@ -57,15 +66,23 @@ class GoogleAuthController extends Controller
                 }
             }
 
-            $adminUser = AdminUser::updateOrCreate(
-                ['email' => $googleUser->getEmail()],
-                [
-                    'name' => $googleUser->getName(),
-                    'google_id' => $googleUser->getId(),
-                    'avatar' => $avatarUrl,
-                    'is_active' => true,
-                ]
-            );
+            // Un compte désactivé le reste : se reconnecter ne le réactive plus (T-010). Seul un
+            // nouveau compte naît actif.
+            $adminUser = AdminUser::firstOrNew(['email' => $googleUser->getEmail()]);
+            if ($adminUser->exists && ! $adminUser->is_active && ! $adminUser->isSystemSuperAdmin()) {
+                \Log::warning('Google Auth refused: account deactivated', ['admin_id' => $adminUser->id]);
+
+                return redirect()->route('admin.login')->with('error', 'Ce compte administrateur est désactivé.');
+            }
+            $adminUser->fill([
+                'name' => $googleUser->getName(),
+                'google_id' => $googleUser->getId(),
+                'avatar' => $avatarUrl,
+            ]);
+            if (! $adminUser->exists || $adminUser->isSystemSuperAdmin()) {
+                $adminUser->is_active = true;
+            }
+            $adminUser->save();
 
             // Auto-assign super_admin role to system-defined super admins
             if ($adminUser->isSystemSuperAdmin() && $adminUser->role !== 'super_admin') {
