@@ -20,7 +20,23 @@ import sys
 
 OPERATORS = {';', '&&', '||', '|', '&', '(', ')', '|&', ';;', '\n'}
 WRAPPERS = {'env', 'sudo', 'time', 'timeout', 'nohup', 'nice', 'command', 'exec', 'xargs',
-            'builtin', 'stdbuf', 'ionice', 'chronic', 'flock', 'watch'}
+            'builtin', 'stdbuf', 'ionice', 'chronic', 'flock', 'watch', 'setsid', 'chrt',
+            'taskset', 'unbuffer', 'doas', 'runuser'}
+# Options of a wrapper that take a separate value: the value is NOT the wrapped command.
+VALUE_OPTS = {
+    'sudo': {'-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U', '-T', '--user', '--group',
+             '--close-from', '--chdir', '--host', '--prompt', '--role', '--type', '--other-user',
+             '--command-timeout'},
+    'nice': {'-n', '--adjustment'},
+    'env': {'-u', '--unset', '-C', '--chdir'},
+    'ionice': {'-c', '-n', '-p', '-P', '-u', '--class', '--classdata', '--pid', '--pgid', '--uid'},
+    'xargs': {'-n', '-L', '-P', '-s', '-I', '-d', '-E', '-a', '--max-args', '--max-lines',
+              '--max-procs', '--max-chars', '--delimiter', '--arg-file', '--process-slot-var'},
+    'flock': {'-w', '-E', '--timeout', '--conflict-exit-code'},
+    'timeout': {'-k', '-s', '--kill-after', '--signal'},
+    'watch': {'-n', '--interval', '-d', '--differences', '-q', '--equexit'},
+    'stdbuf': {'-i', '-o', '-e', '--input', '--output', '--error'},
+}
 # `find … -exec CMD … ;` runs CMD: the tokens after these actions are a command (audit 2026-12-04).
 FIND_EXEC = {'-exec', '-execdir', '-ok', '-okdir'}
 KEYWORDS = {'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', '!', '{', '}'}
@@ -195,26 +211,29 @@ def unwrap(seg):
             return bypass, seg[i:]
         if base in WRAPPERS:
             i += 1
-            # options of the wrapper (and their values for the common ones)
-            while i < len(seg) and seg[i].startswith('-'):
+            # options of the wrapper, and the value of those that take one, short or long
+            # (`nice --adjustment 5 php …`, `sudo --user forge php …`: revue de ffc43d8)
+            while i < len(seg) and seg[i].startswith('-') and seg[i] != '-':
                 opt = seg[i]
                 i += 1
-                if base == 'sudo' and opt in ('-u', '-g', '-C', '-D', '-h', '-p', '-r', '-t', '-U'):
+                name, eq, inline = opt.partition('=')
+                if base == 'env' and (name in ('-S', '--split-string') or opt.startswith('-S')):
+                    # -S CHAINE : la chaîne EST la commande ; on la remet dans le flot
+                    value = inline if eq else (opt[2:] if name.startswith('-S') and len(opt) > 2 and not opt.startswith('--') else None)
+                    if value is None and i < len(seg):
+                        value, i = seg[i], i + 1
+                    try:
+                        seg = seg[:i] + shlex.split(value or '') + seg[i:]
+                    except ValueError:
+                        seg = seg[:i] + (value or '').split() + seg[i:]
+                    continue
+                if eq:
+                    continue  # --opt=valeur : la valeur est dans le jeton
+                if name in VALUE_OPTS.get(base, ()):
                     i += 1
-                elif base == 'nice' and opt == '-n':
-                    i += 1
-                elif base == 'env' and opt in ('-u', '--unset', '-C', '--chdir'):
-                    i += 1  # `env -u + php …` lance php (revue de 99cc1b8)
-                elif base == 'ionice' and opt in ('-c', '-n', '-p', '-P', '-u'):
-                    i += 1
-                elif base == 'xargs' and opt in ('-n', '-L', '-P', '-s', '-I', '-d', '-E', '-a'):
-                    i += 1
-                elif base == 'flock' and opt in ('-w', '-E'):
-                    i += 1
-                elif base == 'timeout' and opt in ('-k', '-s', '--kill-after', '--signal'):
-                    i += 1
-                elif base == 'watch' and opt in ('-n', '--interval'):
-                    i += 1
+            # chrt PRIORITÉ CMD, taskset MASQUE CMD : un argument positionnel avant la commande
+            if base in ('chrt', 'taskset') and i < len(seg):
+                i += 1
             if base == 'timeout' and i < len(seg) and re.match(r'^\d', seg[i]):
                 i += 1
             if base == 'flock' and i < len(seg):

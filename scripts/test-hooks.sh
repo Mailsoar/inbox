@@ -48,7 +48,12 @@ for c in "php artisan migrate:fresh" "php artisan db:w" "php artisan -n migrate:
          "find . -exec true {} + -exec php artisan db:wipe \\;" \
          "find . -exec echo {} \\; -exec php artisan db:wipe \\;" \
          "find . -maxdepth 0 -exec env -u + php artisan db:wipe {} \\;" \
-         "find . -exec nice -n + php artisan migrate:fresh {} \\;"; do
+         "find . -exec nice -n + php artisan migrate:fresh {} \\;" \
+         "nice --adjustment 5 php artisan db:wipe" "sudo --user forge php artisan db:wipe" \
+         "echo x | xargs --max-args 1 php artisan db:wipe" "ionice --class 2 php artisan db:wipe" \
+         "env --split-string='php artisan db:wipe'" "env -S 'php artisan migrate:fresh'" \
+         "setsid php artisan db:wipe" "chrt -o 0 php artisan db:wipe" "taskset -c 0 php artisan db:wipe" \
+         "nice --adjustment=5 php artisan db:wipe"; do
     expect "guard refuses: $c" 2 "$(guard "$c")"
 done
 for c in "php artisan migrate --force" "php artisan test" "vendor/bin/phpunit" "git status" "git log --oneline" \
