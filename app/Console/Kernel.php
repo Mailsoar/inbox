@@ -34,7 +34,7 @@ class Kernel extends ConsoleKernel
         // emails:process-addresses draine aussi alerts (en premier) et domain-analysis (FALLBACK_QUEUES) :
         // démon arrêté, alertes Slack et retraits de consentement HubSpot passent toutes les 5 min (T-021)
 
-        // Les trois tâches suivantes se connectent aux boîtes du panel : réservées à la production.
+        // Les tâches suivantes qui se connectent aux boîtes du panel sont réservées à la production.
         // Le dev relie les mêmes boîtes (import du 2026-12-04) et doublerait les connexions
         // comptées par les fournisseurs ; un relevé de test y renouvelle le jeton à la demande.
 
@@ -59,6 +59,15 @@ class Kernel extends ConsoleKernel
             ->hourly()
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/microsoft-repair.log'));
+
+        // Retester chaque matin les boîtes désactivées par la vérification : réactivées si elles
+        // répondent de nouveau, abandonnées après 7 jours d'échecs
+        $schedule->command('email:retest-disabled')
+            ->environments(['production'])
+            ->dailyAt('09:30')
+            ->timezone('Europe/Paris')
+            ->withoutOverlapping()
+            ->appendOutputTo(storage_path('logs/email-retest-disabled.log'));
 
         // Nettoyer les métriques anciennes une fois par jour à 3h du matin
         $schedule->command('metrics:clean')

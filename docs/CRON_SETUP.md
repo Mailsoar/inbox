@@ -41,7 +41,10 @@ son filet de sécurité s'il est arrêté.
   boîtes du panel, que le dev relie aussi ; les lancer sur les deux doublerait les connexions.
   - toutes les 30 minutes : rafraîchissement des jetons OAuth (`oauth:refresh-tokens`) ;
   - toutes les 20 minutes : vérification des connexions (`email:check-connections`) ;
-  - toutes les heures : réparation des comptes Microsoft (`microsoft:repair-accounts`).
+  - toutes les heures : réparation des comptes Microsoft (`microsoft:repair-accounts`) ;
+  - chaque jour à 09:30 (Paris) : retest des boîtes désactivées par la vérification
+    (`email:retest-disabled`), réactivées si elles répondent, abandonnées après 7 jours de retests, avec un
+    message Slack dans les deux cas. Une boîte désactivée à la main n'est jamais retestée.
 
   Le dev tourne en `APP_ENV=local`, la production en `APP_ENV=production`. Sur le dev, un jeton OAuth
   n'est renouvelé que lorsqu'un test interroge la boîte, et l'état de connexion de l'admin n'est

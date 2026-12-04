@@ -12,7 +12,7 @@ use Tests\TestCase;
  */
 class ScheduleEnvironmentTest extends TestCase
 {
-    private const MAILBOX_TASKS = ['oauth:refresh-tokens', 'email:check-connections', 'microsoft:repair-accounts'];
+    private const MAILBOX_TASKS = ['oauth:refresh-tokens', 'email:check-connections', 'microsoft:repair-accounts', 'email:retest-disabled'];
 
     /** @return array<int, string> commandes planifiées qui tournent dans cet environnement */
     private function commandsRunningIn(string $env): array

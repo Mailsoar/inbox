@@ -21,7 +21,7 @@ class MailboxConnectionGate
     private const DEFAULT_BACKOFF_MINUTES = 30;
 
     /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
-    private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota'];
+    private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota', 'try again later'];
 
     /**
      * Tolérance sur l'intervalle : les passages du démon ne tombent jamais pile. Décision (T-065) :

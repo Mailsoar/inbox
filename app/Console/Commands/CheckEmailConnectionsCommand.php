@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\PostsMailboxAlerts;
 use App\Mail\ConnectionErrorAlert;
 use App\Models\EmailAccount;
 use App\Services\EmailServiceFactory;
@@ -11,11 +12,12 @@ use App\Services\MailboxConnectionGate;
 use App\Services\OAuthTokenService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 class CheckEmailConnectionsCommand extends Command
 {
+    use PostsMailboxAlerts;
+
     /** Échecs consécutifs avant de désactiver un compte à mot de passe ; l'alerte part au deuxième. */
     private const DISABLE_AFTER_FAILURES = 3;
 
@@ -260,53 +262,6 @@ class CheckEmailConnectionsCommand extends Command
         if (Cache::pull("connection-alert:down:{$account->id}")) {
             $this->notifySlack(":white_check_mark: Mailbox back online: {$account->email} (".$this->providerName($account).')');
         }
-    }
-
-    private function providerName(EmailAccount $account): string
-    {
-        return ['gmail' => 'Gmail', 'outlook' => 'Outlook'][$account->provider] ?? ucfirst((string) $account->provider);
-    }
-
-    /** Échappement imposé par Slack pour le texte mrkdwn. */
-    private function escapeSlack(string $text): string
-    {
-        return str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $text);
-    }
-
-    /**
-     * Publie dans le canal technique, au format des autres outils
-     * (« [AEDA] … »). Un échec Slack ne doit pas interrompre la vérification.
-     */
-    private function notifySlack(string $text): bool
-    {
-        $token = config('services.slack_feedback.bot_token');
-        $channel = config('services.slack_feedback.alerts_channel_id');
-
-        if (! $token || ! $channel) {
-            $this->logger->warning('Slack alert skipped: bot token or alerts channel not configured');
-
-            return false;
-        }
-
-        try {
-            $response = Http::withToken($token)
-                ->timeout(10)
-                ->post('https://slack.com/api/chat.postMessage', [
-                    'channel' => $channel,
-                    'text' => '[Inbox] '.$text,
-                    'unfurl_links' => false,
-                ]);
-
-            if ($response->json('ok')) {
-                return true;
-            }
-
-            $this->logger->error('Slack alert failed', ['error' => $response->json('error', 'HTTP '.$response->status())]);
-        } catch (\Throwable $e) {
-            $this->logger->error('Slack alert failed', ['error' => $e->getMessage()]);
-        }
-
-        return false;
     }
 
     private function sendAlertEmail($failedAccounts)
