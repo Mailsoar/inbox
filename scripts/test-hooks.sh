@@ -44,7 +44,9 @@ for c in "php artisan migrate:fresh" "php artisan db:w" "php artisan -n migrate:
          "git commit --no-verify -m x" "git commit -nm x" "git -c core.hooksPath=/dev/null commit -m x" 'bash -c "php artisan migrate:fresh"' \
          "INBOX_GUARD_BYPASS=x git commit --no-verify -m x" "cat <(php artisan db:wipe)" \
          "diff <(ls) >(php artisan migrate:fresh)" "find . -maxdepth 0 -exec php artisan db:wipe \;" \
-         "find . -execdir php artisan migrate:fresh {} +" "watch -n 5 php artisan db:wipe"; do
+         "find . -execdir php artisan migrate:fresh {} +" "watch -n 5 php artisan db:wipe" \
+         "find . -exec true {} + -exec php artisan db:wipe \\;" \
+         "find . -exec echo {} \\; -exec php artisan db:wipe \\;"; do
     expect "guard refuses: $c" 2 "$(guard "$c")"
 done
 for c in "php artisan migrate --force" "php artisan test" "vendor/bin/phpunit" "git status" "git log --oneline" \

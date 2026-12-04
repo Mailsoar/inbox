@@ -190,15 +190,9 @@ def unwrap(seg):
             i += 1
             continue
         base = os.path.basename(t)
-        if base == 'find':
-            k = next((j for j in range(i + 1, len(seg)) if seg[j] in FIND_EXEC), None)
-            if k is None:
-                break
-            # the command ends at `;` (an operator, already split off) or `+`
-            rest = seg[k + 1:]
-            end = rest.index('+') if '+' in rest else len(rest)
-            seg, i = rest[:end], 0
-            continue
+        if base == 'find' or t in FIND_EXEC:
+            # handle() splits every -exec/-execdir/-ok of the line, not only the first one
+            return bypass, seg[i:]
         if base in WRAPPERS:
             i += 1
             # options of the wrapper (and their values for the common ones)
@@ -373,11 +367,35 @@ def git_hooks_off(configs, sub, args):
     return None
 
 
+def find_commands(cmd):
+    """Every command a `find` line runs: each -exec/-execdir/-ok/-okdir up to its `+`, its `;`
+    (already split off as an operator, so a later `-exec` starts the NEXT segment — handled by
+    the caller, a segment that starts with -exec is one of these) or the next action.
+    `find . -exec true {} + -exec php artisan db:wipe \\;` used to show only `true` (review of
+    6149d3a, HIGH)."""
+    cmds, k = [], 0
+    while k < len(cmd):
+        if cmd[k] in FIND_EXEC:
+            j = k + 1
+            while j < len(cmd) and cmd[j] != '+' and cmd[j] not in FIND_EXEC:
+                j += 1
+            if j > k + 1:
+                cmds.append(cmd[k + 1:j])
+            k = j
+        else:
+            k += 1
+    return cmds
+
+
 def handle(seg, cwd, depth, out, inherited_bypass):
     """Emit one simple command; return the directory the NEXT command runs in."""
     bypass, cmd = unwrap(seg)
     bypass = bypass or inherited_bypass
     if not cmd:
+        return cwd
+    if os.path.basename(cmd[0]) == 'find' or cmd[0] in FIND_EXEC:
+        for sub in find_commands(cmd):
+            handle(sub, cwd, depth, out, bypass)
         return cwd
     name = os.path.basename(cmd[0])
     if name == 'cd':

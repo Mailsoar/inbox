@@ -223,11 +223,10 @@ misuse that CAUSES one of those in one line under `Outside my lane`.
    `TestController`, `EmailAccountController` or `DashboardController` should go to the service
    that already owns the concept (`TestService`, `TestResultProcessor`, `SpamAlertService`,
    `EmailProcessingOrchestrator`, `OAuthTokenService`…). Name the service, with `file:line`.
-2. Closures in `routes/web.php` that do work (the `email-accounts/oauth/{provider}` closure writes
-   the session and redirects) belong in a controller. Routes ARE cached on this site
-   (`bootstrap/cache/routes-v7.php` exists, gitignored): a change to `routes/web.php` is not live
-   until someone re-runs `route:cache` — say so when a diff adds or renames a route, and check
-   every `route('name')` it calls resolves (`php artisan route:list --name=…` is read-only).
+2. Closures in `routes/web.php` that do work (write the session, query, redirect on logic) belong in
+   a controller. Routes are NOT cached on this site (cache removed 2026-12-04: it served stale
+   routes to the site and the tests); a `route:cache` in a diff or a plan is a finding. Check
+   every `route('name')` a diff calls resolves (`php artisan route:list --name=…` is read-only).
 3. Long or external work (IMAP, Graph, HubSpot, DNS) in a job (`app/Jobs/`), not in the request.
 4. `config()` in `app/`, never `env()` (only `config/` reads the environment).
 5. New validation: inline is the house style; propose a Form Request only when a rule set is

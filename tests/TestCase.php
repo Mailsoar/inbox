@@ -32,7 +32,14 @@ abstract class TestCase extends BaseTestCase
         $app = $this->bootApplication();
 
         $config = $app['config'];
-        $database = $config->get('database.connections.'.$config->get('database.default').'.database');
+        $connection = 'database.connections.'.$config->get('database.default');
+        $database = $config->get($connection.'.database');
+        // Une URL (DATABASE_URL) l'emporte sur la clé database à la connexion : la garde ne peut
+        // pas la croire sur parole, elle refuse (revue de 6149d3a).
+        if (filled($config->get($connection.'.url'))) {
+            throw new RuntimeException('Tests refused: the default connection has a URL (DATABASE_URL), '
+                .'which overrides "database". Unset it for the test run.');
+        }
         if ($database !== self::TEST_DATABASE) {
             throw new RuntimeException(sprintf(
                 'Tests refused: the default connection points at "%s", not "%s". '

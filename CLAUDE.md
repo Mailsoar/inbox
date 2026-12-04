@@ -83,7 +83,7 @@ gardes ne prétendent pas le contraire, et les revues ne rouvrent pas ce point.
 | `gdpr-compliance-reviewer` | Données personnelles : adresses, contenus reçus, consentement marketing, HubSpot, rétention, logs | Modèles et services concernés, migrations |
 | `laravel-best-practices` | Conventions Laravel 10, Eloquent, migrations PostgreSQL et dump de schéma, tests | Contrôleurs, modèles, services, migrations, tests |
 | `laravel-performance-reviewer` | Requêtes, N+1, index, jobs, planificateur, débit du relevé des boîtes | Jobs, commandes, tableaux de bord, requêtes |
-| `mailbox-integration-reviewer` | IMAP, API Gmail, Microsoft Graph, renouvellement OAuth, limites et backoff, dossiers | Services et commandes de boîtes |
+| `mailbox-integration-reviewer` | IMAP (Outlook en XOAUTH2), API Gmail, renouvellement OAuth, limites et backoff, dossiers | Services et commandes de boîtes |
 | `business-rules-scope-reviewer` | Règles de délivrabilité : cycle de vie des tests, placement, antispam, filtres, SPF/DKIM/DMARC, scores, alertes ; le backlog | Logique métier, seuils, `todo.md` |
 | `ui-consistency-reviewer` | Vues Blade, Tailwind, layouts, intégration iframe, parité FR/EN | Vues, `lang/`, CSS |
 | `documentation-maintainer` | PHPDoc, `docs/`, README, CHANGELOG | Tout code PHP, docs |

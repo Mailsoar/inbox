@@ -43,8 +43,9 @@ créerait une nouvelle release et déplacerait `current` (le rappel de début de
 
 Après un changement de code servi :
 - vues Blade : rien à faire (compilées à la volée) ;
-- routes : `bootstrap/cache/routes-v7.php` existe — `php artisan route:clear` (ou `route:cache` sur
-  accord) pour qu'une nouvelle route soit servie ;
+- routes : rien à faire, elles ne sont PAS en cache (cache vidé le 2026-12-04 : il servait les
+  anciennes routes au site comme aux tests). Ne pas lancer `route:cache` ; si
+  `bootstrap/cache/routes-v7.php` réapparaît (un déploiement Forge), `php artisan route:clear` ;
 - config : ne JAMAIS la mettre en cache (`config:cache`, `optimize` : refusés par la garde) ;
 - assets : `npm run build` (écrit `public/build`) ; jamais `npm run dev` ici (il écrit `public/hot` et
   détache le site de ses assets compilés) ;

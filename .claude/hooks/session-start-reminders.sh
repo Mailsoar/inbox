@@ -31,6 +31,11 @@ if [[ -L "$site" ]]; then
         notes+=("This checkout ($root) is NOT the live dev site: $site points at $served (a Forge deployment moved it?). Edits here are not served, and the review state (.claude/state, .claude/reviews) lives in this directory only. Tell the user in French before working, and ask which checkout to use.")
     fi
     hook_log "served-checkout reminder: $served"
+else
+    # No symlink at all: the site moved (Forge renamed its folder) or is gone — say it, do not stay
+    # silent (review of 81416e6, HIGH).
+    notes+=("$site is not a symlink: the dev site has moved or no longer exists, so it is unknown whether this checkout ($root) is served. Tell the user in French before working, and ask which checkout to use.")
+    hook_log "served-checkout reminder: no symlink at $site"
 fi
 
 # ── 3. cached configuration ─────────────────────────────────────────────────────────────────────
