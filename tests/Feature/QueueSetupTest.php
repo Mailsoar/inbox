@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Console\Commands\WatchEmailsCommand;
 use App\Jobs\AnalyzeSendingDomainJob;
 use App\Jobs\ProcessEmailAddressJob;
+use App\Models\AdminUser;
 use App\Models\EmailAccount;
 use App\Models\Test;
 use App\Models\TestResult;
@@ -81,5 +82,21 @@ class QueueSetupTest extends TestCase
         $job->setJob($queued);
 
         return $job;
+    }
+
+    public function test_a_killed_last_attempt_closes_the_analysis_and_a_recheck_reopens_it(): void
+    {
+        Queue::fake();
+        $test = Test::create(['unique_id' => 'MS-ANA002', 'visitor_email' => 'alice@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7), 'status' => 'completed']);
+
+        (new AnalyzeSendingDomainJob($test->id))->failed(new \RuntimeException('timeout'));
+        $this->assertNotNull($test->fresh()->domain_analyzed_at);
+
+        $admin = AdminUser::create(['name' => 'S', 'email' => 's@example.com', 'role' => 'super_admin', 'is_active' => true]);
+        $this->actingAs($admin, 'admin')->patch(route('admin.tests.force-recheck', $test));
+
+        $this->assertNull($test->fresh()->domain_analyzed_at);
+        Queue::assertPushed(AnalyzeSendingDomainJob::class);
     }
 }

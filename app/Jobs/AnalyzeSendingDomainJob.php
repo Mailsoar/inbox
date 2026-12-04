@@ -76,9 +76,7 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            // Dernier essai : l'analyse est close sans données, la page affiche les résultats sans le
-            // détail DNS au lieu de « analyse en cours » à chaque poll (revue r15)
-            $test->forceFill(['domain_analysis' => null, 'domain_analyzed_at' => now()])->save();
+            $this->closeWithoutAnalysis();
 
             return;
         }
@@ -93,5 +91,23 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
             'test_id' => $test->unique_id,
             'domain' => $analysis['domain'] ?? null,
         ]);
+    }
+
+    /**
+     * Job tué ou délai dépassé au dernier essai : l'analyse est close aussi (revue r16).
+     */
+    public function failed(?\Throwable $e): void
+    {
+        $this->closeWithoutAnalysis();
+    }
+
+    /**
+     * Analyse close sans données : la page affiche les résultats sans le détail DNS au lieu de
+     * « analyse en cours » à chaque poll (revue r15). Une re-vérification admin la relance.
+     */
+    private function closeWithoutAnalysis(): void
+    {
+        Test::whereKey($this->testId)->whereNull('domain_analyzed_at')
+            ->update(['domain_analysis' => null, 'domain_analyzed_at' => now()]);
     }
 }

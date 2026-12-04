@@ -199,4 +199,21 @@ class AdminPagesLoadTest extends TestCase
         $this->assertCount(1, $results);
         $this->assertStringNotContainsString('*', $results->first());
     }
+
+    public function test_the_detail_counts_ignore_results_of_deleted_boxes(): void
+    {
+        $this->seedTests(1);
+        $test = Test::first();
+        $gone = EmailAccount::create(['email' => 'gone@example.com', 'provider' => 'gmail', 'is_active' => true]);
+        $test->emailAccounts()->attach($gone->id, ['email_received' => true]);
+        DB::table('test_results')->insert(['test_id' => $test->id, 'email_account_id' => $gone->id, 'placement' => 'inbox',
+            'subject' => 'S', 'from_email' => 'a@b.example', 'folder_name' => 'INBOX', 'size_bytes' => 1, 'raw_headers' => '',
+            'email_date' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $gone->delete();
+
+        $stats = $this->actingAs($this->admin(), 'admin')->get(route('admin.tests.show', $test))->viewData('stats');
+
+        $this->assertSame(1, $stats['total_accounts']);
+        $this->assertSame(1, $stats['received_count']);
+    }
 }

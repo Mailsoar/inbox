@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\AnalyzeSendingDomainJob;
 use App\Models\AdminUser;
 use App\Models\Test;
 use App\Models\TestResult;
@@ -295,6 +296,9 @@ class TestAdminController extends Controller
         $test->load(['results' => fn ($q) => $q->select(['id', 'test_id', 'email_account_id', 'from_email', 'subject',
             'folder_name', 'placement', 'spf_result', 'dkim_result', 'dmarc_result', 'created_at']),
             'emailAccounts' => fn ($q) => $q->with('emailProvider')->orderBy('email_accounts.provider')]);
+        // Résultats des seules boîtes affichées : ceux d'une boîte supprimée faisaient dépasser Reçus
+        // le nombre de boîtes (revue r16)
+        $test->setRelation('results', $test->results->whereIn('email_account_id', $test->emailAccounts->modelKeys())->values());
         $test->setRelation('receivedEmails', $test->results);
         $results = $test->results->keyBy('email_account_id');
         // Fournisseur calculé une fois par boîte, pour les totaux et pour la ligne
@@ -345,6 +349,12 @@ class TestAdminController extends Controller
         }
 
         try {
+            // Analyse de domaine close sans données (échec) : relancée (revue r16)
+            if ($test->domain_analyzed_at !== null && $test->domain_analysis === null) {
+                $test->forceFill(['domain_analyzed_at' => null])->save();
+                AnalyzeSendingDomainJob::dispatch($test->id);
+            }
+
             // Déterminer si on doit effacer les résultats existants
             $clearExisting = request()->get('clear', false);
 
@@ -411,8 +421,21 @@ class TestAdminController extends Controller
         }
 
         try {
-            $test->status = 'cancelled';
-            $test->save();
+            // Sous verrou, statut relu : un test terminé au même instant par syncReceivedAndComplete
+            // n'est pas écrasé (revue r16)
+            $cancelled = DB::transaction(function () use ($test) {
+                $current = Test::whereKey($test->getKey())->lockForUpdate()->value('status');
+                if (! in_array($current, Test::OPEN_STATUSES, true)) {
+                    return false;
+                }
+                $test->forceFill(['status' => 'cancelled'])->save();
+
+                return true;
+            });
+            if (! $cancelled) {
+                return redirect()->route('admin.tests.index')
+                    ->with('error', "Le test #{$test->unique_id} vient de se terminer : il n'a pas été annulé.");
+            }
 
             return redirect()->route('admin.tests.index')
                 ->with('success', "Le test #{$test->unique_id} a été annulé.");
