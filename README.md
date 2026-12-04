@@ -72,6 +72,10 @@ php artisan migrate
 php artisan db:seed
 ```
 
+`db:seed` installe les données de référence relevées en production le 2026-12-04
+(`database/seeders/data/` : 18 fournisseurs, 12 systèmes anti-spam, 33 règles de filtrage). Il ne
+crée que les lignes absentes et peut être relancé sans écraser un réglage modifié dans l'admin.
+
 6. **Permissions**
 ```bash
 chmod -R 775 storage bootstrap/cache

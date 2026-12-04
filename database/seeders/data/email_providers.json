@@ -1,0 +1,629 @@
+[
+  {
+    "name": "amazon_workmail",
+    "display_name": "Amazon WorkMail",
+    "description": "Amazon WorkMail service",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.mail.us-east-1.awsapps.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [],
+    "mx_patterns": [
+      "awscloud.com",
+      "amazonaws.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "apple_icloud",
+    "display_name": "Apple iCloud",
+    "description": "Apple iCloud Mail",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.mail.me.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "icloud.com",
+      "me.com",
+      "mac.com"
+    ],
+    "mx_patterns": null,
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "free",
+    "display_name": "Free",
+    "description": "Messagerie Free",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.free.fr",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "free.fr"
+    ],
+    "mx_patterns": [
+      "free.fr"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "gandi",
+    "display_name": "Gandi",
+    "description": "Gandi email hosting",
+    "provider_type": "b2b",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "mail.gandi.net",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": null,
+    "mx_patterns": [
+      "gandi.net"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "gmx",
+    "display_name": "GMX",
+    "description": "GMX email service",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.gmx.net",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "gmx.com",
+      "gmx.de",
+      "gmx.net",
+      "gmx.fr",
+      "gmx.at",
+      "gmx.ch",
+      "gmx.us",
+      "gmx.co.uk",
+      "gmx.es",
+      "gmx.it"
+    ],
+    "mx_patterns": [
+      "gmx.net",
+      "gmx.com"
+    ],
+    "requires_app_password": false,
+    "instructions": "L'accès IMAP est désactivé par défaut chez GMX. Dans le webmail GMX, ouvrez Paramètres → POP3 & IMAP et cochez « Autoriser l'accès via POP3 et IMAP », puis enregistrez. Si la validation en deux étapes est activée, utilisez un mot de passe d'application.",
+    "notes": null,
+    "logo_url": null,
+    "country": "de"
+  },
+  {
+    "name": "ionos",
+    "display_name": "IONOS",
+    "description": "IONOS email hosting",
+    "provider_type": "b2b",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.ionos.fr",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": null,
+    "mx_patterns": [
+      "ionos.com",
+      "1and1.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "de"
+  },
+  {
+    "name": "laposte",
+    "display_name": "La Poste",
+    "description": "Messagerie La Poste française",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.laposte.net",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "laposte.net"
+    ],
+    "mx_patterns": [
+      "laposte.net"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "orange",
+    "display_name": "Orange",
+    "description": "Messagerie Orange France",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.orange.fr",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "orange.fr",
+      "wanadoo.fr"
+    ],
+    "mx_patterns": [
+      "orange.fr",
+      "orange-business.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "ovh",
+    "display_name": "OVH",
+    "description": "OVH email hosting",
+    "provider_type": "b2b",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "ssl0.ovh.net",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": null,
+    "mx_patterns": [
+      "ovh.net"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "proofpoint",
+    "display_name": "Proofpoint",
+    "description": "Proofpoint MTA server",
+    "provider_type": "b2b",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "outlook.office365.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": true,
+    "oauth_provider": "microsoft",
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": [
+      {
+        "max_age_minutes": "5",
+        "interval_minutes": "1"
+      },
+      {
+        "max_age_minutes": "15",
+        "interval_minutes": "5"
+      },
+      {
+        "max_age_minutes": "30",
+        "interval_minutes": "15"
+      }
+    ],
+    "domains": null,
+    "mx_patterns": [
+      "ppe-hosted.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "proton",
+    "display_name": "Proton Mail (via Proton Bridge)",
+    "description": "Proton Mail — accès IMAP uniquement via Proton Mail Bridge",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "127.0.0.1",
+    "imap_port": 1143,
+    "imap_encryption": "tls",
+    "validate_cert": false,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "proton.me",
+      "protonmail.com",
+      "protonmail.ch",
+      "pm.me"
+    ],
+    "mx_patterns": null,
+    "requires_app_password": true,
+    "instructions": "Proton Mail chiffre vos e-mails et ne propose pas d'accès IMAP direct. La connexion passe obligatoirement par Proton Mail Bridge (offre Proton payante), qui doit tourner sur une machine joignable par notre serveur. Renseignez l'adresse et le port du Bridge ainsi que le mot de passe affiché par le Bridge (et non votre mot de passe Proton).",
+    "notes": null,
+    "logo_url": null,
+    "country": "ch"
+  },
+  {
+    "name": "sfr",
+    "display_name": "SFR",
+    "description": "Messagerie SFR",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.sfr.fr",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "sfr.fr",
+      "neuf.fr",
+      "cegetel.net"
+    ],
+    "mx_patterns": [
+      "sfr.fr"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "fr"
+  },
+  {
+    "name": "webde",
+    "display_name": "Web.de",
+    "description": "Web.de German email service",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.web.de",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "web.de"
+    ],
+    "mx_patterns": [
+      "web.de"
+    ],
+    "requires_app_password": false,
+    "instructions": "L'accès IMAP est désactivé par défaut chez Web.de. Dans le webmail, ouvrez Einstellungen → POP3/IMAP Abruf et cochez « POP3 und IMAP Zugriff erlauben ». Si la validation en deux étapes est activée, utilisez un mot de passe d'application.",
+    "notes": null,
+    "logo_url": null,
+    "country": "de"
+  },
+  {
+    "name": "zoho",
+    "display_name": "Zoho Mail",
+    "description": "Zoho Mail service",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 100,
+    "imap_host": "imap.zoho.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": [
+      "zoho.com",
+      "zoho.eu"
+    ],
+    "mx_patterns": [
+      "zoho.com",
+      "zoho.eu"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": null,
+    "logo_url": null,
+    "country": "in"
+  },
+  {
+    "name": "icloud",
+    "display_name": "iCloud Mail",
+    "description": null,
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 50,
+    "imap_host": null,
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": null,
+    "domains": null,
+    "mx_patterns": [
+      "icloud.com",
+      "me.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": "Apple iCloud Mail",
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "yahoo",
+    "display_name": "Yahoo Mail",
+    "description": "Yahoo Mail",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 30,
+    "imap_host": "imap.mail.yahoo.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": false,
+    "oauth_provider": null,
+    "max_connections_per_hour": 50,
+    "max_checks_per_connection": 50,
+    "connection_backoff_minutes": 60,
+    "supports_idle": false,
+    "check_intervals": [
+      {
+        "max_age_minutes": "5",
+        "interval_minutes": "1"
+      },
+      {
+        "max_age_minutes": "15",
+        "interval_minutes": "5"
+      },
+      {
+        "max_age_minutes": "30",
+        "interval_minutes": "15"
+      }
+    ],
+    "domains": [
+      "yahoo.com",
+      "yahoo.fr",
+      "ymail.com",
+      "rocketmail.com"
+    ],
+    "mx_patterns": [
+      "yahoo.com",
+      "yahoodns.net"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": "Yahoo Mail - Fournisseur B2C",
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "outlook",
+    "display_name": "Outlook / Hotmail",
+    "description": "Microsoft Outlook",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 20,
+    "imap_host": "outlook.office365.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": true,
+    "oauth_provider": "microsoft",
+    "max_connections_per_hour": 100,
+    "max_checks_per_connection": 100,
+    "connection_backoff_minutes": 30,
+    "supports_idle": false,
+    "check_intervals": [
+      {
+        "max_age_minutes": "5",
+        "interval_minutes": "1"
+      },
+      {
+        "max_age_minutes": "15",
+        "interval_minutes": "5"
+      },
+      {
+        "max_age_minutes": "30",
+        "interval_minutes": "15"
+      }
+    ],
+    "domains": [
+      "outlook.com",
+      "hotmail.com",
+      "live.com",
+      "msn.com"
+    ],
+    "mx_patterns": [
+      "protection.outlook.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": "Microsoft Outlook - Fournisseur B2C majeur",
+    "logo_url": null,
+    "country": "us"
+  },
+  {
+    "name": "gmail",
+    "display_name": "Gmail",
+    "description": "Google Gmail",
+    "provider_type": "b2c",
+    "is_valid": true,
+    "is_active": true,
+    "detection_priority": 10,
+    "imap_host": "imap.gmail.com",
+    "imap_port": 993,
+    "imap_encryption": "ssl",
+    "validate_cert": true,
+    "supports_oauth": true,
+    "oauth_provider": "google",
+    "max_connections_per_hour": 60,
+    "max_checks_per_connection": 200,
+    "connection_backoff_minutes": 15,
+    "supports_idle": true,
+    "check_intervals": [
+      {
+        "max_age_minutes": 5,
+        "interval_minutes": 1
+      },
+      {
+        "max_age_minutes": 15,
+        "interval_minutes": 5
+      },
+      {
+        "max_age_minutes": 30,
+        "interval_minutes": 15
+      }
+    ],
+    "domains": [
+      "gmail.com",
+      "googlemail.com"
+    ],
+    "mx_patterns": [
+      "google.com",
+      "googlemail.com"
+    ],
+    "requires_app_password": false,
+    "instructions": null,
+    "notes": "Google Gmail - Principal fournisseur B2C",
+    "logo_url": null,
+    "country": "us"
+  }
+]

@@ -1,0 +1,279 @@
+[
+  {
+    "type": "domain",
+    "value": "*.guerrillamail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Tous les sous-domaines de Guerrilla Mail",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "*.mailinator.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Tous les sous-domaines de Mailinator",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "*.temp-mail.org",
+    "action": "block",
+    "is_active": true,
+    "description": "Tous les sous-domaines de Temp Mail",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "*.yopmail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Tous les sous-domaines de YOPmail",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "10minutemail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "10 Minute Mail - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "burnermail.io",
+    "action": "block",
+    "is_active": true,
+    "description": "Burner Mail - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "emailondeck.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Email on Deck - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "fakeinbox.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Fake Inbox - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "getnada.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Nada - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "grr.la",
+    "action": "block",
+    "is_active": true,
+    "description": "Guerrilla Mail domaine court",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "guerrillamail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Guerrilla Mail - Service email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "inboxkitten.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Inbox Kitten - Email temporaire mignon",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "maildrop.cc",
+    "action": "block",
+    "is_active": true,
+    "description": "MailDrop - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "mailinator.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Mailinator - Email public temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "mailnesia.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Mailnesia - Email temporaire anonyme",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "mailsoar.com",
+    "action": "allow",
+    "is_active": true,
+    "description": "Domaine MailSoar - Toujours autorisé",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "mintemail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "MintEmail - Email temporaire de 10 minutes",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "mohmal.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Mohmal - Email temporaire arabe",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "sharklasers.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Guerrilla Mail domaine alternatif",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "temp-mail.org",
+    "action": "block",
+    "is_active": true,
+    "description": "Temp Mail - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "tempmail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Temp Mail - Service email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "tempr.email",
+    "action": "block",
+    "is_active": true,
+    "description": "Tempr.email - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "test.mailsoar.com",
+    "action": "allow",
+    "is_active": true,
+    "description": "Domaine de test MailSoar - Toujours autorisé",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "throwawaymail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Throwaway Mail - Email jetable",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "trashmail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "TrashMail - Service email jetable",
+    "options": null
+  },
+  {
+    "type": "domain",
+    "value": "yopmail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "YOPmail - Email temporaire",
+    "options": null
+  },
+  {
+    "type": "email_pattern",
+    "value": "normalization_settings",
+    "action": "allow",
+    "is_active": true,
+    "description": "Configuration de la normalisation des emails (alias + et points Gmail)",
+    "options": {
+      "normalize_gmail_dots": true,
+      "normalize_plus_aliases": true,
+      "gmail_domains": [
+        "gmail.com",
+        "googlemail.com"
+      ],
+      "outlook_domains": [
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "msn.com"
+      ]
+    }
+  },
+  {
+    "type": "ip",
+    "value": "10.*.*.*",
+    "action": "block",
+    "is_active": false,
+    "description": "Réseau privé - Non autorisé pour les tests publics",
+    "options": null
+  },
+  {
+    "type": "ip",
+    "value": "127.0.0.1",
+    "action": "block",
+    "is_active": false,
+    "description": "Localhost - Non autorisé",
+    "options": null
+  },
+  {
+    "type": "ip",
+    "value": "172.16.*.*",
+    "action": "block",
+    "is_active": false,
+    "description": "Réseau privé - Non autorisé pour les tests publics",
+    "options": null
+  },
+  {
+    "type": "ip",
+    "value": "192.168.*.*",
+    "action": "block",
+    "is_active": false,
+    "description": "Réseau local privé - Non autorisé pour les tests publics",
+    "options": null
+  },
+  {
+    "type": "mx",
+    "value": "mail.guerrillamail.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Guerrilla Mail MX server",
+    "options": null
+  },
+  {
+    "type": "mx",
+    "value": "mx.fakemailgenerator.com",
+    "action": "block",
+    "is_active": true,
+    "description": "Fake Mail Generator - Service email temporaire",
+    "options": null
+  }
+]

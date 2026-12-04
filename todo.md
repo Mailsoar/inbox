@@ -316,17 +316,6 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 
 - Verifier : `grep -c "'retry_after' => 90" config/queue.php` (> 0 = ouvert pour la 2e puce ; les autres : manuel)
 
-## T-051 [BLOQUANT][base] `db:seed` échoue, et une installation neuve n'a aucun fournisseur
-
-`DatabaseSeeder.php:18,20` appelle `ImapProviderSeeder` et `EmailProviderPatternSeeder`, dont les
-modèles n'existent plus : le seed s'arrête, `EmailProviderSeeder` et `FilterRulesSeeder` ne tournent
-jamais. Le dump marque comme faites des migrations de données (proton, gmx, limites, pays, rôles) dont
-les données n'y sont pas. Relancés, `EmailProviderSeeder` (`updateOrCreate`, `:352`) et
-`FilterRulesSeeder` (`:16`) écraseraient les données vivantes (annule 2026_12_03, réactive les règles
-désactivées). Revérifié le 2026-12-04 (lecture de `DatabaseSeeder`, modèles absents de `app/Models`).
-
-- Verifier : `grep -cE 'ImapProviderSeeder|EmailProviderPatternSeeder' database/seeders/DatabaseSeeder.php` (> 0 = ouvert)
-
 ## T-052 [NORMAL][base] Migrations : table `false`, chaîne de rollback cassée, `env()` dans une migration
 
 Rapporté par laravel-best-practices (audit du 2026-12-04), non revérifié :
