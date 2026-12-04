@@ -210,8 +210,8 @@ Answer, with `file:line` for every claim about the repository:
   `inbox_testing` (`tests/TestCase.php:21-35` refuses any other, `phpunit.xml:26-27` forces it).
   There is no auto-deploy; routes are not cached (removed 2026-12-04), so a new route is served at
   once — a plan must not add a `route:cache` step.
-- **Test suite.** `tests/Feature`, `tests/Unit`; the suite is red: the 14 failures of the old test
-  files are backlog item T-001 (count the current figures with `php artisan test`). A request whose "Représentation (tests d'abord)" leans on an
+- **Test suite.** `tests/Feature`, `tests/Unit`; the suite is green since 2026-12-04 (T-001 closed);
+  re-check with `php artisan test`. A request whose "Représentation (tests d'abord)" leans on an
   existing test must check that test passes today.
 - **Public flow.** Routes `routes/web.php:19-60` (`/test/create`, `/test`, `/test/{unique_id}/…`,
   `/my-tests…`), the tracking catch-all `/{trackingId}` (`routes/web.php:357`) and the iframe

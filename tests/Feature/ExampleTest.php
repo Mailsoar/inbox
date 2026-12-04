@@ -12,7 +12,9 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
-        $response = $this->get('/');
+        // Sans ?lang, l'accueil redirige vers sa version dans la langue détectée
+        $this->withHeader('Accept-Language', 'fr-FR')->get('/')->assertRedirect('/?lang=fr');
+        $response = $this->get('/?lang=fr');
 
         $response->assertStatus(200);
     }

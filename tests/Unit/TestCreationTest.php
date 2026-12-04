@@ -30,7 +30,8 @@ class TestCreationTest extends TestCase
 
         $this->assertNotNull($test);
         $this->assertEquals('visitor@example.com', $test->visitor_email);
-        $this->assertEquals('standard', $test->test_type);
+        // Défaut de la colonne, lu en base
+        $this->assertEquals('standard', $test->fresh()->test_type);
         $this->assertTrue($test->emailAccounts->count() > 0);
     }
 
@@ -63,11 +64,14 @@ class TestCreationTest extends TestCase
             'test_type' => 'standard',
             'audience_type' => 'b2c',
             'expected_emails' => 10,
-            'created_at' => now()->subHours(2), // Test créé il y a 2 heures
+            // Le délai se lit dans timeout_at, plus dans l'âge du test
+            'status' => 'pending',
+            'timeout_at' => now()->subMinute(),
         ]);
 
         $this->assertTrue($test->isTimedOut());
-        $this->assertEquals('timeout', $test->status);
+        $this->assertTrue($test->markTimedOut());
+        $this->assertEquals('timeout', $test->fresh()->status);
     }
 
     /**

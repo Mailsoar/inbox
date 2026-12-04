@@ -304,9 +304,8 @@ private/loopback/link-local addresses (including after redirect), no response bo
 - Session driver `file`, lifetime 120 min, `encrypt => false`, `same_site => lax`,
   `secure => env('SESSION_SECURE_COOKIE')` (`config/session.php`).
 - reCAPTCHA v3 via `TestController::verifyRecaptcha` (`:868`), threshold 0.5 on test creation.
-- Test ids: tests are created by `TestService` with `'MS-' . strtoupper(Str::random(6))`
-  (`app/Services/TestService.php:75-76`), i.e. 36^6 ≈ 2.2·10^9 values, and no public route is
-  throttled. `Test::generateUniqueId()` (`app/Models/Test.php:84-90`, 10 chars) is a second
-  generator: check which one a new creation path uses before reasoning about enumeration.
+- Test ids: one generator, `Test::generateUniqueId()` (`'MS-' . strtoupper(Str::random(6))`, used
+  by the model default, `TestService` and `PublicTestPreview`), i.e. 36^6 ≈ 2.2·10^9 values, and
+  no public route is throttled.
 - `TrustedDevice::generateToken()` = `Str::random(64)` (`app/Models/TrustedDevice.php:34-37`).
 - Socialite drivers in use: `google` (admin), `gmail`, `microsoft` (seed mailboxes).

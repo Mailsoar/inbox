@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\EmailAccount;
 use App\Models\Test;
-use Illuminate\Support\Str;
 
 /**
  * Prépare ce que la page publique affiche avant qu'un test n'existe :
@@ -28,9 +27,7 @@ class PublicTestPreview
             return $reserved;
         }
 
-        do {
-            $id = 'MS-'.strtoupper(Str::random(6));
-        } while (Test::where('unique_id', $id)->exists());
+        $id = Test::generateUniqueId();
 
         session([self::SESSION_KEY => $id]);
 

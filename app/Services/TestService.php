@@ -8,7 +8,6 @@ use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class TestService
 {
@@ -88,19 +87,6 @@ class TestService
     }
 
     /**
-     * Generate a unique test ID
-     */
-    private function generateUniqueId(): string
-    {
-        do {
-            // Format: MS-XXXXXX (MS = MailSoar)
-            $id = 'MS-'.strtoupper(Str::random(6));
-        } while (Test::where('unique_id', $id)->exists());
-
-        return $id;
-    }
-
-    /**
      * Retient l'identifiant réservé par la page publique s'il est valide et
      * toujours libre, sinon en génère un nouveau. Le visiteur a pu le coller
      * dans son email avant de lancer le test : on évite de le changer.
@@ -113,7 +99,7 @@ class TestService
             return $reserved;
         }
 
-        return $this->generateUniqueId();
+        return Test::generateUniqueId();
     }
 
     /**

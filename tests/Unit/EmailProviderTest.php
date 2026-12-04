@@ -19,7 +19,7 @@ class EmailProviderTest extends TestCase
         $provider = EmailProvider::create([
             'name' => 'tempmail',
             'display_name' => 'TempMail',
-            'type' => 'temporary',
+            'provider_type' => 'temporary',
             'is_valid' => true,
             'detection_priority' => 100,
         ]);
@@ -57,11 +57,8 @@ class EmailProviderTest extends TestCase
             'detection_priority' => 1,
         ]);
 
-        // Ajouter les patterns
-        $provider->patterns()->create([
-            'pattern' => 'gmail.com',
-            'pattern_type' => 'domain',
-        ]);
+        // Domaines du fournisseur : colonne JSON domains (la table des patterns n'existe plus)
+        $provider->forceFill(['domains' => ['gmail.com']])->save();
 
         $mxService = new MxDetectionService;
         $result = $mxService->analyzeEmail('test@gmail.com');
@@ -79,15 +76,12 @@ class EmailProviderTest extends TestCase
         $provider = EmailProvider::create([
             'name' => 'spammer',
             'display_name' => 'Spammer Domain',
-            'type' => 'blacklisted',
+            'provider_type' => 'blacklisted',
             'is_valid' => false,
             'detection_priority' => 999,
         ]);
 
-        $provider->patterns()->create([
-            'pattern' => 'spammer.com',
-            'pattern_type' => 'domain',
-        ]);
+        $provider->forceFill(['domains' => ['spammer.com']])->save();
 
         $mxService = new MxDetectionService;
         $result = $mxService->analyzeEmail('test@spammer.com');

@@ -273,11 +273,9 @@ misuse that CAUSES one of those in one line under `Outside my lane`.
    a change removing `force` or the line is a finding.
 3. Pure unit tests may extend `PHPUnit\Framework\TestCase` (`tests/Unit/ExampleTest.php`) only if
    they touch no facade, model or config.
-4. The suite is red on 2026-12-04 (backlog T-001 — re-check `todo.md`): `database/factories/`
-   holds only `UserFactory.php` while `app/Models/User.php` does not exist, and tests build models
-   with `Model::create([...])`. Do not report the pre-existing red as a finding of the diff; DO
-   report a new test that cannot pass for the same reasons, and a change that makes a previously
-   green test red.
+4. The suite is green since 2026-12-04 (T-001 closed). `database/factories/` holds only
+   `UserFactory.php` while `app/Models/User.php` does not exist, and tests build models with
+   `Model::create([...])`. A change that turns a green test red is a finding.
 5. A behaviour change in a service ships with a test on that service, with the external call
    (`Http::fake()`, a fake IMAP client) faked — no test may reach Google, Microsoft, HubSpot,
    Slack or a real mailbox.

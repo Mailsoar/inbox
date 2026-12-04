@@ -26,23 +26,6 @@ Fichier unique des items ouverts qui survivent à une session. Règles reprises 
 
 Rien n'est reporté « à plus tard » hors de ce fichier : ce qui est trouvé y entre comme item.
 
-## T-001 [BLOQUANT][tests] La suite de tests est rouge : 14 échecs dans les anciens fichiers de tests
-
-Constaté le 2026-12-04 à la mise en place de la base `inbox_testing` : tests obsolètes par rapport au
-schéma et au code (`QueryException` dans `RateLimitTest`, `BadMethodCallException` dans
-`EmailProviderTest`, redirections 302 dans `AdminAuthTest` et `ExampleTest`). Le pre-push la fait
-tourner et la refusera rouge à partir de `SUITE_ENFORCE_FROM` (`.claude/guards.conf`, 2026-12-11).
-
-Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolètes (colonne `type` devenue
-`provider_type`, `EmailProvider::patterns()` supprimé, `RateLimit` devenu alias de
-`VerificationRateLimit`, préfixe `MS-`, `isTimedOut()` lit `timeout_at`) ; 1 est un vrai défaut
-(`AdminAuthTest::test_inactive_admin_cannot_access_dashboard`, voir T-010).
-
-- Verifier : manuel : `php artisan test` (après `php artisan config:clear` si `bootstrap/cache/config.php` existe) ; ouvert tant que « failed » apparaît. Un agent d'audit ne peut pas la lancer (écriture).
-
-
-
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
@@ -197,4 +180,3 @@ Revue r13 (2026-12-04) :
   `Test::INBOX_PLACEMENTS` et `getInboxPlacements()` coexistent.
 
 - Verifier : `grep -rn "30 minutes" lang | wc -l` (> 0 = ouvert)
-

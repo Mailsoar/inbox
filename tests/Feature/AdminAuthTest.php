@@ -17,7 +17,8 @@ class AdminAuthTest extends TestCase
     {
         $response = $this->get('/admin/login');
         $response->assertStatus(200);
-        $response->assertSee('Administration');
+        // Titre traduit de la page de connexion (layout public, français par défaut)
+        $response->assertSee(__('messages.general.admin_title', [], 'fr'));
     }
 
     /**
@@ -73,8 +74,9 @@ class AdminAuthTest extends TestCase
 
         $this->actingAs($admin, 'admin');
 
+        // Déconnexion : retour à l'accueil public (GoogleAuthController::logout)
         $response = $this->post('/admin/auth/logout');
-        $response->assertRedirect('/admin/login');
+        $response->assertRedirect(route('home'));
 
         // Vérifier que l'admin est déconnecté
         $this->assertGuest('admin');

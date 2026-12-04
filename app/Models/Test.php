@@ -121,10 +121,15 @@ class Test extends Model
         return $this->results();
     }
 
+    /**
+     * Seul générateur d'identifiant : MS-XXXXXX, le format des routes de suivi et de la recherche
+     * dans les boîtes (T-001 ; l'ancien défaut du modèle, 10 caractères sans préfixe, donnait un
+     * test introuvable).
+     */
     public static function generateUniqueId(): string
     {
         do {
-            $id = strtoupper(Str::random(10));
+            $id = 'MS-'.strtoupper(Str::random(6));
         } while (static::where('unique_id', $id)->exists());
 
         return $id;

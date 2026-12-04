@@ -231,8 +231,8 @@ In rough order of what they cost:
    once fixed, and once *partly* fixed. For `plans/*.md` (except `_TEMPLATE.md`): verdict per plan —
    DONE (recommend deletion with its item), PARTIALLY DONE (name what remains, with evidence), or
    STILL LIVE; check its `todo:` frontmatter names a live item and its sections match
-   `plans/_TEMPLATE.md`. Known open item: the test suite is red (T-001) — a document that says
-   "run the suite, it must be green" without that caveat is a misfiring instruction.
+   `plans/_TEMPLATE.md`. The suite is green since 2026-12-04 (T-001 closed); a document that
+   says "run the suite" must still say it runs only on `inbox_testing` and refuses a cached config.
 7. **A code example that teaches a defect.** Read it as if copying it: does the method exist with
    that signature? Does the artisan command accept that option? Would the snippet hit the live
    database? Examples are executed more often than the prose around them is read.
