@@ -160,16 +160,23 @@ class AntispamSystemController extends Controller
                 // Check if pattern contains regex special characters
                 if (preg_match('/[.*+?^${}()\[\]\\|]/', $pattern)) {
                     // Treat as regex pattern
+                    // Délimiteur échappé et retour arrière plafonné : un motif saisi ne doit ni casser
+                    // l'expression ni bloquer le worker (ReDoS) (T-030)
+                    $previousLimit = ini_set('pcre.backtrack_limit', '100000');
                     try {
-                        if (preg_match('/'.$pattern.'/i', $emailHeaders)) {
+                        $result = @preg_match('~'.str_replace('~', '\\~', $pattern).'~i', $emailHeaders);
+                        if ($result === 1) {
+                            $matches[] = $pattern;
+                        } elseif ($result === false && stripos($emailHeaders, $pattern) !== false) {
                             $matches[] = $pattern;
                         }
-                    } catch (\Exception $e) {
+                    } catch (\Throwable $e) {
                         // If regex is invalid, fall back to literal search
                         if (stripos($emailHeaders, $pattern) !== false) {
                             $matches[] = $pattern;
                         }
                     }
+                    ini_set('pcre.backtrack_limit', (string) $previousLimit);
                 } else {
                     // Treat as literal string
                     if (stripos($emailHeaders, $pattern) !== false) {

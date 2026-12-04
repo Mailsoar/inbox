@@ -153,21 +153,6 @@ performance le 2026-12-04, non revérifié.
 
 
 
-## T-030 [NORMAL][sécurité] Durcissements de moindre gravité relevés par l'audit du 2026-12-04
-
-Rapportés par les agents, non revérifiés :
-- `QueueStatusController.php:103` : `{id}` interpolé dans `exec()` (protégé seulement par la recherche
-  bigint préalable) ; `:206` `unserialize` sans `allowed_classes`.
-- `AntispamSystemController.php:161-164` : motif regex non échappé (ReDoS), accessible à un viewer.
-- `NewsletterSubscriberController.php:30-36` : injection de formule CSV possible (PLAUSIBLE).
-- `Admin/LoginController.php:33` (mort) : connexion sans mot de passe pour les super-admins si routé.
-- XSS latentes : `test/trusted-devices.blade.php:52` (valeur dans `onclick`),
-  `admin/partials/confirm-modal.blade.php:56` (`innerHTML`), `admin/email-accounts/create.blade.php:389`
-  (`{!! toJson() !!}` dans `<script>`), `data.message` en `innerHTML` (`email-accounts/edit.blade.php:573`).
-- `layouts/standalone.blade.php:46` : une origine joker dans `STANDALONE_FRAME_ANCESTORS` casse
-  `postMessage` en silence.
-
-- Verifier : manuel : reprendre la liste ; l'item se ferme quand chaque puce est corrigée ou rejetée avec sa raison
 
 ## T-031 [BLOQUANT][rgpd] Supprimer un test laisse ses emails reçus en base pour toujours
 

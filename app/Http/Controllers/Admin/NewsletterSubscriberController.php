@@ -27,13 +27,17 @@ class NewsletterSubscriberController extends Controller
             fputcsv($out, ['Email', 'Consent date', 'Last test', 'Tests', 'Language']);
 
             $this->subscribersQuery()->cursor()->each(function ($subscriber) use ($out) {
-                fputcsv($out, [
-                    $subscriber->email,
-                    $subscriber->consent_at,
-                    $subscriber->last_test_at,
-                    $subscriber->test_count,
-                    $subscriber->language,
-                ]);
+                // Une cellule qui commence par = + - @ serait lue comme formule par un tableur (T-030)
+                fputcsv($out, array_map(
+                    fn ($value) => is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value,
+                    [
+                        $subscriber->email,
+                        $subscriber->consent_at,
+                        $subscriber->last_test_at,
+                        $subscriber->test_count,
+                        $subscriber->language,
+                    ],
+                ));
             });
 
             fclose($out);

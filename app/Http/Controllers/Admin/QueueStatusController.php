@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
 class QueueStatusController extends Controller
@@ -75,14 +76,12 @@ class QueueStatusController extends Controller
      */
     public function process()
     {
-        // Start processing email-addresses queue for 30 seconds
-        $command = '/usr/local/bin/php '.base_path('artisan').' emails:process-addresses --timeout=30';
-
-        if (PHP_OS_FAMILY === 'Windows') {
-            pclose(popen('start /B '.$command, 'r'));
-        } else {
-            exec($command.' > /dev/null 2>&1 &');
-        }
+        // Start processing email-addresses queue for 30 seconds. Le binaire PHP CLI de la même
+        // version (sous php-fpm, PHP_BINARY est php-fpm ; /usr/local/bin/php n'existe pas ici).
+        $php = PHP_BINDIR.'/php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
+        $command = escapeshellarg(is_executable($php) ? $php : PHP_BINDIR.'/php')
+            .' '.escapeshellarg(base_path('artisan')).' emails:process-addresses --timeout=30';
+        exec($command.' > /dev/null 2>&1 &');
 
         return redirect()->route('admin.queue.index')
             ->with('success', 'Traitement de la queue lancé pour 30 secondes.');
@@ -100,9 +99,8 @@ class QueueStatusController extends Controller
                 ->with('error', 'Job non trouvé.');
         }
 
-        // Retry the job
-        $command = '/usr/local/bin/php '.base_path('artisan')." queue:retry {$id}";
-        exec($command);
+        // Relance dans le processus, sans shell (T-030)
+        Artisan::call('queue:retry', ['id' => [(string) $failedJob->uuid]]);
 
         return redirect()->route('admin.queue.index')
             ->with('success', 'Job relancé.');

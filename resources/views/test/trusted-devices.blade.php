@@ -49,7 +49,7 @@
                                 <div>
                                     <button type="button" 
                                             class="btn btn-sm btn-outline-danger"
-                                            onclick="removeDevice({{ $device->id }}, '{{ $device->display_name }}')"
+                                            onclick="removeDevice({{ $device->id }}, @js($device->display_name))"
                                             @if($currentToken && $device->token === $currentToken) 
                                                 data-current="true"
                                             @endif>

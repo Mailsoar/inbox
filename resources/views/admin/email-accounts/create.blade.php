@@ -386,7 +386,7 @@ document.addEventListener('DOMContentLoaded', function() {
 function loadImapProviders() {
     // Load providers from backend data
     @if(isset($imapProviders))
-        imapProviders = {!! $imapProviders->toJson() !!};
+        imapProviders = @json($imapProviders);
     @else
         imapProviders = [];
     @endif

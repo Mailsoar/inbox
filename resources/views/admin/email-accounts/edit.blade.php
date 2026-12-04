@@ -568,13 +568,12 @@ function testConnection() {
         // Afficher le résultat
         resultDiv.style.display = 'block';
         
-        if (data.success) {
-            resultAlert.className = 'alert alert-success';
-            resultMessage.innerHTML = '<i class="fas fa-check-circle"></i> ' + data.message;
-        } else {
-            resultAlert.className = 'alert alert-danger';
-            resultMessage.innerHTML = '<i class="fas fa-times-circle"></i> ' + data.message;
-        }
+        // Le message vient du serveur IMAP distant : inséré en texte, jamais en HTML (T-030)
+        resultAlert.className = data.success ? 'alert alert-success' : 'alert alert-danger';
+        resultMessage.innerHTML = data.success
+            ? '<i class="fas fa-check-circle"></i> '
+            : '<i class="fas fa-times-circle"></i> ';
+        resultMessage.appendChild(document.createTextNode(data.message ?? ''));
         
         // Masquer le résultat après 5 secondes
         setTimeout(() => {

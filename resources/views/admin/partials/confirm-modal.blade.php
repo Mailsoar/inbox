@@ -52,8 +52,8 @@ function showConfirmModal(message, callback, buttonText = 'Confirmer', buttonCla
         keyboard: true
     });
     
-    // Définir le message
-    modalBody.innerHTML = message;
+    // Définir le message : du texte, jamais du HTML (il reprend des noms saisis, T-030)
+    modalBody.textContent = message;
     
     // Définir le texte et la classe du bouton
     confirmButton.innerHTML = '<i class="fas fa-check me-1"></i> ' + buttonText;
