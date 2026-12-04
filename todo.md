@@ -115,17 +115,6 @@ Rapporté par trois agents (audit du 2026-12-04), non revérifié.
 - Verifier : `grep -c 'subDays(30)' app/Http/Controllers/TestController.php` (> 0 = ouvert tant que la rétention est de 7 jours)
 
 
-## T-036 [NORMAL][métier] `DEFAULT_TEST_SIZE` jamais lu, 10 boîtes en dur ; un test peut partir sans aucune boîte
-
-`TestController.php:229` passe `test_size` ; `TestService::createTest` ne le lit pas et appelle
-`selectAccountsForTest` avec `$limit = 10` (`TestService.php:44,101`). La garde `NO_ACCOUNTS` compte
-tous les comptes actifs, mais la sélection b2c/b2b stricte peut n'en rendre aucun : test créé avec
-`expected_emails=0` (PLAUSIBLE). Les valeurs par défaut des limites se contredisent (50/100 dans la
-config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `checkLimits`). Revérifié le
-2026-12-04 pour `test_size` (aucune occurrence dans `TestService.php`).
-
-- Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :

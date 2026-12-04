@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\NoAccountsAvailableException;
 use App\Helpers\EmailHelper;
 use App\Mail\VerificationCodeMail;
 use App\Models\EmailAccount;
@@ -249,11 +250,18 @@ class TestController extends Controller
                     'timeout_minutes' => config('mailsoar.email_check_timeout_minutes', 30),
                     'message' => 'Test created successfully!',
                 ]);
+            } catch (NoAccountsAvailableException $e) {
+                Log::error('[TEST_CREATE] No accounts for this audience', ['audience' => $audienceType]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No email accounts available for testing. Please contact support.',
+                    'error_code' => 'NO_ACCOUNTS_AVAILABLE',
+                ], 200);
             } catch (\Exception $e) {
                 Log::error('[TEST_CREATE] Test creation failed', [
                     'error' => $e->getMessage(),
                     'trace' => $e->getTraceAsString(),
-                    'email' => $email,
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                 ]);

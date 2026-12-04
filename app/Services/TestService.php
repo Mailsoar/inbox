@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\NoAccountsAvailableException;
 use App\Models\EmailAccount;
 use App\Models\MarketingConsent;
 use App\Models\Test;
@@ -52,8 +53,16 @@ class TestService
                 }
             }
 
-            // Sélectionner les comptes email selon l'audience
-            $accounts = $this->selectAccountsForTest($data['audience_type']);
+            // Sélectionner les comptes email selon l'audience, au nombre demandé (DEFAULT_TEST_SIZE,
+            // plafonné par le contrôleur au nombre de boîtes actives) au lieu de 10 en dur (T-036)
+            $size = max(1, (int) ($data['test_size'] ?? config('mailsoar.default_test_size', 25)));
+            $accounts = $this->selectAccountsForTest($data['audience_type'], $size);
+
+            // La sélection b2c/b2b stricte peut ne rien rendre alors que d'autres boîtes sont actives :
+            // pas de test à zéro boîte, qui attendrait jusqu'à expiration sans rien pouvoir recevoir
+            if ($accounts->isEmpty()) {
+                throw new NoAccountsAvailableException("Aucune boîte active pour l'audience {$data['audience_type']}");
+            }
 
             // Attacher les comptes au test
             foreach ($accounts as $account) {
