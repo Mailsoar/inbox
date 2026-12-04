@@ -16,7 +16,6 @@ use App\Rules\ValidEmailProvider;
 use App\Services\ComplianceScoreService;
 use App\Services\PublicTestPreview;
 use App\Services\TestService;
-use App\Services\VerificationRateLimiter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -523,9 +522,8 @@ class TestController extends Controller
             }
 
             // Vérifier les limites avec l'email normalisé
-            $rateCheck = VerificationRateLimiter::canRequest($normalizedEmail, $ip);
-            if (! $rateCheck['allowed']) {
-                return back()->withErrors(['rate_limit' => $rateCheck['message']]);
+            if ($refusal = VerificationRateLimit::codeRequestRefusal($normalizedEmail, $ip)) {
+                return back()->withErrors(['rate_limit' => $refusal]);
             }
 
             // Un seul code valable à la fois : les précédents expirent (revue de 433f0e9)
@@ -542,7 +540,7 @@ class TestController extends Controller
             ]);
 
             // Incrémenter les compteurs avec l'email normalisé
-            VerificationRateLimiter::increment($normalizedEmail, $ip);
+            VerificationRateLimit::recordCodeRequest($normalizedEmail, $ip);
             // Un nouveau code ouvre de nouveaux essais : le verrou ne bloque pas un code valide
             // (l'envoi reste limité à 3 par jour) (revue de 3c309c6)
             RateLimiter::clear('verify-code:'.sha1(strtolower(trim($email))));

@@ -278,8 +278,8 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
 - Test creation: `VerificationRateLimit::getRemaining` (check) then `record` (after success), per
   normalized email and per IP, rows typed `test_email`/`test_ip`, window to end of day, limits
   `rate_limit_per_email|ip` = 50/100 in `config/mailsoar.php` (same fallbacks in the model and the
-  controller; two limiters remain: T-016). Check fails closed on error.
-- Access codes (`/my-tests`): `App\Services\VerificationRateLimiter` 3 per email, 5 per IP, rolling
+  controller). Check fails closed on error.
+- Access codes (`/my-tests`): `VerificationRateLimit::codeRequestRefusal|recordCodeRequest`, 3 per email, 5 per IP, rolling
   24 h, rows typed `email`/`ip` — separate from the quota since 433f0e9. A new code expires the
   previous ones; 5 wrong codes per address lock for 15 min, a new code lifts the lock.
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EmailVerification;
+use App\Models\VerificationRateLimit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -122,5 +123,21 @@ class VerificationCodeTest extends TestCase
         $code = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->value('code');
 
         $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
+    }
+
+    public function test_the_fourth_code_request_of_the_day_is_refused_with_a_translated_message(): void
+    {
+        app()->setLocale('fr');
+        foreach (range(1, 3) as $request) {
+            $this->assertNull(VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
+            VerificationRateLimit::recordCodeRequest('alice@example.com', '203.0.113.5');
+        }
+
+        $this->assertStringStartsWith('Trop de demandes pour cet email', (string) VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
+        // Le quota de création de tests n'est pas touché
+        $this->assertSame((int) config('mailsoar.rate_limit_per_email'), VerificationRateLimit::getRemaining('email', 'alice@example.com'));
+
+        $this->travel(25)->hours();
+        $this->assertNull(VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
     }
 }

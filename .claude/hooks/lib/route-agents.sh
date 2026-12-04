@@ -74,7 +74,7 @@ route_agents() {
         && _route_add mailbox-integration-reviewer
 
     # Deliverability rules: tests lifecycle, placement, antispam, filter rules, domain analysis, scores.
-    _has "$php" '^app/Services/(TestService|TestResultProcessor|ComplianceScoreService|HeaderAnalyzer|EmailAuthenticationParser|SendingDomainAnalyzer|SpamAlertService|VerificationRateLimiter|PublicTestPreview|DomainAuthentication/)|^app/Models/(Test|TestResult|AntispamSystem|FilterRule|RateLimit|ReceivedEmail)\.php$|^app/Jobs/|^app/Console/Commands/(FixTestStatus|SendSpamAlert|CleanOldTests)|^app/Observers/' \
+    _has "$php" '^app/Services/(TestService|TestResultProcessor|ComplianceScoreService|HeaderAnalyzer|EmailAuthenticationParser|SendingDomainAnalyzer|SpamAlertService|PublicTestPreview|DomainAuthentication/)|^app/Models/(Test|TestResult|AntispamSystem|FilterRule|RateLimit|VerificationRateLimit|ReceivedEmail)\.php$|^app/Jobs/|^app/Console/Commands/(FixTestStatus|SendSpamAlert|CleanOldTests)|^app/Observers/' \
         && _route_add business-rules-scope-reviewer
     diff_has "$phpdiff" '(const [A-Z_]*(THRESHOLD|LIMIT|MAX|MIN|TIMEOUT|DAYS|HOURS|MINUTES|RETRY|SCORE|WEIGHT)|Business Rule:)' \
         && _route_add business-rules-scope-reviewer

@@ -221,12 +221,12 @@ These are the places where "add it next to the existing code" silently creates a
    `app/Observers/TestObserver.php` — a new side effect belongs there, not in one of the writers.
 4. **Test deadlines.** `timeout_at`/`expires_at` are computed in `Test::boot` (`app/Models/Test.php:56-62`)
    AND passed explicitly by `TestService::createTest` (`app/Services/TestService.php:37-38`).
-5. **Public rate limiting.** Two limiters on the table `verification_rate_limits`, with their own
-   types: `VerificationRateLimit::getRemaining|record` (model, test quota, types `test_email`/`test_ip`,
-   limits from `config/mailsoar.php`, window = end of day, used by `TestController::store`/
-   `checkLimits`) and `App\Services\VerificationRateLimiter` (constants 3/5, rolling 24 h, types
-   `email`/`ip`, used by `TestController::requestAccess`). Merging them is T-016. A new limit
-   extends one of them after the plan says which; never a third.
+5. **Public rate limiting.** One class, `App\Models\VerificationRateLimit`, owns the table
+   `verification_rate_limits` and its two limits, each on its own row types: the test quota
+   (`record|getRemaining|resetsAt`, types `test_email`/`test_ip`, limits from `config/mailsoar.php`,
+   window = end of day, `TestController::store`) and the "my tests" code requests
+   (`codeRequestRefusal|recordCodeRequest`, constants 3/5, rolling 24 h, types `email`/`ip`,
+   `TestController::requestAccess`). A new limit goes in that class after the plan says which.
 6. **Antispam detection from headers/MX.** `app/Services/HeaderAnalyzer.php` and
    `AntispamSystem::matchesHeaders|matchesMxRecord` are the shared core; private copies sit in
    `EmailProcessingOrchestrator::detectSpamFilters` (`:338`) and

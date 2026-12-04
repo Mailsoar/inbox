@@ -23,11 +23,18 @@ class VerificationRateLimit extends Model
     ];
 
     /**
-     * Quota de création de tests. Ses lignes ont leurs propres types : la même table porte la
-     * limite d'envoi des codes « mes tests » (VerificationRateLimiter, types email et ip), qui ne
-     * doit ni consommer ce quota ni être consommée par lui (revue de 456bbc6).
+     * Les deux limites de la table, chacune sur ses propres lignes (revue de 456bbc6), dans une seule
+     * classe (T-016) :
+     * - quota de création de tests, types `test_email`/`test_ip`, remis à zéro à minuit, seuils
+     *   `mailsoar.rate_limit_per_email`/`_per_ip` (record, getRemaining, resetsAt) ;
+     * - envoi des codes « mes tests », types `email`/`ip`, 3 et 5 sur 24 h glissantes
+     *   (codeRequestRefusal, recordCodeRequest).
      */
     private const TYPES = ['email' => 'test_email', 'ip' => 'test_ip'];
+
+    private const CODE_LIMITS = ['email' => 3, 'ip' => 5];
+
+    private const CODE_WINDOW_HOURS = 24;
 
     private static function limitFor(string $type): int
     {
@@ -88,5 +95,36 @@ class VerificationRateLimit extends Model
         $record = static::row($type, $identifier);
 
         return $record && $record->reset_at->isFuture() ? $record->reset_at : null;
+    }
+
+    /**
+     * Message de refus si l'adresse ou l'IP a déjà demandé trop de codes « mes tests », sinon null.
+     */
+    public static function codeRequestRefusal(string $email, string $ip): ?string
+    {
+        foreach (['email' => $email, 'ip' => $ip] as $type => $identifier) {
+            $record = static::where('type', $type)->where('identifier', $identifier)->first();
+            if ($record && $record->reset_at->isFuture() && $record->attempts >= self::CODE_LIMITS[$type]) {
+                return __("messages.verification.rate_limit_{$type}", [
+                    'time' => $record->reset_at->copy()->setTimezone(config('app.timezone'))->format('H:i'),
+                ]);
+            }
+        }
+
+        return null;
+    }
+
+    /** Compte un code envoyé ; la fenêtre de 24 h part du premier code. */
+    public static function recordCodeRequest(string $email, string $ip): void
+    {
+        foreach (['email' => $email, 'ip' => $ip] as $type => $identifier) {
+            $record = static::firstOrNew(['type' => $type, 'identifier' => $identifier]);
+            if (! $record->exists || $record->reset_at->isPast()) {
+                $record->attempts = 0;
+                $record->reset_at = now()->addHours(self::CODE_WINDOW_HOURS);
+            }
+            $record->attempts++;
+            $record->save();
+        }
     }
 }

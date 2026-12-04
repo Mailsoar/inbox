@@ -252,8 +252,8 @@ key unused or missing, enumerate the values the variable can take.
 - Visitor-facing text produced in PHP is NOT exempt: on 2026-12-04 the JSON errors of
   `POST /test` were English literals (`TestController.php:59-189`, e.g. "Daily limit reached for
   this email...") displayed verbatim by the form (`welcome.blade.php:318`, fallback `'Error'`,
-  `:332` `'Network error'`), and `VerificationRateLimiter.php:95-96` builds English-only messages
-  shown on the "my tests" page via `withErrors` (`TestController.php:585`). New code must not add
+  `:332` `'Network error'`). The "my tests" code-request refusal is translated
+  (`messages.verification.rate_limit_email|ip`, since T-016). New code must not add
   to that list; touching those lines without translating them is worth one line.
 
 ## Checklist
