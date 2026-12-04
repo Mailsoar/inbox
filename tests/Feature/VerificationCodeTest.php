@@ -206,4 +206,20 @@ class VerificationCodeTest extends TestCase
 
         $this->assertTrue($fresh->fresh()->isExpired());
     }
+
+    public function test_guesses_made_while_no_code_is_pending_do_not_cancel_the_next_code(): void
+    {
+        // 20 essais lancés d'avance ne font pas annuler au propriétaire son propre code (revue r23)
+        Mail::fake();
+        config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
+        foreach (range(1, 20) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+
+        $this->post('/my-tests', ['email' => 'alice@example.com'])->assertSessionHasNoErrors();
+        $code = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->value('code');
+
+        $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
+    }
 }

@@ -600,7 +600,7 @@ class TestController extends Controller
             ]);
 
             // 5 codes faux par adresse ET par IP et par quart d'heure : un tiers ne tient plus la
-            // victime hors de « mes tests » depuis sa propre IP. Au 20e code faux pour l'adresse,
+            // victime hors de « mes tests » depuis sa propre IP. Au-delà de 20 essais pour l'adresse,
             // toutes IP confondues, le code en attente est annulé : un code à 6 chiffres ne se
             // devine pas en multipliant les IP (T-008, T-062).
             [$attemptsKey, $addressKey] = self::codeAttemptKeys($email, $request->ip());
@@ -608,12 +608,19 @@ class TestController extends Controller
                 return back()->withErrors(['code' => __('messages.verification.code_locked')]);
             }
 
-            // Essai compté pour l'adresse AVANT la recherche : une rafale parallèle depuis plusieurs IP
-            // ne passe plus 20 codes avant que le 20e échec ne soit enregistré (revue r22). Au-delà,
-            // le code en attente est annulé et le compteur repart : 20 essais au plus par code émis,
-            // la demande de code étant limitée à 3 par jour et par adresse. Ce plafond ne verrouille
-            // pas l'adresse ; un tiers peut encore annuler les codes du jour (revues r21, r22).
-            if (RateLimiter::hit($addressKey, 24 * 3600) > self::MAX_CODE_ATTEMPTS_PER_DAY) {
+            // Essai compté pour l'adresse AVANT la recherche, pour qu'une rafale parallèle depuis
+            // plusieurs IP ne passe pas loin au-delà de 20 (revue r22). Le compteur du cache fichier
+            // n'est pas atomique : quelques essais simultanés peuvent s'y perdre, la borne est donc
+            // approximative (revue r23). Au-delà, le code en attente est annulé et le compteur repart :
+            // environ 20 essais par code émis, 3 codes par jour et par adresse. Seuls comptent les
+            // essais faits pendant qu'un code est en attente : sinon, 20 essais lancés d'avance
+            // feraient annuler par le propriétaire son propre code (revue r23). Ce plafond ne
+            // verrouille pas l'adresse ; un tiers peut encore annuler les codes du jour (revues r21, r22).
+            $codePending = EmailVerification::whereEmailIs($email)
+                ->whereNull('verified_at')
+                ->where('expires_at', '>', now())
+                ->exists();
+            if ($codePending && RateLimiter::hit($addressKey, 24 * 3600) > self::MAX_CODE_ATTEMPTS_PER_DAY) {
                 EmailVerification::whereEmailIs($email)
                     ->whereNull('verified_at')
                     ->update(['expires_at' => now()]);

@@ -113,8 +113,11 @@ class GmailService extends BaseEmailService
     private function personalLabel($mapping): ?string
     {
         $name = trim((string) $mapping->folder_name);
-        if ($mapping->folder_type !== 'additional_inbox' || str_starts_with($name, '[Gmail]') || str_starts_with(strtoupper($name), 'INBOX')
-            || in_array(strtoupper($name), ['INBOX', 'TRASH', 'SENT', 'DRAFT', 'IMPORTANT', 'STARRED', 'UNREAD', 'SPAM', 'CHAT'], true)) {
+        // Pseudo-dossiers « INBOX (…) » et noms nus d'onglet (« Promotions ») : traités par les mots-clés.
+        // « Inbox Clients » reste un libellé personnel (revue r23)
+        if ($mapping->folder_type !== 'additional_inbox' || str_starts_with($name, '[Gmail]') || preg_match('/^INBOX\s*\(/i', $name)
+            || in_array(strtoupper($name), ['INBOX', 'TRASH', 'SENT', 'DRAFT', 'IMPORTANT', 'STARRED', 'UNREAD', 'SPAM', 'CHAT',
+                'PRIMARY', 'PROMOTIONS', 'SOCIAL', 'UPDATES', 'FORUMS'], true)) {
             return null;
         }
         // Forme composée d'abord ; les signes combinants (devanagari, thaï, voyelles) restent (revue r22)

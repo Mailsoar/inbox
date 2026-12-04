@@ -176,4 +176,23 @@ class ProviderRobustnessTest extends TestCase
         Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'label:social-club')
             && ! str_contains(urldecode($request->url()), 'category:social'));
     }
+
+    public function test_inbox_named_labels_and_bare_tab_names_are_searched_correctly(): void
+    {
+        // « Inbox Clients » est un libellé personnel ; « Promotions » nu reste l'onglet (revue r23)
+        Http::fake(['gmail.googleapis.com/*' => Http::response(['messages' => []])]);
+        $account = $this->gmailAccount(['oauth_token' => encrypt('token'), 'oauth_expires_at' => now()->addHour()]);
+        $provider = EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 1]);
+        foreach (['Inbox Clients', 'Promotions'] as $folder) {
+            $account->folderMappings()->create(['email_provider_id' => $provider->id, 'folder_name' => $folder, 'folder_type' => 'additional_inbox']);
+        }
+        $test = Test::create(['unique_id' => 'MS-RBS005', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+
+        (new GmailService($account->fresh()))->searchForTests([$test]);
+
+        Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'label:inbox-clients')
+            && str_contains(urldecode($request->url()), 'category:promotions')
+            && ! str_contains(urldecode($request->url()), 'label:promotions'));
+    }
 }
