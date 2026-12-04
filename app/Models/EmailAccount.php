@@ -28,11 +28,18 @@ class EmailAccount extends Model
                 $account->disabled_at = null;
                 $account->disabled_reason = null;
                 if ($account->exists) {
-                    Cache::forget($account->retestFailuresKey());
-                    Cache::forget($account->retestReactivationsKey());
+                    $account->forgetRetestState();
                 }
             }
         });
+        // Une boîte supprimée (soft delete compris) ne garde pas d'état de retest (revue r31)
+        static::deleted(fn (EmailAccount $account) => $account->forgetRetestState());
+    }
+
+    public function forgetRetestState(): void
+    {
+        Cache::forget($this->retestFailuresKey());
+        Cache::forget($this->retestReactivationsKey());
     }
 
     /** Retests ratés d'affilée depuis la dernière désactivation (email:retest-disabled). */
@@ -41,7 +48,7 @@ class EmailAccount extends Model
         return "retest-disabled:failures:{$this->id}";
     }
 
-    /** Réactivations par le retest sans 7 jours de stabilité entre elles. */
+    /** Réactivations par le retest suivies d'une coupure en moins de 7 jours, et date de la dernière. */
     public function retestReactivationsKey(): string
     {
         return "retest-disabled:reactivations:{$this->id}";

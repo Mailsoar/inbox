@@ -8,6 +8,7 @@ use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\LoggerService;
 use App\Services\MailboxConnectionGate;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -20,8 +21,12 @@ use Illuminate\Support\Facades\Cache;
  * - Succès : boîte réactivée, annoncée sur Slack.
  * - Échec : motif mis à jour ; après MAX_FAILED_RETESTS retests ratés d'affilée (un par jour),
  *   abandon annoncé une fois (le motif ne commence plus par REASON_PREFIX).
- * - Boîte instable : la MAX_REACTIVATIONS-ième réactivation sans STABLE_DAYS jours de stabilité
- *   entre deux devient un abandon, au lieu d'une boucle quotidienne d'alertes.
+ * - Boîte instable : après MAX_REACTIVATIONS - 1 réactivations dont chacune a été suivie d'une
+ *   nouvelle coupure en moins de STABLE_DAYS jours, le succès suivant devient un abandon au lieu
+ *   d'une boucle d'alertes. Une coupure qui arrive STABLE_DAYS jours ou plus après la réactivation
+ *   remet ce compte à zéro.
+ * - Limitation du fournisseur : pause, rien n'est compté ni réécrit (la vérification ne
+ *   désactive jamais une boîte pour une limitation) (revue r31).
  * L'abandon suit toujours un vrai test. L'état du retest est dans le cache (clés du modèle) ; toute
  * réactivation l'efface (EmailAccount::booted), sauf le compte de réactivations, que le retest
  * réécrit après la sienne (revues r29, r30).
@@ -72,7 +77,14 @@ class RetestDisabledAccountsCommand extends Command
                 $error = $e->getMessage();
             }
 
-            $connected ? $this->connectedAgain($account) : $this->stillFailing($account, $gate, $error);
+            if ($connected) {
+                $this->connectedAgain($account);
+            } elseif (MailboxConnectionGate::isThrottle($error)) {
+                $gate->backOffAfterFailure($account, new MailboxUnavailableException($error));
+                $this->info("Throttled, retried tomorrow: {$account->email}");
+            } else {
+                $this->stillFailing($account, $error);
+            }
         }
 
         return self::SUCCESS;
@@ -80,7 +92,14 @@ class RetestDisabledAccountsCommand extends Command
 
     private function connectedAgain(EmailAccount $account): void
     {
-        $reactivations = (int) Cache::get($account->retestReactivationsKey(), 0) + 1;
+        // [nombre, date de la dernière réactivation] ; la coupure qui a suivi (disabled_at) dit si la
+        // boîte est restée saine STABLE_DAYS jours (revue r31)
+        [$count, $lastAt] = Cache::get($account->retestReactivationsKey(), [0, null]);
+        if ($lastAt && $account->disabled_at
+            && Carbon::parse($account->disabled_at)->gte(Carbon::parse($lastAt)->addDays(self::STABLE_DAYS))) {
+            $count = 0;
+        }
+        $reactivations = $count + 1;
         if ($reactivations >= self::MAX_REACTIVATIONS) {
             $this->giveUp($account, "unstable, reactivated {$reactivations} times without ".self::STABLE_DAYS.' stable days');
 
@@ -93,9 +112,8 @@ class RetestDisabledAccountsCommand extends Command
             'connection_error' => null,
             'last_connection_check' => now(),
         ])->save();
-        // Après l'enregistrement, qui efface l'état du retest : la boîte doit rester saine
-        // STABLE_DAYS jours pour que ce compte retombe à zéro
-        Cache::put($account->retestReactivationsKey(), $reactivations, now()->addDays(self::STABLE_DAYS));
+        // Après l'enregistrement, qui efface l'état du retest
+        Cache::forever($account->retestReactivationsKey(), [$reactivations, now()->toIso8601String()]);
         // Le compteur d'échecs de la vérification repart de zéro : pas redésactivée au premier raté
         Cache::forget("connection-failures:{$account->id}");
         Cache::forget("connection-alert:down:{$account->id}");
@@ -105,11 +123,8 @@ class RetestDisabledAccountsCommand extends Command
         $this->notifySlack(":white_check_mark: Mailbox reactivated after a successful retest: {$account->email} (".$this->providerName($account).')');
     }
 
-    private function stillFailing(EmailAccount $account, MailboxConnectionGate $gate, string $error): void
+    private function stillFailing(EmailAccount $account, string $error): void
     {
-        if (MailboxConnectionGate::isThrottle($error)) {
-            $gate->backOffAfterFailure($account, new MailboxUnavailableException($error));
-        }
         $account->forceFill([
             'connection_error' => substr($error, 0, 500),
             'last_connection_check' => now(),
@@ -131,8 +146,7 @@ class RetestDisabledAccountsCommand extends Command
     private function giveUp(EmailAccount $account, string $why): void
     {
         $account->forceFill(['disabled_reason' => 'Retest stopped: '.substr($why, 0, 200)])->save();
-        Cache::forget($account->retestFailuresKey());
-        Cache::forget($account->retestReactivationsKey());
+        $account->forgetRetestState();
 
         $this->warn("Retest stopped: {$account->email}");
         $this->logger->info('Mailbox retest stopped', ['account_id' => $account->id]);

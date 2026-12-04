@@ -44,8 +44,9 @@ son filet de sécurité s'il est arrêté.
   - toutes les heures : réparation des comptes Microsoft (`microsoft:repair-accounts`) ;
   - chaque jour à 09:30 (Paris) : retest des boîtes désactivées par la vérification
     (`email:retest-disabled`). Réactivées si elles répondent ; abandonnées après 7 retests ratés
-    d'affilée, ou à la 3e réactivation sans 7 jours de stabilité entre deux ; message Slack dans
-    chaque cas. Une boîte désactivée à la main n'est jamais retestée : toute réactivation efface le
+    d'affilée, ou au lieu d'une 3e réactivation quand les 2 précédentes ont été suivies d'une
+    nouvelle coupure en moins de 7 jours ; message Slack dans chaque cas. Une limitation du
+    fournisseur met la boîte en pause sans compter comme un retest raté. Une boîte désactivée à la main n'est jamais retestée : toute réactivation efface le
     motif de la désactivation automatique et remet les compteurs du retest à zéro.
 
   Le dev tourne en `APP_ENV=local`, la production en `APP_ENV=production`. Sur le dev, un jeton OAuth

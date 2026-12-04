@@ -223,4 +223,62 @@ class RetestDisabledAccountsTest extends TestCase
         $this->assertTrue(MailboxConnectionGate::isThrottle('Temporary failure, try again later'));
         $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Invalid credentials'));
     }
+
+    public function test_throttled_retests_are_not_counted_and_keep_the_real_reason(): void
+    {
+        // Une limitation du fournisseur ne mène pas à l'abandon d'une boîte jamais testée (revue r31)
+        $account = $this->disabledAccount(['disabled_reason' => 'Connection check failed: AUTHENTICATIONFAILED']);
+        $this->connection(['success' => false, 'message' => 'NO [UNAVAILABLE] Please try again later']);
+
+        foreach (range(1, 9) as $day) {
+            $this->artisan('email:retest-disabled')->assertSuccessful();
+            $this->travel(1)->days();
+        }
+
+        $this->assertSame('Connection check failed: AUTHENTICATIONFAILED', $account->fresh()->disabled_reason);
+        $this->assertNull(Cache::get($account->retestFailuresKey()));
+        $this->assertSame([], $this->slackTexts());
+    }
+
+    public function test_a_box_cut_soon_after_each_reactivation_is_given_up_even_with_failed_days_between(): void
+    {
+        // Réactivée, recoupée le jour même, 6 retests ratés, puis de nouveau réactivée : les jours
+        // passés coupée ne comptent pas comme stables (revue r31)
+        $account = $this->disabledAccount();
+        $results = [];
+        foreach (range(1, 2) as $cycle) {
+            $results = array_merge($results, [['status' => true]], array_fill(0, 6, ['success' => false, 'message' => 'AUTHENTICATIONFAILED']));
+        }
+        $results[] = ['status' => true];
+        $service = \Mockery::mock(EmailServiceInterface::class);
+        $service->shouldReceive('testConnection')->andReturnUsing(function () use (&$results) {
+            $this->connections++;
+
+            return array_shift($results);
+        });
+        EmailServiceFactory::resolveUsing(fn () => $service);
+
+        while ($results !== []) {
+            $this->artisan('email:retest-disabled');
+            if ($account->fresh()->is_active) {
+                $this->cutByTheCheck($account);
+            }
+            $this->travel(1)->days();
+        }
+
+        $this->assertFalse((bool) $account->fresh()->is_active);
+        $this->assertStringStartsWith('Retest stopped: unstable', $account->fresh()->disabled_reason);
+    }
+
+    public function test_deleting_a_box_forgets_its_retest_state(): void
+    {
+        $account = $this->disabledAccount();
+        Cache::forever($account->retestFailuresKey(), 5);
+        Cache::forever($account->retestReactivationsKey(), [1, now()->toIso8601String()]);
+
+        $account->delete();
+
+        $this->assertNull(Cache::get($account->retestFailuresKey()));
+        $this->assertNull(Cache::get($account->retestReactivationsKey()));
+    }
 }

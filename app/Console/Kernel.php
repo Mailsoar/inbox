@@ -61,8 +61,8 @@ class Kernel extends ConsoleKernel
             ->appendOutputTo(storage_path('logs/microsoft-repair.log'));
 
         // Retester chaque matin les boîtes désactivées par la vérification : réactivées si elles
-        // répondent de nouveau, abandonnées après 7 retests ratés d'affilée ou 3 réactivations
-        // sans 7 jours de stabilité
+        // répondent de nouveau ; abandonnées après 7 retests ratés d'affilée, ou au lieu d'une 3e
+        // réactivation quand les 2 précédentes ont été suivies d'une coupure en moins de 7 jours
         $schedule->command('email:retest-disabled')
             ->environments(['production'])
             ->dailyAt('09:30')
