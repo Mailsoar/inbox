@@ -185,17 +185,4 @@ class TestResult extends Model
 
         return collect($this->blacklist_results)->filter()->count();
     }
-
-    /**
-     * Get spam score
-     */
-    public function getSpamScore(): ?float
-    {
-        if (empty($this->spam_scores)) {
-            return null;
-        }
-
-        // Return the highest spam score
-        return collect($this->spam_scores)->max();
-    }
 }

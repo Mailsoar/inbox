@@ -6,11 +6,13 @@ use App\Jobs\ProcessEmailAddressJob;
 use App\Models\EmailAccount;
 use App\Models\EmailProvider;
 use App\Models\Test;
+use App\Models\TestResult;
 use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\EmailServiceInterface;
 use App\Services\EmailServices\GmailService;
 use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\OptimizedEmailCheckService;
+use App\Services\SendingServerInspector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -256,5 +258,38 @@ class MailboxCheckTest extends TestCase
         } catch (MailboxUnavailableException $e) {
             $this->assertFalse($e->authFailure);
         }
+    }
+
+    public function test_the_sending_server_and_detected_filters_are_stored_with_the_result(): void
+    {
+        // Colonnes lues par le score (reverse_dns) et le tableau de bord (filtres), jamais écrites (T-054)
+        $this->pendingTest('MS-ENR001');
+        DB::table('antispam_systems')->insert(['name' => 'vade', 'display_name' => 'Vade', 'is_active' => true,
+            'header_patterns' => json_encode(['X-VR-SPAMSCORE']), 'created_at' => now(), 'updated_at' => now()]);
+        $headers = "Received: from out.brand.example (out.brand.example [198.51.100.7])\r\n\tby mx.yahoo.com\r\nX-VR-SPAMSCORE: 12\r\n";
+        SendingServerInspector::$resolver = fn (string $host, int $type) => match ($type) {
+            DNS_PTR => $host === '7.100.51.198.in-addr.arpa' ? [['target' => 'out.brand.example']] : [],
+            DNS_A => $host === 'out.brand.example' ? [['ip' => '198.51.100.7']] : [],
+        };
+        $this->serviceDoing(fn () => ['MS-ENR001' => ['headers' => $headers] + $this->foundEmail('MS-ENR001')]);
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $result = TestResult::first();
+        $this->assertSame('198.51.100.7', $result->sending_ip);
+        $this->assertSame('out.brand.example', $result->sending_hostname);
+        $this->assertTrue($result->reverse_dns_valid);
+        $this->assertSame(['vade'], $result->spam_filters_detected);
+    }
+
+    public function test_a_ptr_that_does_not_resolve_back_is_not_a_valid_reverse_dns(): void
+    {
+        SendingServerInspector::$resolver = fn (string $host, int $type) => $type === DNS_PTR
+            ? [['target' => 'spoofed.example']] : [['ip' => '192.0.2.99']];
+        $this->assertFalse(SendingServerInspector::forwardConfirmed('198.51.100.7'));
+
+        // Requête en échec : non vérifiable, hors de la note plutôt qu'un échec
+        SendingServerInspector::$resolver = fn () => false;
+        $this->assertNull(SendingServerInspector::forwardConfirmed('198.51.100.7'));
     }
 }

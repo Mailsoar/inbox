@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\FilterRule;
 use App\Services\EmailServices\ImapConnections;
+use App\Services\SendingServerInspector;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
@@ -61,12 +62,15 @@ abstract class TestCase extends BaseTestCase
         ImapConnections::resolveUsing(fn () => throw new RuntimeException('Connexion IMAP réelle interdite pendant les tests'));
         // Règles MX : pas de résolution DNS réelle, aucun MX sauf ce qu'un test déclare (T-064)
         FilterRule::$mxResolver = fn () => [];
+        // DNS inverse du serveur d'envoi : requête « en échec », jamais le réseau (T-054)
+        SendingServerInspector::$resolver = fn () => false;
     }
 
     protected function tearDown(): void
     {
         ImapConnections::resolveUsing(null);
         FilterRule::$mxResolver = null;
+        SendingServerInspector::$resolver = null;
         parent::tearDown();
     }
 }

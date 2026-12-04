@@ -8,7 +8,9 @@ use App\Models\TestResult;
 use App\Services\EmailAuthenticationParser;
 use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\MailboxUnavailableException;
+use App\Services\HeaderAnalyzer;
 use App\Services\MailboxConnectionGate;
+use App\Services\SendingServerInspector;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -284,10 +286,18 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             try {
                 $authData = $this->parseEmailAuthentication($emailData);
                 $sizeBytes = $this->parseEmailSize($emailData);
+                // Serveur d'envoi et filtres anti-spam vus dans les en-têtes, hors transaction : le DNS
+                // inverse peut prendre quelques secondes (T-054)
+                $headers = (string) ($emailData['headers'] ?? '');
+                $enrichment = SendingServerInspector::inspect($headers) + [
+                    'spam_filters_detected' => $headers !== ''
+                        ? array_keys(HeaderAnalyzer::analyzeForAccount($this->emailAccount, $headers)['detected'])
+                        : [],
+                ];
 
                 // Résultat, pivot et compteur ensemble : un échec à mi-chemin ne laisse plus un
                 // résultat sans pivot que l'index unique empêchait ensuite de recréer (T-045)
-                $completed = DB::transaction(function () use ($test, $emailData, $authData, $sizeBytes) {
+                $completed = DB::transaction(function () use ($test, $emailData, $authData, $sizeBytes, $enrichment) {
                     TestResult::updateOrCreate(
                         ['test_id' => $test->id, 'email_account_id' => $this->emailAccount->id],
                         [
@@ -302,7 +312,7 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
                             'spf_result' => $authData['spf'],
                             'dkim_result' => $authData['dkim'],
                             'dmarc_result' => $authData['dmarc'],
-                        ]
+                        ] + $enrichment
                     );
 
                     DB::table('test_email_accounts')

@@ -271,11 +271,11 @@ class DashboardController extends Controller
         $activeAccountIds = EmailAccount::where('is_active', true)->pluck('id');
 
         // Récupérer les emails récents pour analyser l'utilisation
-        // Seule spam_scores sert au comptage : pas d'en-têtes ni de message entier par résultat (T-049)
+        // Filtres vus dans les en-têtes, écrits par le relevé (T-054) ; pas d'en-têtes par résultat (T-049)
         $recentEmails = TestResult::where('created_at', '>=', now()->subDays(7))
             ->whereIn('email_account_id', $activeAccountIds)
-            ->whereNotNull('spam_scores')
-            ->get(['id', 'spam_scores']);
+            ->whereNotNull('spam_filters_detected')
+            ->get(['id', 'spam_filters_detected']);
 
         // Construire le rapport de santé basé sur les systèmes configurés
         $health = [];
@@ -322,10 +322,8 @@ class DashboardController extends Controller
             // Compter les détections récentes
             $detections = 0;
             foreach ($recentEmails as $email) {
-                if ($email->spam_scores && is_array($email->spam_scores)) {
-                    if (isset($email->spam_scores[$system->name])) {
-                        $detections++;
-                    }
+                if (in_array($system->name, (array) $email->spam_filters_detected, true)) {
+                    $detections++;
                 }
             }
 

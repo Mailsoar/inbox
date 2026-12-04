@@ -52,18 +52,6 @@ seule), fusionner les doublons éventuels, puis remplacer l'index.
 - Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
   en production, puis index unique `LOWER(email)` présent
 
-## T-054 [NORMAL][archi] Colonnes d'enrichissement des résultats jamais écrites
-
-Reste de l'item « un seul propriétaire des statuts » (statut `in_progress`, délai du recheck,
-BIMI lu dans le DNS : corrigés). Seul l'orchestrateur supprimé (T-053) écrivait `sending_ip`,
-`sending_hostname`, `reverse_dns_valid`, `spam_scores`, `spam_filters_detected` ; le chemin vivant
-(`ProcessEmailAddressJob`) ne les remplit pas. Effets : le bonus DNS inverse de la note ne
-s'applique jamais, la couverture des filtres anti-spam du tableau de bord reste à 0. Les calculer
-dans le job (IP d'envoi tirée des en-têtes `Received`, PTR, `HeaderAnalyzer` pour les filtres) ou
-retirer les lecteurs.
-
-- Verifier : `grep -rn "reverse_dns_valid\|spam_scores" app/Jobs app/Services/EmailServices | wc -l` (0 = ouvert)
-
 ## T-059 [NORMAL][docs] Défauts de production en dur dans la configuration, journal des changements
 
 Reste de l'audit documentation du 2026-12-04 (clés d'environnement, Calendly, crons, rotation des
