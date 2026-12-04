@@ -223,7 +223,7 @@ exist; `EmailAccount::needsTokenRefresh()` (`:101-108`) reads the legacy one and
   `oauth_expires_at = now() + expires_in`.
 - `ensureValidToken()` (`:347-375`) refreshes 5 min before expiry; for Outlook it first forces a
   refresh if the token is a JWT (`ensureOpaqueToken`, `:212-233`).
-- `refreshExpiringTokens()` (`:392-428`), run by `oauth:refresh-tokens` every 30 min
+- `refreshExpiringTokens()` (`:392-428`), run by `oauth:refresh-tokens` every 30 min (production only)
   (`Kernel.php:35-38`), takes active `oauth` Gmail/Outlook accounts expiring within 30 min.
 - `BaseEmailService::ensureValidToken()` (`EmailServices/BaseEmailService.php:22-35`) routes
   Outlook to `testAndRepairConnection()` (`OAuthTokenService.php:236-338`), which opens a **test
@@ -255,7 +255,8 @@ A lost session (webklex `RuntimeException`, `ConnectionFailedException`, client 
 connected) aborts the whole search. Tests cannot open a real IMAP session: `tests/TestCase`
 points `ImapConnections::resolveUsing` at a closure that throws.
 
-**Connection health.** `email:check-connections` every 20 min
+**Connection health.** `email:check-connections` every 20 min, production only (dev links the
+same boxes since 2026-12-04; `oauth:refresh-tokens` and `microsoft:repair-accounts` likewise)
 (`CheckEmailConnectionsCommand.php`): only `is_active` accounts; a box in backoff
 (`backoff_until`) is skipped. Each failure is counted first (`recordFailure`); an OAuth account is
 marked `failed` but never deactivated; a password account is deactivated after

@@ -34,8 +34,13 @@ class Kernel extends ConsoleKernel
         // emails:process-addresses draine aussi alerts et domain-analysis (WatchEmailsCommand::QUEUES) :
         // démon arrêté, alertes Slack et retraits de consentement HubSpot passent toutes les 5 min (T-021)
 
+        // Les trois tâches suivantes se connectent aux boîtes du panel : réservées à la production.
+        // Le dev relie les mêmes boîtes (import du 2026-12-04) et doublerait les connexions
+        // comptées par les fournisseurs ; un relevé de test y renouvelle le jeton à la demande.
+
         // Rafraîchir les tokens OAuth toutes les 30 minutes
         $schedule->command('oauth:refresh-tokens')
+            ->environments(['production'])
             ->everyThirtyMinutes()
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/oauth-refresh.log'));
@@ -43,12 +48,14 @@ class Kernel extends ConsoleKernel
         // Vérifier les connexions email toutes les 20 minutes
         // Laravel n'a pas de méthode everyTwentyMinutes(), on utilise cron
         $schedule->command('email:check-connections')
+            ->environments(['production'])
             ->cron('*/20 * * * *')  // Toutes les 20 minutes
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/email-connection-check.log'));
 
         // Réparer les comptes Microsoft défaillants toutes les heures
         $schedule->command('microsoft:repair-accounts')
+            ->environments(['production'])
             ->hourly()
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/microsoft-repair.log'));

@@ -192,9 +192,13 @@ Ajouter au crontab :
 Le scheduler gère automatiquement :
 - **Toutes les 5 min** : relevé des emails et files `email-addresses`, `domain-analysis` et `alerts`
   (secours du démon `emails:watch`)
-- **Toutes les 20 min** : vérification des connexions
-- **Toutes les 30 min** : rafraîchissement des jetons OAuth
-- **Toutes les heures** : réparation des comptes Microsoft
+- **Toutes les 20 min** : vérification des connexions (production seulement)
+- **Toutes les 30 min** : rafraîchissement des jetons OAuth (production seulement)
+- **Toutes les heures** : réparation des comptes Microsoft (production seulement)
+
+Ces trois tâches se connectent aux boîtes du panel ; le dev relie les mêmes boîtes et ne les lance
+pas (`->environments(['production'])`), pour ne pas doubler les connexions comptées par les
+fournisseurs.
 - **2h00** : suppression des tests expirés et purge des données personnelles expirées
 - **3h00** : nettoyage des métriques
 - **23h55** : archivage des métriques du jour

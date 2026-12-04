@@ -33,14 +33,11 @@ son filet de sécurité s'il est arrêté.
     analyses de domaine, alertes Slack, retraits de consentement HubSpot) :
     `emails:process-addresses --timeout=50`
 
-- **Toutes les 30 minutes** : Rafraîchissement des tokens OAuth
-  ```php
-  $schedule->command('oauth:refresh-tokens')->everyThirtyMinutes();
-  ```
-  
-- **Toutes les 20 minutes** : Vérification des connexions email
-
-- **Toutes les heures** : Réparation des comptes Microsoft
+- **Production seulement** (`->environments(['production'])`) : ces tâches se connectent aux
+  boîtes du panel, que le dev relie aussi ; les lancer sur les deux doublerait les connexions.
+  - toutes les 30 minutes : rafraîchissement des jetons OAuth (`oauth:refresh-tokens`) ;
+  - toutes les 20 minutes : vérification des connexions (`email:check-connections`) ;
+  - toutes les heures : réparation des comptes Microsoft (`microsoft:repair-accounts`).
 
 - **Quotidien** :
   - 02h00 : Suppression des tests expirés et purge des données personnelles expirées
