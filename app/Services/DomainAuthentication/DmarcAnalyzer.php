@@ -64,16 +64,21 @@ class DmarcAnalyzer
         }
 
         $policy = strtolower($tags['p'] ?? '');
+        $subdomainPolicy = strtolower($tags['sp'] ?? '');
+
+        // Politique héritée du domaine organisationnel : c'est sp= qui s'applique au sous-domaine,
+        // p= seulement en son absence (RFC 7489 §6.3)
+        $inherited = $lookupDomain !== $domain;
+        $effective = ($inherited && in_array($subdomainPolicy, self::VALID_POLICIES, true)) ? $subdomainPolicy : $policy;
 
         if ($policy === '') {
             $findings[] = Finding::error('dmarc_no_policy');
         } elseif (! in_array($policy, self::VALID_POLICIES, true)) {
             $findings[] = Finding::error('dmarc_invalid_policy', ['policy' => $policy]);
-        } elseif ($policy === 'none') {
+        } elseif ($effective === 'none') {
             $findings[] = Finding::warning('dmarc_policy_none');
         }
 
-        $subdomainPolicy = strtolower($tags['sp'] ?? '');
         if ($subdomainPolicy !== '' && ! in_array($subdomainPolicy, self::VALID_POLICIES, true)) {
             $findings[] = Finding::error('dmarc_invalid_sp', ['policy' => $subdomainPolicy]);
         }
@@ -111,14 +116,16 @@ class DmarcAnalyzer
 
         return [
             'record' => $record,
-            'policy' => $policy ?: null,
+            // Politique qui s'applique au domaine analysé ; celle de l'enregistrement à côté
+            'policy' => $effective ?: null,
+            'record_policy' => $policy ?: null,
             'subdomain_policy' => $subdomainPolicy ?: null,
             'pct' => $pct,
             'alignment' => [
                 'dkim' => strtolower($tags['adkim'] ?? 'r'),
                 'spf' => strtolower($tags['aspf'] ?? 'r'),
             ],
-            'enforced' => in_array($policy, ['quarantine', 'reject'], true) && $pct === 100,
+            'enforced' => in_array($effective, ['quarantine', 'reject'], true) && $pct === 100,
             'findings' => array_map(fn (Finding $f) => $f->toArray(), $findings),
         ];
     }

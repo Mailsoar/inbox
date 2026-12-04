@@ -19,6 +19,15 @@ class DnsResolver
     /** Nombre de requêtes n'ayant renvoyé aucun enregistrement. */
     private int $voidLookups = 0;
 
+    /** @var array<int, string> hôtes dont la requête a échoué */
+    protected array $failed = [];
+
+    /** Hôtes dont la requête TXT a échoué deux fois : leur absence n'est pas établie. */
+    public function failedLookups(): array
+    {
+        return array_values(array_unique($this->failed));
+    }
+
     /**
      * Toutes les entrées TXT d'un hôte, fragments recollés.
      *
@@ -32,11 +41,22 @@ class DnsResolver
             return $this->memo[$host];
         }
 
-        try {
-            $records = @dns_get_record($host, DNS_TXT) ?: [];
-        } catch (\Throwable $e) {
-            Log::debug('[DnsResolver] TXT lookup failed', ['host' => $host, 'error' => $e->getMessage()]);
-            $records = [];
+        // false = la requête a échoué (délai, SERVFAIL), [] = aucune entrée : un échec n'est pas une
+        // absence, il est réessayé une fois puis noté (T-038)
+        $records = false;
+        for ($attempt = 0; $attempt < 2 && $records === false; $attempt++) {
+            try {
+                $records = @dns_get_record($host, DNS_TXT);
+            } catch (\Throwable $e) {
+                Log::debug('[DnsResolver] TXT lookup failed', ['host' => $host, 'error' => $e->getMessage()]);
+                $records = false;
+            }
+        }
+
+        if ($records === false) {
+            $this->failed[] = $host;
+
+            return $this->memo[$host] = [];
         }
 
         $found = [];

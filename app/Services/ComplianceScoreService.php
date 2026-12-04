@@ -232,7 +232,8 @@ class ComplianceScoreService
      * Les verdicts lus dans les en-têtes sont incomplets — `bimi_present` n'est
      * par exemple jamais renseigné par le chemin de traitement courant. Quand le
      * DNS montre un mécanisme correctement publié, il fait foi : recommander de
-     * le mettre en place serait faux et décrédibiliserait le reste.
+     * le mettre en place serait faux et décrédibiliserait le reste — sauf si toutes les boîtes
+     * ont rapporté un échec pour ce mécanisme.
      */
     private function pruneContradicted(array $recommendations, Test $test): array
     {
@@ -255,6 +256,12 @@ class ComplianceScoreService
                 : ! empty($mechanism['record']);
 
             if (! $published) {
+                return true;
+            }
+
+            // Publié, mais toutes les boîtes ont rapporté un échec : l'enregistrement ne couvre pas
+            // cet envoi, la recommandation reste (T-038). BIMI n'a pas de verdict fiable en en-tête.
+            if ($reco['key'] !== 'bimi' && $reco['status'] === 'fail') {
                 return true;
             }
 

@@ -349,93 +349,14 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
     // This prevents delays in email checking and ensures consistent processing intervals
 
     /**
-     * Parse authentication results from email headers
+     * Verdicts d'authentification du récepteur (T-038), lus par le parseur commun.
      */
     protected function parseEmailAuthentication($emailData): array
     {
-        $authData = [
-            'spf' => null,
-            'dkim' => null,
-            'dmarc' => null,
-        ];
+        $from = (string) ($emailData['from'] ?? '');
+        $fromDomain = str_contains($from, '@') ? strtolower(trim(substr(strrchr($from, '@'), 1), " >\t")) : null;
 
-        // Verdict de la passerelle amont s'il existe (voir edgeHeaders)
-        $headers = EmailAuthenticationParser::edgeHeaders($emailData['headers'] ?? '');
-        if (empty($headers)) {
-            return $authData;
-        }
-
-        // Parse SPF - DB accepts: pass,fail,softfail,neutral,none,temperror,permerror
-        if (preg_match('/Received-SPF:\s*(\w+)/i', $headers, $matches)) {
-            $spfValue = strtolower($matches[1]);
-            // SPF column accepts temperror, so we can use it directly
-            if (in_array($spfValue, ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror'])) {
-                $authData['spf'] = $spfValue;
-            }
-        } elseif (preg_match('/spf=(\w+)/i', $headers, $matches)) {
-            $spfValue = strtolower($matches[1]);
-            if (in_array($spfValue, ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror'])) {
-                $authData['spf'] = $spfValue;
-            }
-        }
-
-        // Parse DKIM - DB only accepts: pass,fail,none
-        if (preg_match('/dkim=(\w+)/i', $headers, $matches)) {
-            $dkimValue = strtolower($matches[1]);
-            if (in_array($dkimValue, ['pass', 'fail', 'none'])) {
-                $authData['dkim'] = $dkimValue;
-            } elseif (in_array($dkimValue, ['timeout', 'temperror', 'permerror'])) {
-                // Map timeout/temperror/permerror to 'fail' since DB doesn't support these values
-                $authData['dkim'] = 'fail';
-            }
-        } elseif (preg_match('/DKIM-Signature:/i', $headers)) {
-            if (preg_match('/dkim=none/i', $headers)) {
-                $authData['dkim'] = 'none';
-            } else {
-                $authData['dkim'] = 'pass';
-            }
-        }
-
-        // Parse DMARC - DB only accepts: pass,fail,none
-        if (preg_match('/dmarc=(\w+)/i', $headers, $matches)) {
-            $dmarcValue = strtolower($matches[1]);
-            if (in_array($dmarcValue, ['pass', 'fail', 'none'])) {
-                $authData['dmarc'] = $dmarcValue;
-            } elseif (in_array($dmarcValue, ['temperror', 'permerror', 'bestguesspass'])) {
-                // Map temperror/permerror to 'fail' since DB doesn't support these values
-                $authData['dmarc'] = 'fail';
-            }
-        }
-
-        // Extract from Authentication-Results header (override above if found)
-        if (preg_match('/Authentication-Results:[^\r\n]*([^\r\n]+)/i', $headers, $matches)) {
-            $authResults = $matches[1];
-
-            if (preg_match('/spf=(\w+)/i', $authResults, $spfMatch)) {
-                $spfValue = strtolower($spfMatch[1]);
-                if (in_array($spfValue, ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror'])) {
-                    $authData['spf'] = $spfValue;
-                }
-            }
-            if (preg_match('/dkim=(\w+)/i', $authResults, $dkimMatch)) {
-                $dkimValue = strtolower($dkimMatch[1]);
-                if (in_array($dkimValue, ['pass', 'fail', 'none'])) {
-                    $authData['dkim'] = $dkimValue;
-                } elseif (in_array($dkimValue, ['timeout', 'temperror', 'permerror'])) {
-                    $authData['dkim'] = 'fail';
-                }
-            }
-            if (preg_match('/dmarc=(\w+)/i', $authResults, $dmarcMatch)) {
-                $dmarcValue = strtolower($dmarcMatch[1]);
-                if (in_array($dmarcValue, ['pass', 'fail', 'none'])) {
-                    $authData['dmarc'] = $dmarcValue;
-                } elseif (in_array($dmarcValue, ['temperror', 'permerror', 'bestguesspass'])) {
-                    $authData['dmarc'] = 'fail';
-                }
-            }
-        }
-
-        return $authData;
+        return EmailAuthenticationParser::verdicts((string) ($emailData['headers'] ?? ''), $fromDomain ?: null);
     }
 
     /**

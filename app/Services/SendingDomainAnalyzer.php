@@ -7,6 +7,7 @@ use App\Services\DomainAuthentication\BimiAnalyzer;
 use App\Services\DomainAuthentication\DkimAnalyzer;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\DomainAuthentication\DnsResolver;
+use App\Services\DomainAuthentication\Finding;
 use App\Services\DomainAuthentication\SpfAnalyzer;
 
 /**
@@ -63,10 +64,17 @@ class SendingDomainAnalyzer
         $dmarc = (new DmarcAnalyzer($dns))->analyze($domain);
         $bimi = (new BimiAnalyzer($dns))->analyze($domain, $this->bimiSelector($headers), $dmarc);
 
+        // Une requête DNS en échec n'établit pas l'absence d'un enregistrement
+        if ($dns->failedLookups() !== []) {
+            $spf = $this->unavailableIfFailed($spf, 'spf_missing', [$spfDomain], $dns);
+            $dmarc = $this->unavailableIfFailed($dmarc, 'dmarc_missing', ['_dmarc.'.$domain], $dns);
+        }
+
         return [
             'domain' => $domain,
             'from_domain' => $fromDomain,
             'spf_domain' => $spfDomain,
+            'dns_failures' => $dns->failedLookups(),
             'spf' => $spf,
             'dkim' => $dkim,
             'dmarc' => $dmarc,
@@ -99,6 +107,23 @@ class SendingDomainAnalyzer
         }
 
         return $signatures;
+    }
+
+    /** Remplace « enregistrement absent » par « DNS injoignable » quand la requête a échoué. */
+    private function unavailableIfFailed(array $mechanism, string $missingCode, array $hosts, DnsResolver $dns): array
+    {
+        if (array_intersect($hosts, $dns->failedLookups()) === []) {
+            return $mechanism;
+        }
+
+        $mechanism['findings'] = array_map(function (array $finding) use ($missingCode) {
+            return ($finding['code'] ?? null) === $missingCode
+                ? Finding::warning('dns_unavailable', $finding['params'] ?? [])->toArray()
+                : $finding;
+        }, $mechanism['findings'] ?? []);
+        $mechanism['dns_unavailable'] = true;
+
+        return $mechanism;
     }
 
     /** Valeur du premier en-tête de ce nom (lignes de continuation repliées), ou null. */

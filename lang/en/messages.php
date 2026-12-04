@@ -539,6 +539,7 @@ return [
         'spf_redirect_macro' => 'The `redirect=` target is built with a macro, so the policy cannot be determined outside a real delivery.',
         'spf_terms_after_all' => 'Mechanisms appear after `all` and will never be evaluated — evaluation stops at `all`.',
         'spf_policy_from_redirect' => 'The policy comes from `redirect=:domain`, which the record points to.',
+        'dns_unavailable' => 'The DNS of :domain did not answer during the analysis: record not checked, run the test again later.',
         'spf_missing' => 'No SPF record found for :domain. Receivers cannot verify which servers may send for you.',
         'spf_multiple' => ':count SPF records published. The RFC allows only one — receivers return a permanent error and ignore SPF entirely.',
         'spf_too_many_lookups' => 'SPF needs :count DNS lookups, above the limit of :limit. Receivers stop evaluating and SPF fails.',

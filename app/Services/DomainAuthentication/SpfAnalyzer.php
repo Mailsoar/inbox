@@ -193,12 +193,14 @@ class SpfAnalyzer
     /** Qualificateur du mécanisme « all », qui porte la politique. */
     private function policy(string $record): ?string
     {
-        return match (true) {
-            (bool) preg_match('/-all\b/i', $record) => 'fail (-all)',
-            (bool) preg_match('/~all\b/i', $record) => 'soft fail (~all)',
-            (bool) preg_match('/\?all\b/i', $record) => 'neutral (?all)',
-            (bool) preg_match('/\+all\b/i', $record) => 'pass (+all)',
-            (bool) preg_match('/(^|\s)all\b/i', $record) => 'pass (+all)',
+        // Le mécanisme est un terme entier : « include:spf-all.example » n'est pas un -all
+        $all = preg_match('/(?:^|\s)([+\-~?]?)all(?=\s|$)/i', $record, $m) ? $m[1] : null;
+
+        return match ($all) {
+            '-' => 'fail (-all)',
+            '~' => 'soft fail (~all)',
+            '?' => 'neutral (?all)',
+            '+', '' => 'pass (+all)',
             default => null,
         };
     }

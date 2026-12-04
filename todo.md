@@ -126,19 +126,6 @@ config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `ch
 
 - Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
 
-## T-038 [NORMAL][métier] Le score peut déclarer conforme une authentification qui ne l'est pas
-
-Rapporté par business-rules-scope-reviewer (audit du 2026-12-04), non revérifié :
-- `DmarcAnalyzer.php:68,123` ignore `sp=` quand la politique vient du domaine organisationnel.
-- `ComplianceScoreService.php:234-263` (`pruneContradicted`) retire la recommandation SPF/DKIM/DMARC
-  dès que l'enregistrement DNS existe, même si toutes les boîtes ont rapporté `fail`.
-- `EmailAuthenticationParser.php:102,126,149` : un pass DKIM non aligné gagne, un pass ARC amont écrase
-  le fail du récepteur, une signature sans verdict compte comme pass.
-- `SpfAnalyzer.php:198` : `-all\b` non ancré matche dans un nom d'include.
-- `DnsResolver.php:35-53` : un timeout ou SERVFAIL vaut « pas d'enregistrement », jamais réessayé.
-
-- Verifier : manuel : reprendre la liste ; l'item se ferme quand chaque puce est corrigée ou rejetée
-
 ## T-039 [NORMAL][métier] Règles de filtrage : blocage de domaine par suffixe sans point, CIDR jamais appliqué
 
 `FilterRule.php:99` (`LIKE CONCAT('%', value)`) : une règle `mail.com` bloque gmail.com et hotmail.com ;

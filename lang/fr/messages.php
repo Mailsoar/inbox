@@ -543,6 +543,7 @@ return [
         'spf_redirect_macro' => "La cible du `redirect=` est construite par macro : la politique ne peut pas être déterminée hors d'une remise réelle.",
         'spf_terms_after_all' => "Des mécanismes suivent le `all` et ne seront jamais évalués — l'évaluation s'arrête au `all`.",
         'spf_policy_from_redirect' => "La politique provient de `redirect=:domain`, vers lequel l'enregistrement renvoie.",
+        'dns_unavailable' => 'Le DNS de :domain n\'a pas répondu pendant l\'analyse : enregistrement non vérifié, relancez le test plus tard.',
         'spf_missing' => 'Aucun enregistrement SPF pour :domain. Les destinataires ne peuvent pas vérifier quels serveurs sont autorisés à envoyer en votre nom.',
         'spf_multiple' => ":count enregistrements SPF publiés. La RFC n'en autorise qu'un : les destinataires renvoient une erreur permanente et ignorent totalement SPF.",
         'spf_too_many_lookups' => "SPF exige :count requêtes DNS, au-delà de la limite de :limit. Les destinataires cessent l'évaluation et SPF échoue.",

@@ -25,6 +25,85 @@ class EmailAuthenticationParser
         return $headers;
     }
 
+    private const SPF_VALUES = ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror'];
+
+    /**
+     * Verdicts SPF, DKIM et DMARC du serveur qui a reçu le message, aux valeurs des colonnes de
+     * `test_results` (T-038). Seul l'en-tête Authentication-Results le plus haut fait foi : un ARC
+     * amont ne remplace pas le verdict du récepteur (il ne sert qu'en l'absence de tout
+     * Authentication-Results). Un pass DKIM ne compte que si son domaine est aligné sur celui du
+     * From ; une signature sans verdict n'est pas un pass.
+     *
+     * @return array{spf: ?string, dkim: ?string, dmarc: ?string}
+     */
+    public static function verdicts(string $headers, ?string $fromDomain = null): array
+    {
+        $unfolded = preg_replace('/\r?\n[ \t]+/', ' ', self::edgeHeaders($headers));
+
+        $results = preg_match('/^Authentication-Results:\s*(.+)$/mi', $unfolded, $m) ? $m[1]
+            : (preg_match('/^ARC-Authentication-Results:\s*(.+)$/mi', $unfolded, $m) ? $m[1] : '');
+
+        $spf = preg_match('/\bspf=(\w+)/i', $results, $sm) ? strtolower($sm[1])
+            : (preg_match('/^Received-SPF:\s*(\w+)/mi', $unfolded, $sm) ? strtolower($sm[1]) : null);
+
+        $dmarc = null;
+        if (preg_match('/\bdmarc=(\w+)/i', $results, $dm)) {
+            $dmarc = match (strtolower($dm[1])) {
+                'pass' => 'pass',
+                'fail', 'permerror' => 'fail',
+                default => 'none', // bestguesspass (aucun enregistrement), temperror, none
+            };
+        }
+
+        return [
+            'spf' => in_array($spf, self::SPF_VALUES, true) ? $spf : null,
+            'dkim' => self::dkimVerdict($results, $fromDomain),
+            'dmarc' => $dmarc,
+        ];
+    }
+
+    private static function dkimVerdict(string $results, ?string $fromDomain): ?string
+    {
+        if (! preg_match_all('/\bdkim=(\w+)([^;]*)/i', $results, $matches, PREG_SET_ORDER)) {
+            return null;
+        }
+
+        $sawPass = false;
+        $sawFail = false;
+        foreach ($matches as $match) {
+            $status = strtolower($match[1]);
+            $domain = preg_match('/header\.(?:d|i)=@?(?:[^@\s;]*@)?([A-Za-z0-9.-]+)/i', $match[2], $d) ? strtolower($d[1]) : null;
+
+            if ($status === 'pass') {
+                if (! $fromDomain || ($domain && self::aligned($domain, strtolower($fromDomain)))) {
+                    return 'pass';
+                }
+                $sawPass = true;
+            } elseif (in_array($status, ['fail', 'permerror', 'policy'], true)) {
+                $sawFail = true;
+            }
+        }
+
+        // Signé seulement par un tiers (ESP) : le domaine de l'expéditeur n'a pas de DKIM valide
+        return ($sawPass || $sawFail) ? 'fail' : 'none';
+    }
+
+    /** Alignement relâché (RFC 7489) : même domaine organisationnel. */
+    private static function aligned(string $a, string $b): bool
+    {
+        return self::organizational($a) === self::organizational($b);
+    }
+
+    /** Approximation du domaine organisationnel : deux derniers labels, trois sous co.uk, com.au… */
+    private static function organizational(string $domain): string
+    {
+        $labels = explode('.', trim($domain, '.'));
+        $keep = (count($labels) > 2 && strlen(end($labels)) === 2
+            && in_array($labels[count($labels) - 2], ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'], true)) ? 3 : 2;
+
+        return implode('.', array_slice($labels, -$keep));
+    }
+
     /**
      * Parse authentication results from email headers
      */
