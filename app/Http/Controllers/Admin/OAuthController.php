@@ -38,6 +38,8 @@ class OAuthController extends Controller
                 'access_type' => 'offline',
                 'prompt' => 'consent',
                 'login_hint' => isset($account) ? $account->email : null,
+                // Socialite tourne en stateless : l'état est envoyé ici et vérifié au retour (T-007)
+                'state' => $state,
             ])
             ->stateless()
             ->redirect();
@@ -54,6 +56,10 @@ class OAuthController extends Controller
             'admin_auth' => auth('admin')->check(),
             'admin_user' => auth('admin')->user() ? auth('admin')->user()->email : null,
         ]);
+
+        if (! $this->hasValidState($request, 'gmail')) {
+            return $this->invalidStateResponse('Gmail');
+        }
 
         try {
             $user = Socialite::driver('gmail')->stateless()->user();
@@ -113,24 +119,10 @@ class OAuthController extends Controller
             Log::info('Gmail account saved', [
                 'account_id' => $emailAccount->id,
                 'email' => $emailAccount->email,
-                'admin_check_before_redirect' => auth('admin')->check(),
             ]);
 
             // Nettoyer la session OAuth
             session()->forget(['oauth_state', 'oauth_provider', 'oauth_reauth_account_id']);
-
-            // Si pas d'utilisateur admin connecté, essayer de le rediriger vers la connexion admin
-            if (! auth('admin')->check()) {
-                Log::warning('No admin user authenticated during Gmail callback', [
-                    'will_redirect_to' => route('admin.login'),
-                ]);
-
-                // Stocker l'ID du compte pour après la connexion admin
-                session(['pending_email_account_id' => $emailAccount->id]);
-
-                return redirect()->route('admin.login')
-                    ->with('info', 'Compte Gmail configuré. Veuillez vous connecter pour finaliser la configuration.');
-            }
 
             // Rediriger vers la page d'édition pour finaliser la configuration
             Log::info('Redirecting to edit page', [
@@ -147,13 +139,6 @@ class OAuthController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
-
-            // Si pas d'admin connecté, rediriger vers login
-            if (! auth('admin')->check()) {
-                return redirect()
-                    ->route('admin.login')
-                    ->with('error', 'Erreur lors de la connexion Gmail : '.$e->getMessage());
-            }
 
             return redirect()
                 ->route('admin.email-accounts.create')
@@ -194,6 +179,8 @@ class OAuthController extends Controller
                 'prompt' => 'select_account',  // Force le choix du compte
                 'access_type' => 'offline',
                 'login_hint' => isset($account) ? $account->email : null,
+                // Socialite tourne en stateless : l'état est envoyé ici et vérifié au retour (T-007)
+                'state' => $state,
             ])
             ->stateless()
             ->redirect();
@@ -210,6 +197,10 @@ class OAuthController extends Controller
             'admin_auth' => auth('admin')->check(),
             'admin_user' => auth('admin')->user() ? auth('admin')->user()->email : null,
         ]);
+
+        if (! $this->hasValidState($request, 'microsoft')) {
+            return $this->invalidStateResponse('Microsoft');
+        }
 
         try {
             $user = Socialite::driver('microsoft')->stateless()->user();
@@ -269,7 +260,6 @@ class OAuthController extends Controller
             Log::info('Microsoft account saved', [
                 'account_id' => $emailAccount->id,
                 'email' => $emailAccount->email,
-                'admin_check_before_redirect' => auth('admin')->check(),
             ]);
 
             // IMPORTANT: Always force a token refresh to convert JWT to opaque token
@@ -325,19 +315,6 @@ class OAuthController extends Controller
             // Nettoyer la session OAuth
             session()->forget(['oauth_state', 'oauth_provider', 'oauth_reauth_account_id']);
 
-            // Si pas d'utilisateur admin connecté, essayer de le rediriger vers la connexion admin
-            if (! auth('admin')->check()) {
-                Log::warning('No admin user authenticated during Microsoft callback', [
-                    'will_redirect_to' => route('admin.login'),
-                ]);
-
-                // Stocker l'ID du compte pour après la connexion admin
-                session(['pending_email_account_id' => $emailAccount->id]);
-
-                return redirect()->route('admin.login')
-                    ->with('info', 'Compte Microsoft configuré. Veuillez vous connecter pour finaliser la configuration.');
-            }
-
             // Rediriger vers la page d'édition pour finaliser la configuration
             Log::info('Redirecting to edit page', [
                 'route' => route('admin.email-accounts.edit', $emailAccount),
@@ -361,16 +338,35 @@ class OAuthController extends Controller
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            // Si pas d'admin connecté, rediriger vers login
-            if (! auth('admin')->check()) {
-                return redirect()
-                    ->route('admin.login')
-                    ->with('error', 'Erreur lors de la connexion Microsoft : '.$e->getMessage());
-            }
-
             return redirect()
                 ->route('admin.email-accounts.create')
                 ->with('error', 'Erreur lors de la connexion Microsoft : '.$e->getMessage());
         }
+    }
+
+    /**
+     * L'état renvoyé par le fournisseur doit être celui posé en session par connect, pour le même
+     * fournisseur. Il est consommé ici : un retour ne sert qu'une fois (T-007).
+     */
+    private function hasValidState(Request $request, string $provider): bool
+    {
+        $expected = session()->pull('oauth_state');
+        $expectedProvider = session()->pull('oauth_provider');
+        $received = $request->query('state');
+
+        return is_string($expected) && $expected !== ''
+            && $expectedProvider === $provider
+            && is_string($received)
+            && hash_equals($expected, $received);
+    }
+
+    private function invalidStateResponse(string $label)
+    {
+        Log::warning('OAuth callback refused: missing or invalid state', ['provider' => $label]);
+        session()->forget('oauth_reauth_account_id');
+
+        return redirect()
+            ->route('admin.email-accounts.index')
+            ->with('error', "Connexion {$label} refusée : session OAuth absente ou expirée. Relancez la connexion.");
     }
 }

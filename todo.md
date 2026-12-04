@@ -60,15 +60,6 @@ retirer Sanctum, ou ajouter la table au dump.
 
 - Verifier : `grep -c 'CREATE TABLE public.personal_access_tokens' database/schema/pgsql-schema.sql` (0 = ouvert)
 
-## T-007 [BLOQUANT][sécurité] Callbacks OAuth Gmail/Microsoft sans authentification ni contrôle d'état
-
-`routes/web.php:121` et `:130` : `oauth/gmail/callback` et `oauth/microsoft/callback` n'ont pas le
-middleware `admin.auth` (seul `connect` l'a), et `OAuthController` utilise Socialite en `stateless()`
-sans vérifier d'état. N'importe qui peut donc mener un flux OAuth jusqu'au callback et créer ou
-écraser un `EmailAccount` (jetons compris). Vérifié le 2026-12-04 (lecture du code). La
-journalisation de la requête et de la session au callback a été retirée avec T-023.
-
-- Verifier : `php artisan route:list --json | jq '[.[] | select(.uri|test("^oauth/(gmail|microsoft)/callback")) | select(.middleware|map(test("AdminAuthenticate"))|any|not)] | length'` (> 0 = ouvert ; `route:list --json` donne les classes, pas les alias)
 
 ## T-008 [BLOQUANT][sécurité] Code de vérification à 6 chiffres sans limite d'essais
 
@@ -123,13 +114,6 @@ par l'agent RGPD le 2026-12-04, non revérifié.
 
 - Verifier : `grep -rci 'unsubscribe\|desinscri\|désinscri' routes/ app/Http/Controllers/ | grep -v ':0' | wc -l` (0 = ouvert)
 
-## T-014 [NORMAL][code] Route `admin/email-accounts/oauth/{provider}` vers des noms de route inexistants
-
-La closure de `routes/web.php` redirige vers `route('oauth.gmail')` / `route('oauth.microsoft')`, alors
-que les noms réels sont `oauth.*.connect` : la route lève une exception. Rapporté par l'agent RGPD le
-2026-12-04, non revérifié.
-
-- Verifier : `grep -c "route('oauth.gmail')" routes/web.php` (> 0 = ouvert)
 
 ## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
 

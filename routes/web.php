@@ -130,7 +130,8 @@ Route::prefix('oauth/gmail')->group(function () {
         ->name('oauth.gmail.connect')
         ->middleware(['admin.auth', 'permission:manage_email_accounts']);
     Route::get('callback', [OAuthController::class, 'handleGmailCallback'])
-        ->name('oauth.gmail.callback');
+        ->name('oauth.gmail.callback')
+        ->middleware(['admin.auth', 'permission:manage_email_accounts']);
 });
 
 // Microsoft OAuth
@@ -139,7 +140,8 @@ Route::prefix('oauth/microsoft')->group(function () {
         ->name('oauth.microsoft.connect')
         ->middleware(['admin.auth', 'permission:manage_email_accounts']);
     Route::get('callback', [OAuthController::class, 'handleMicrosoftCallback'])
-        ->name('oauth.microsoft.callback');
+        ->name('oauth.microsoft.callback')
+        ->middleware(['admin.auth', 'permission:manage_email_accounts']);
 });
 
 // Route de debug session admin (DÉSACTIVÉE EN PRODUCTION)
@@ -234,21 +236,6 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
         Route::patch('email-accounts/{emailAccount}/toggle-status', [EmailAccountController::class, 'toggleStatus'])
             ->name('admin.email-accounts.toggle-status');
 
-        // OAuth routes with account ID
-        Route::get('email-accounts/oauth/{provider}', function ($provider, Request $request) {
-            $accountId = $request->get('account_id');
-            session(['oauth_account_id' => $accountId]);
-
-            // Redirect to the appropriate OAuth route
-            if ($provider === 'gmail') {
-                return redirect()->route('oauth.gmail');
-            } elseif ($provider === 'outlook' || $provider === 'microsoft') {
-                return redirect()->route('oauth.microsoft');
-            }
-
-            return redirect()->route('admin.email-accounts.index')
-                ->with('error', 'Provider OAuth non supporté');
-        })->name('admin.email-accounts.oauth');
     });
 
     // Antispam Systems Management

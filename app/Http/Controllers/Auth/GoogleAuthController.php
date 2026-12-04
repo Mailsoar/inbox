@@ -94,16 +94,6 @@ class GoogleAuthController extends Controller
                 'session_id' => session()->getId(),
             ]);
 
-            // Vérifier s'il y a un compte email en attente
-            if (session()->has('pending_email_account_id')) {
-                $emailAccountId = session('pending_email_account_id');
-                session()->forget('pending_email_account_id');
-
-                return redirect()
-                    ->route('admin.email-accounts.edit', $emailAccountId)
-                    ->with('success', 'Connexion réussie. Veuillez finaliser la configuration du compte email.');
-            }
-
             return redirect()->intended(route('admin.dashboard'))->with('success', 'Connexion réussie.');
 
         } catch (\Exception $e) {
