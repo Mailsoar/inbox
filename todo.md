@@ -149,45 +149,9 @@ performance le 2026-12-04, non revérifié.
 
 
 
-## T-026 [BLOQUANT][sécurité] Session « mes tests » : l'expiration de 12 h ne se produit jamais, la révocation d'un appareil non plus
 
-- `TestController.php:933` et `:941` : `$verifiedAt->addHours(12)` modifie le Carbon stocké en session,
-  qui avance de 12 h à chaque contrôle (revérifié le 2026-12-04 par lecture ; reproduit par l'agent).
-- `:952` : un jeton `trusted_device_…` est accepté sans vérifier que l'appareil existe encore ; un
-  cookie volé garde l'accès après révocation (rapporté, non revérifié).
-- Pas de `session()->regenerate()` après vérification du code (`:668`) ni restauration (`:900`).
-- Le minuteur JS de `my-tests.blade.php:180-200` compte 12 h depuis `verified_at` et renvoie vers
-  `request-access`, qui renvoie vers `my-tests` si authentifié (`:552-553`) : boucle de redirection
-  rapportée par business-rules-scope-reviewer, non reproduite (le défaut ci-dessus la masque peut-être).
 
-- Verifier : `grep -c 'verifiedAt->addHours(12)' app/Http/Controllers/TestController.php` (> 0 = ouvert)
 
-## T-027 [BLOQUANT][rgpd] L'adresse du testeur est publiée sur la page publique du test, et suffit à l'annuler
-
-`resources/views/test/track.blade.php:250` met `visitor_email` dans le source de `/MS-xxxxxx` (et
-`/standalone/…`) sans contrôle de propriété ; l'ID est fait pour être collé dans la campagne, donc lu
-par de vrais destinataires. `POST /test/{id}/cancel` accepte cette même adresse (ou la même IP, voir
-T-022) comme preuve de propriété (`TestController.php:513`). Revérifié le 2026-12-04 (ligne 250).
-
-- Verifier : `grep -c 'visitor_email' resources/views/test/track.blade.php` (> 0 = ouvert)
-
-## T-028 [NORMAL][métier] L'annulation publique n'a pas de garde de statut
-
-`TestController.php:525` passe un test `completed`/`timeout` à `cancelled` après ses résultats et son
-alerte ; le tableau de bord le compte alors en échec (`DashboardController.php:171`), et
-`FixTestStatus --test-id` écrase `cancelled` (`FixTestStatus.php:24-25,63-72`). L'annulation admin a
-la garde (`TestAdminController.php:434`). Rapporté par deux agents (audit du 2026-12-04), non revérifié.
-
-- Verifier : manuel : lire `TestController::cancel` et chercher un contrôle `pending`/`in_progress`
-
-## T-029 [NORMAL][sécurité] Point SSE public `/test/{id}/stream` inutilisé, qui bloque un worker PHP
-
-`routes/web.php:49`, `TestController.php:442-490` : aucun appel côté front ; la boucle ne s'arrête pas
-seule pour un test `timeout`/`cancelled`/`in_progress` hors délai et tient un worker jusqu'à
-`request_terminate_timeout=60` ; `pm.max_children=20` → une vingtaine de GET simultanés rendent le site
-indisponible. Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : `grep -c "/stream" routes/web.php` (> 0 = ouvert)
 
 ## T-030 [NORMAL][sécurité] Durcissements de moindre gravité relevés par l'audit du 2026-12-04
 

@@ -57,9 +57,6 @@ Route::post('/test/{unique_id}/cancel', [TestController::class, 'cancel'])->name
 // Ancienne route pour compatibilité
 Route::get('/test/{unique_id}', [TestController::class, 'show'])->name('test.show');
 
-// API pour récupérer les mises à jour du test (SSE)
-Route::get('/test/{unique_id}/stream', [TestController::class, 'stream'])->name('test.stream');
-
 // État d'un test en JSON, interrogé par la page publique pendant l'attente
 Route::get('/test/{unique_id}/status', [TestController::class, 'status'])->name('test.status');
 

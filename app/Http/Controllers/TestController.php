@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Jenssegers\Agent\Agent;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TestController extends Controller
 {
@@ -226,6 +225,8 @@ class TestController extends Controller
                 $preview->release();
                 VerificationRateLimit::record('email', $normalizedEmail);
                 VerificationRateLimit::record('ip', $ip);
+                // La session qui crée le test en est propriétaire (annulation, adresse affichée)
+                session()->push('owned_tests', $test->unique_id);
                 Log::info('[TEST_CREATE] Test created successfully', ['test_id' => $test->unique_id]);
 
                 $seedEmails = $test->emailAccounts->map(function ($account) {
@@ -352,6 +353,8 @@ class TestController extends Controller
             // Sans email reçu, le diagnostic n'a pas démarré : rien à attendre.
             'analysisPending' => $showResults && $test->results->isNotEmpty() && $test->domain_analyzed_at === null,
             'standalone' => $standalone,
+            // Pré-remplissage Calendly : l'adresse n'est jamais rendue à un simple lecteur (T-027)
+            'visitorEmail' => $this->ownsTest($test) ? $test->visitor_email : null,
         ]);
     }
 
@@ -408,87 +411,6 @@ class TestController extends Controller
     }
 
     /**
-     * Ancien permalien des résultats : le suivi vit désormais à son URL courte,
-     * qui porte l'attente comme les résultats. On y redirige pour n'avoir
-     * qu'une seule adresse canonique.
-     */
-    public function results(Request $request, $uniqueId)
-    {
-        $lang = $request->has('lang') && in_array($request->lang, ['fr', 'en'])
-            ? $request->lang
-            : session('language', $this->detectLanguage($request));
-
-        return redirect()->route('test.track', ['trackingId' => $uniqueId, 'lang' => $lang], 301);
-    }
-
-    public function show($uniqueId)
-    {
-        $test = Test::where('unique_id', $uniqueId)
-            ->with(['emailAccounts', 'results.emailAccount'])
-            ->firstOrFail();
-
-        // Vérifier si le test est expiré
-        if ($test->isExpired()) {
-            abort(410, 'Ce test a expiré.');
-        }
-
-        return view('test.show', compact('test'));
-    }
-
-    public function stream($uniqueId)
-    {
-        $test = Test::where('unique_id', $uniqueId)->firstOrFail();
-
-        if ($test->isExpired()) {
-            abort(410);
-        }
-
-        return new StreamedResponse(function () use ($test) {
-            while (true) {
-                // Recharger le test
-                $test->refresh();
-                $test->load(['emailAccounts', 'receivedEmails.emailAccount']);
-
-                // Envoyer les données
-                echo 'data: '.json_encode([
-                    'status' => $test->status,
-                    'received_emails' => $test->received_emails,
-                    'expected_emails' => $test->expected_emails,
-                    'is_complete' => $test->isComplete(),
-                    'is_timed_out' => $test->isTimedOut(),
-                    'accounts' => $test->emailAccounts->map(function ($account) use ($test) {
-                        $received = $test->receivedEmails->where('email_account_id', $account->id)->first();
-
-                        return [
-                            'id' => $account->id,
-                            'email' => $account->email,
-                            'provider' => $account->provider,
-                            'received' => ! is_null($received),
-                            'placement' => $received?->placement,
-                            'received_at' => $received?->created_at->toIso8601String(),
-                        ];
-                    }),
-                ])."\n\n";
-
-                ob_flush();
-                flush();
-
-                // Si le test est terminé ou expiré, arrêter
-                if ($test->isComplete() || $test->isTimedOut()) {
-                    break;
-                }
-
-                // Attendre 2 secondes avant la prochaine vérification
-                sleep(2);
-            }
-        }, 200, [
-            'Content-Type' => 'text/event-stream',
-            'Cache-Control' => 'no-cache',
-            'X-Accel-Buffering' => 'no',
-        ]);
-    }
-
-    /**
      * Cancel a test
      */
     public function cancel(Request $request, $uniqueId)
@@ -506,9 +428,9 @@ class TestController extends Controller
             return redirect()->route('test.create')->with('error', 'Test not found.');
         }
 
-        // Check if test belongs to the visitor (by email or IP)
-        if ($test->visitor_email !== $request->input('visitor_email') &&
-            $test->visitor_ip !== $request->ip()) {
+        // Seule la session créatrice, ou « mes tests » vérifié pour cette adresse, peut annuler :
+        // l'adresse est lisible par les destinataires du test et l'IP se partage (T-027).
+        if (! $this->ownsTest($test)) {
             if ($request->ajax()) {
                 return response()->json([
                     'success' => false,
@@ -519,14 +441,20 @@ class TestController extends Controller
             return redirect()->route('test.create')->with('error', 'Unauthorized.');
         }
 
-        // Mark test as cancelled
+        // Un test terminé garde son statut et ses résultats (T-028)
+        if (! in_array($test->status, ['pending', 'in_progress'], true)) {
+            if ($request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This test is already finished.',
+                ], 409);
+            }
+
+            return redirect()->route('test.track', $test->unique_id);
+        }
+
         $test->status = 'cancelled';
         $test->save();
-
-        // Optionally, delete the test and related data
-        // $test->receivedEmails()->delete();
-        // $test->emailAccounts()->detach();
-        // $test->delete();
 
         if ($request->ajax()) {
             return response()->json([
@@ -669,7 +597,8 @@ class TestController extends Controller
             RateLimiter::clear($attemptsKey);
             $verification->markAsVerified();
 
-            // Créer une session sécurisée avec empreinte du navigateur
+            // Créer une session sécurisée avec empreinte du navigateur, sous un nouvel identifiant
+            session()->regenerate();
             session([
                 'verified_email' => $email,
                 'verified_token' => $verification->session_token,
@@ -902,6 +831,20 @@ class TestController extends Controller
     }
 
     /**
+     * Le visiteur est-il propriétaire du test : session qui l'a créé, ou « mes tests » vérifié pour
+     * son adresse.
+     */
+    private function ownsTest(Test $test): bool
+    {
+        if (in_array($test->unique_id, (array) session('owned_tests', []), true)) {
+            return true;
+        }
+
+        return $this->isAuthenticated()
+            && strcasecmp((string) session('verified_email'), (string) $test->visitor_email) === 0;
+    }
+
+    /**
      * Vérifier si l'utilisateur est authentifié
      */
     private function isAuthenticated()
@@ -917,16 +860,15 @@ class TestController extends Controller
                 // Mettre à jour la dernière utilisation
                 $trustedDevice->updateLastUsed();
 
-                // Restaurer la session si elle n'existe pas
+                // Restaurer la session si elle n'existe pas : nouvelle session, nouvel identifiant,
+                // et une fenêtre de 12 h qui part de maintenant (sinon le minuteur de la page,
+                // calé sur une date ancienne, renvoyait aussitôt vers request-access) (T-026)
                 if (! session()->has('verified_email')) {
-                    // Pour un trusted device, on peut restaurer la session
-                    // SANS créer de nouvelle vérification
-                    $sessionStartedAt = $trustedDevice->session_started_at ?? $trustedDevice->created_at;
-
+                    session()->regenerate();
                     session([
                         'verified_email' => $trustedDevice->email,
                         'verified_token' => 'trusted_device_'.$trustedDevice->token, // Token spécial pour trusted device
-                        'verified_at' => $sessionStartedAt,
+                        'verified_at' => now(),
                         'verified_user_agent' => request()->userAgent(),
                         'verified_ip' => request()->ip(),
                     ]);
@@ -954,32 +896,34 @@ class TestController extends Controller
             }
         }
 
-        // Vérifier que la session n'est pas expirée (12 heures)
+        // Session expirée après 12 heures. Sur une copie : addHours() modifiait la date gardée en
+        // session, qui avançait de 12 h à chaque contrôle et n'expirait jamais (T-026).
         $verifiedAt = session('verified_at');
-        if ($verifiedAt instanceof Carbon) {
-            if ($verifiedAt->addHours(12)->isPast()) {
-                // Session expirée, la nettoyer
-                session()->forget(['verified_email', 'verified_token', 'verified_at']);
+        $verifiedAt = $verifiedAt instanceof \DateTimeInterface
+            ? Carbon::instance($verifiedAt)
+            : (is_string($verifiedAt) ? Carbon::parse($verifiedAt) : null);
+        if ($verifiedAt === null || $verifiedAt->copy()->addHours(12)->isPast()) {
+            session()->forget(['verified_email', 'verified_token', 'verified_at']);
 
-                return false;
-            }
-        } elseif (is_string($verifiedAt)) {
-            // Si c'est une chaîne, la convertir en Carbon
-            $verifiedAt = Carbon::parse($verifiedAt);
-            if ($verifiedAt->addHours(12)->isPast()) {
-                session()->forget(['verified_email', 'verified_token', 'verified_at']);
-
-                return false;
-            }
+            return false;
         }
 
         // Vérifier que le token est valide
         $email = session('verified_email');
         $token = session('verified_token');
 
-        // Si c'est un token de trusted device, on fait confiance
+        // Jeton d'appareil de confiance : l'appareil doit exister encore, actif, pour cette adresse.
+        // Révoquer un appareil coupe donc aussi la session qu'il a ouverte (T-026).
         if (str_starts_with($token, 'trusted_device_')) {
-            return true;
+            $active = TrustedDevice::where('token', substr($token, strlen('trusted_device_')))
+                ->where('email', $email)
+                ->active()
+                ->exists();
+            if (! $active) {
+                session()->forget(['verified_email', 'verified_token', 'verified_at']);
+            }
+
+            return $active;
         }
 
         // Sinon, vérifier dans la base de données

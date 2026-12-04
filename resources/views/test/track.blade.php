@@ -247,7 +247,7 @@
     if (!trigger) return;
 
     const url = @json(config('mailsoar.expert_booking_url'));
-    const visitorEmail = @json($test->visitor_email);
+    const visitorEmail = @json($visitorEmail ?? null);
     const resultsUrl = @json(route('test.track', $test->unique_id));
 
     trigger.addEventListener('click', function (event) {
