@@ -360,7 +360,7 @@ class ComplianceScoreService
                 $ids = $accounts->pluck('id');
                 $rows = $test->results->whereIn('email_account_id', $ids);
 
-                $inbox = $rows->where('placement', 'inbox')->count();
+                $inbox = $rows->whereIn('placement', Test::INBOX_PLACEMENTS)->count();
                 $spam = $rows->where('placement', 'spam')->count();
                 $other = $rows->count() - $inbox - $spam;
                 $total = $accounts->count();
@@ -400,22 +400,31 @@ class ComplianceScoreService
     /** Répartition du placement, et décompte des boîtes ayant reçu. */
     private function placement(Collection $results, Test $test): array
     {
-        $byPlacement = $results->groupBy('placement')->map->count();
-        $total = $test->emailAccounts->count();
-        $inbox = (int) ($byPlacement['inbox'] ?? 0);
+        return self::placementCounts($results, $test->emailAccounts->count());
+    }
+
+    /**
+     * Décompte unique du placement (T-040) : `inbox` compte la boîte principale et les onglets
+     * (Test::INBOX_PLACEMENTS), `tabs` la part des onglets, `spam_rate` rapporte le spam à toutes les
+     * boîtes du test, comme la page publique, et non aux seuls emails reçus.
+     *
+     * @return array{inbox:int, tabs:int, spam:int, other:int, received:int, total:int, missing:int, spam_rate:float}
+     */
+    public static function placementCounts(Collection $results, int $total): array
+    {
+        $received = $results->count();
+        $inbox = $results->whereIn('placement', Test::INBOX_PLACEMENTS)->count();
+        $spam = $results->where('placement', 'spam')->count();
 
         return [
             'inbox' => $inbox,
-            'spam' => (int) ($byPlacement['spam'] ?? 0),
-            'promotions' => (int) ($byPlacement['promotions'] ?? 0),
-            'updates' => (int) ($byPlacement['updates'] ?? 0),
-            'other' => max(0, $results->count() - $inbox
-                - (int) ($byPlacement['spam'] ?? 0)
-                - (int) ($byPlacement['promotions'] ?? 0)
-                - (int) ($byPlacement['updates'] ?? 0)),
-            'received' => $results->count(),
+            'tabs' => $inbox - $results->where('placement', 'inbox')->count(),
+            'spam' => $spam,
+            'other' => max(0, $received - $inbox - $spam),
+            'received' => $received,
             'total' => $total,
-            'missing' => max(0, $total - $results->count()),
+            'missing' => max(0, $total - $received),
+            'spam_rate' => $total > 0 ? $spam / $total * 100 : 0.0,
         ];
     }
 

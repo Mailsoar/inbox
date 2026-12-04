@@ -126,18 +126,6 @@ config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `ch
 
 - Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
 
-## T-040 [NORMAL][métier] Les lecteurs du placement ne s'accordent pas
-
-Le score crédite promotions/updates/forums à 70 %, les barres par fournisseur et le titre « x/total en
-inbox » ne comptent que `inbox` (`ComplianceScoreService.php:360`, `results-body.blade.php:46`) ;
-l'alerte spam divise par les emails reçus, la page publique par les boîtes (2 reçus sur 10, tous deux en
-spam → Slack annonce 100 %). Sans `sending_domain`, le fil Slack retombe sur le domaine du visiteur et
-mélange les prospects gmail.com (`SpamAlertService.php:145,180`, PLAUSIBLE) ; `analyze()` hors du `try`
-perd l'alerte sur exception (`:70`) ; un seuil 0 alerte sans aucun email reçu. Rapporté par
-business-rules-scope-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : manuel : une seule règle de placement (dénominateur, catégories comptées inbox) utilisée par le score, les barres, le titre et l'alerte
-
 ## T-044 [NORMAL][boîtes] Une boîte injoignable s'affiche encore « non reçue » et compte dans le score
 
 Depuis le lot 4, le relevé lève `MailboxUnavailableException` et le job l'enregistre (pivot

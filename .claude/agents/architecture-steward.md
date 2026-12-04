@@ -201,8 +201,9 @@ These are the places where "add it next to the existing code" silently creates a
    `determinePlacement` methods with different fallbacks:
    `app/Services/EmailProcessingOrchestrator.php:305`, `app/Services/EmailServices/GenericImapService.php:166`,
    `app/Services/ImapRealtimeService.php:318`, `app/Services/ImapIdleService.php:408`; plus
-   `Test::getInboxPlacements()` (`app/Models/Test.php:188`, reads `email_folder_mappings`
-   `additional_inbox`), `app/Services/FolderRoleDetector.php` (admin folder mapping) and the
+   `Test::INBOX_PLACEMENTS` (the one "counts as inbox" list) and
+   `ComplianceScoreService::placementCounts` (the one count, used by score, bars, title and Slack
+   alert), `app/Services/FolderRoleDetector.php` (admin folder mapping) and the
    `default_folder_mappings` block of `config/mailsoar.php`. A placement change has no single home
    today: the verdict is REFACTOR-FIRST unless the plan names the one live path and why the others
    do not matter.

@@ -212,27 +212,15 @@ class Test extends Model
     }
 
     /**
-     * Get all placement values that should be counted as "inbox"
-     * Based on email_folder_mappings table
+     * Placements comptés « en boîte de réception » partout (score, barres, titre, alerte) : la boîte
+     * principale et les onglets, que le destinataire voit sans chercher (décision du 2026-12-04, T-040).
+     * Le score les pondère à part (onglets à 70 %), le décompte les compte comme reçus en inbox.
      */
+    public const INBOX_PLACEMENTS = ['inbox', 'promotions', 'updates', 'forums', 'social'];
+
     public static function getInboxPlacements(): array
     {
-        $placements = ['inbox']; // Always include 'inbox'
-
-        // Get all additional inbox mappings from database
-        $additionalMappings = \DB::table('email_folder_mappings')
-            ->where('folder_type', 'additional_inbox')
-            ->distinct()
-            ->pluck('display_name');
-
-        foreach ($additionalMappings as $displayName) {
-            $placement = strtolower($displayName);
-            if (! in_array($placement, $placements)) {
-                $placements[] = $placement;
-            }
-        }
-
-        return $placements;
+        return self::INBOX_PLACEMENTS;
     }
 
     /**

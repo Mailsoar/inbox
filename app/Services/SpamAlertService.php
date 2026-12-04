@@ -47,12 +47,15 @@ class SpamAlertService
 
         $test->load(['results', 'emailAccounts.emailProvider']);
 
-        $received = $test->results->count();
-        $spam = $test->results->where('placement', 'spam')->count();
-        $rate = $received > 0 ? $spam / $received * 100 : 0.0;
+        $counts = ComplianceScoreService::placementCounts($test->results, $test->emailAccounts->count());
+        $received = $counts['received'];
+        $spam = $counts['spam'];
+        $rate = $counts['spam_rate'];
 
         if (! $force) {
-            if ($rate < (float) config('mailsoar.spam_alert.threshold')) {
+            // Même dénominateur que la page publique (toutes les boîtes) ; sans aucun spam, pas
+            // d'alerte même avec un seuil à 0 (T-040)
+            if ($spam === 0 || $rate < (float) config('mailsoar.spam_alert.threshold')) {
                 return 'below_threshold';
             }
 
@@ -67,10 +70,10 @@ class SpamAlertService
             }
         }
 
-        $analysis = $this->compliance->analyze($test);
-        $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis);
-
         try {
+            // Dans le try : une exception de l'analyse rend la réservation au lieu de perdre l'alerte
+            $analysis = $this->compliance->analyze($test);
+            $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis);
             $thread = $force ? null : $this->openThreadFor($test);
             $ts = $this->post($this->message($test, $analysis, $spam, $received, $rate, (bool) $thread, $crm), $thread);
         } catch (Throwable $e) {
@@ -179,13 +182,17 @@ class SpamAlertService
      */
     private function openThreadFor(Test $test): ?string
     {
-        $domain = $this->domainOf($test);
+        // Seul le domaine d'envoi identifie un expéditeur : le domaine du visiteur (souvent
+        // gmail.com) mélangeait des prospects sans rapport dans un même fil (T-040)
+        $domain = strtolower((string) $test->sending_domain);
+        if ($domain === '') {
+            return null;
+        }
 
         return Test::whereKeyNot($test->id)
             ->whereNotNull('spam_alert_slack_ts')
             ->where('spam_alert_sent_at', '>=', now()->subDays((int) config('mailsoar.spam_alert.thread_days')))
-            ->where(fn ($q) => $q->where('sending_domain', $domain)
-                ->orWhere('visitor_email', 'like', '%@'.$domain))
+            ->whereRaw('LOWER(sending_domain) = ?', [$domain])
             ->latest('spam_alert_sent_at')
             ->value('spam_alert_slack_ts');
     }
@@ -218,17 +225,18 @@ class SpamAlertService
     {
         $domain = $this->domainOf($test);
         $total = $test->emailAccounts->count();
-        $inbox = $test->results->whereIn('placement', Test::getInboxPlacements())->count();
-        $other = $received - $spam - $inbox;
-        $missing = max(0, $total - $received);
+        $counts = ComplianceScoreService::placementCounts($test->results, $total);
+        $inbox = $counts['inbox'];
+        $other = $counts['other'];
+        $missing = $counts['missing'];
         $pct = (int) round($rate);
 
         $title = $isFollowUp
             ? "New test: {$pct}% in spam"
             : "🚨 {$pct}% in spam — {$domain}";
 
-        $placement = "*{$spam} spam* / {$received} received (out of {$total} inboxes)\n"
-            ."{$inbox} inbox · {$other} other tabs · {$missing} never arrived";
+        $placement = "*{$spam} spam* / {$total} inboxes ({$received} received)\n"
+            ."{$inbox} inbox (incl. {$counts['tabs']} in tabs) · {$other} other folders · {$missing} never arrived";
 
         $score = $analysis['score'] !== null
             ? "{$analysis['score']}/100 ({$analysis['grade']})"

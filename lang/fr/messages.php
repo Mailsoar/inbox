@@ -241,7 +241,7 @@ return [
         'in_inbox' => 'en boîte de réception',
         'analysing' => 'Analyse en cours',
         'verdict_all_good' => "L'authentification est solide et vos emails atteignent la boîte de réception. Rien à changer.",
-        'verdict_placement_weak' => "L'authentification est solide, mais seuls :inbox fournisseurs sur :total ont délivré en boîte de réception. Le placement ne dépend pas que de l'authentification : réputation d'envoi, contenu et qualité de la liste pèsent aussi.",
+        'verdict_placement_weak' => "L'authentification est solide, mais seules :inbox boîtes de test sur :total l'ont reçu en boîte de réception ou dans ses onglets. Le placement ne dépend pas que de l'authentification : réputation d'envoi, contenu et qualité de la liste pèsent aussi.",
         'verdict_auth_weak' => "Vos emails atteignent la boîte de réception, mais des faiblesses d'authentification fragilisent les envois à venir. Voyez les recommandations sur chaque enregistrement ci-dessous.",
         'verdict_both_weak' => "L'authentification comme le placement demandent du travail. Commencez par les enregistrements signalés ci-dessous : c'est le levier le plus rapide.",
         'verdict_partial' => "Résultats partiels : le score ne reflète que ce qui a pu être mesuré jusqu'ici.",

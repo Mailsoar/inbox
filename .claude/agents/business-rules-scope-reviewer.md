@@ -235,12 +235,12 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   (`app/Console/Commands/CleanOldTestsCommand.php:25-26`).
 
 **Placement**
-- `test_results.placement` accepts only `inbox|spam|promotions|updates|forums|other` (CHECK,
-  `database/schema/pgsql-schema.sql:903`); a missing placement is stored as `inbox`
+- `test_results.placement` accepts only `inbox|spam|promotions|updates|forums|social|other` (CHECK,
+  `database/schema/pgsql-schema.sql`); a missing placement is stored as `inbox`
   (`app/Jobs/ProcessEmailAddressJob.php:295`) — an unknown folder silently counts as inbox.
-  `Test::getInboxPlacements` (`app/Models/Test.php:188-205`) adds the lowercased `additional_inbox`
-  display names of `email_folder_mappings` — values the CHECK would refuse, so check what is really
-  stored. Spam = exactly `'spam'` (`Test::getSpamCount`). `ReceivedEmail`/`receivedEmails()` are
+  "Counts as inbox" = `Test::INBOX_PLACEMENTS` (inbox + the four tabs, user decision 2026-12-04);
+  every reader goes through `ComplianceScoreService::placementCounts` (`inbox` includes tabs,
+  `tabs`, `spam_rate` = spam / all boxes of the test). The score alone weights tabs at 70 %. Spam = exactly `'spam'` (`Test::getSpamCount`). `ReceivedEmail`/`receivedEmails()` are
   aliases of `TestResult`/`results()` (`app/Models/ReceivedEmail.php:10-16`, `Test.php:79`). Several `determinePlacement` copies disagree on fallbacks (e.g. the
   orchestrator maps unknown mapped types to `other` and unknown names to `inbox`,
   `app/Services/EmailProcessingOrchestrator.php:305-333`). A placement rule must state which.
@@ -261,9 +261,11 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
 
 **Spam alert & lead sync** (`config/mailsoar.php` `spam_alert`, `app/Services/SpamAlertService.php`)
 - Fired by `TestObserver` on transition to `completed` or `timeout` when `spam_alert_sent_at` is
-  null. Rate = spam / received among `test_results` (`SpamAlertService.php:50-52`); alert if ≥
-  `threshold` (25 %); same domain within `thread_days` (7) answers in the existing Slack thread;
-  `excluded_domains` default `mailsoar.com`. A zero-received test has rate 0 and never alerts.
+  null. Rate = spam / all boxes of the test (`placementCounts`, same denominator as the public
+  page); alert if ≥ `threshold` (25 %) and at least one spam; a test with the same
+  `sending_domain` within `thread_days` (7) answers in the existing Slack thread (no sending
+  domain = no thread, never the visitor's webmail domain); `excluded_domains` default
+  `mailsoar.com`. The analysis runs inside the try, so a failure releases the reservation.
 
 **Antispam systems & filter rules**
 - `AntispamSystem` header/MX patterns (`app/Models/AntispamSystem.php:43`, `:101`), applied via

@@ -241,7 +241,7 @@ return [
         'in_inbox' => 'in inbox',
         'analysing' => 'Analysing',
         'verdict_all_good' => 'Authentication is solid and your emails reach the inbox. Keep it that way.',
-        'verdict_placement_weak' => 'Authentication is solid, but only :inbox of :total providers delivered to the inbox. Placement depends on more than authentication: sending reputation, content and list quality all weigh in.',
+        'verdict_placement_weak' => 'Authentication is solid, but only :inbox of :total test inboxes received it in the inbox or its tabs. Placement depends on more than authentication: sending reputation, content and list quality all weigh in.',
         'verdict_auth_weak' => 'Your emails reach the inbox, but authentication gaps put future delivery at risk. See the recommendations on each record below.',
         'verdict_both_weak' => 'Both authentication and inbox placement need work. Start with the records flagged below — they are the fastest lever.',
         'verdict_partial' => 'Partial results: the score reflects only what could be measured so far.',
