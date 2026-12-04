@@ -2,8 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Models\EmailVerification;
 use App\Models\Test;
 use App\Models\TestResult;
+use App\Models\TrustedDevice;
+use App\Models\UserPreference;
+use App\Models\VerificationRateLimit;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +44,17 @@ class CleanOldTestsCommand extends Command
         $this->info("- Date limite: {$cutoffDate->format('Y-m-d H:i:s')}");
         $this->info('');
 
+        $status = $this->cleanTests($cutoffDate, $testRetentionDays, $dryRun, $force);
+
+        // Les tables de données personnelles qui ne suivent pas les tests sont purgées à chaque
+        // passage, même sans test à supprimer (T-032).
+        $this->purgePersonalData($cutoffDate, $dryRun);
+
+        return $status;
+    }
+
+    private function cleanTests(Carbon $cutoffDate, int $testRetentionDays, bool $dryRun, bool $force): int
+    {
         // Compter les tests à supprimer (basé sur created_at)
         $oldTests = Test::where('created_at', '<', $cutoffDate)->count();
 
@@ -49,85 +64,47 @@ class CleanOldTestsCommand extends Command
             return 0;
         }
 
-        // Afficher le résumé
         $this->warn("Tests à supprimer: {$oldTests}");
 
         if ($dryRun) {
             $this->line('');
             $this->warn('🔍 MODE DRY-RUN - Aucune suppression effectuée');
 
-            // Afficher quelques exemples
-            $this->line('');
-            $this->info('Exemples de tests qui seraient supprimés:');
-            $sampleTests = Test::where('created_at', '<', $cutoffDate)
-                ->limit(5)
-                ->get(['unique_id', 'visitor_email', 'created_at', 'status']);
+            return 0;
+        }
 
-            if ($sampleTests->count() > 0) {
-                $this->table(
-                    ['ID', 'Email', 'Créé', 'Statut'],
-                    $sampleTests->map(fn ($t) => [
-                        $t->unique_id,
-                        substr($t->visitor_email, 0, 30).'...',
-                        $t->created_at->format('Y-m-d H:i'),
-                        $t->status,
-                    ])
-                );
-            }
+        if (! $force && ! $this->confirm("⚠️  Voulez-vous vraiment supprimer {$oldTests} tests ?")) {
+            $this->info('Annulé.');
 
             return 0;
         }
 
-        // Demander confirmation si pas de --force
-        if (! $force) {
-            $this->line('');
-            if (! $this->confirm("⚠️  Voulez-vous vraiment supprimer {$oldTests} tests ?")) {
-                $this->info('Annulé.');
-
-                return 0;
-            }
-        }
-
-        $this->line('');
         $this->info('🗑️  Suppression en cours...');
 
-        // Utiliser une transaction pour la cohérence
-        DB::beginTransaction();
-
         try {
-            // Récupérer les IDs des tests à supprimer
-            $testIds = Test::where('created_at', '<', $cutoffDate)->pluck('id');
+            // Par lots, chacun dans sa transaction : pas de transaction géante ni de liste d'ids
+            // entière en mémoire (T-050). Les résultats et le pivot partent en cascade (T-031).
+            $deletedTests = 0;
+            $deletedEmails = 0;
+            Test::where('created_at', '<', $cutoffDate)
+                ->select('id')
+                ->chunkById(500, function ($tests) use (&$deletedTests, &$deletedEmails) {
+                    DB::transaction(function () use ($tests, &$deletedTests, &$deletedEmails) {
+                        $ids = $tests->pluck('id');
+                        $deletedEmails += TestResult::whereIn('test_id', $ids)->delete();
+                        $deletedTests += Test::whereIn('id', $ids)->delete();
+                    });
+                });
 
-            // Supprimer les relations test_email_accounts
-            $deletedRelations = DB::table('test_email_accounts')
-                ->whereIn('test_id', $testIds)
-                ->delete();
+            $this->info("✅ Tests supprimés: {$deletedTests} ; emails supprimés: {$deletedEmails}");
 
-            // Supprimer les received_emails liés
-            $deletedEmails = TestResult::whereIn('test_id', $testIds)->delete();
-
-            // Supprimer les tests
-            $deletedTests = Test::whereIn('id', $testIds)->delete();
-
-            DB::commit();
-
-            $this->line('');
-            $this->info('✅ Nettoyage terminé avec succès!');
-            $this->line("   - Tests supprimés: {$deletedTests}");
-            $this->line("   - Emails supprimés: {$deletedEmails}");
-            $this->line("   - Relations supprimées: {$deletedRelations}");
-
-            // Log l'opération
             \Log::info('Test cleanup completed', [
                 'deleted_tests' => $deletedTests,
                 'deleted_emails' => $deletedEmails,
-                'deleted_relations' => $deletedRelations,
                 'retention_days' => $testRetentionDays,
                 'cutoff_date' => $cutoffDate->format('Y-m-d H:i:s'),
             ]);
-
         } catch (\Exception $e) {
-            DB::rollback();
             $this->error('❌ Erreur lors du nettoyage: '.$e->getMessage());
             \Log::error('Test cleanup failed', ['error' => $e->getMessage()]);
 
@@ -135,5 +112,29 @@ class CleanOldTestsCommand extends Command
         }
 
         return 0;
+    }
+
+    /**
+     * Codes de vérification, appareils de confiance, compteurs de limite et préférences de langue
+     * gardent une adresse ou une IP : chacun a sa durée, aucun ne survit à son usage (T-032).
+     */
+    private function purgePersonalData(Carbon $cutoffDate, bool $dryRun): void
+    {
+        $queries = [
+            // Un code sert une heure ; la session qu'il ouvre, 12 h
+            'email_verifications' => EmailVerification::where('created_at', '<', now()->subDay()),
+            'trusted_devices' => TrustedDevice::where('expires_at', '<', now()),
+            // Fenêtres de limite terminées (journalières ou glissantes de 24 h)
+            'verification_rate_limits' => VerificationRateLimit::where('reset_at', '<', now()->subDay()),
+            // Langue préférée d'une adresse qui n'a plus ni test ni appareil de confiance
+            'user_preferences' => UserPreference::where('updated_at', '<', $cutoffDate)
+                ->whereNotExists(fn ($q) => $q->from('tests')->whereColumn('tests.visitor_email', 'user_preferences.email'))
+                ->whereNotExists(fn ($q) => $q->from('trusted_devices')->whereColumn('trusted_devices.email', 'user_preferences.email')),
+        ];
+
+        foreach ($queries as $table => $query) {
+            $count = $dryRun ? $query->count() : $query->delete();
+            $this->line(($dryRun ? '   - à purger, ' : '   - purgé, ')."{$table}: {$count}");
+        }
     }
 }

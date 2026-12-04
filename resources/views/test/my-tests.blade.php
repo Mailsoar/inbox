@@ -35,6 +35,11 @@
                                 </div>
                             </div>
                         </div>
+                        @if($unsubscribeUrl ?? null)
+                            <p class="small text-muted mt-2 mb-0">
+                                <a href="{{ $unsubscribeUrl }}">{{ __('messages.unsubscribe.link') }}</a>
+                            </p>
+                        @endif
                     </div>
 
                     @if($tests->isEmpty())

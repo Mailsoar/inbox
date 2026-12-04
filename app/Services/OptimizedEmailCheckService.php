@@ -226,7 +226,6 @@ class OptimizedEmailCheckService
                         'test_id' => $testId,
                         'account' => $account->email,
                         'placement' => $foundEmails[$testId]['placement'] ?? 'unknown',
-                        'subject' => $foundEmails[$testId]['subject'] ?? 'no subject',
                     ]);
 
                     $this->processFoundEmail($test, $account, $foundEmails[$testId]);
@@ -434,7 +433,6 @@ class OptimizedEmailCheckService
                     Log::info('[OptimizedEmailCheck] ✓ Email FOUND for test!', [
                         'test_id' => $testId,
                         'account' => $account->email,
-                        'subject' => $emailData['subject'] ?? 'no subject',
                         'placement' => $emailData['placement'] ?? 'unknown',
                         'folder' => $emailData['folder'] ?? 'unknown',
                     ]);
@@ -475,7 +473,6 @@ class OptimizedEmailCheckService
             'test_id' => $test->unique_id,
             'account' => $account->email,
             'placement' => $emailData['placement'] ?? 'unknown',
-            'subject' => $emailData['subject'] ?? 'no subject',
         ]);
 
         // Check if already exists

@@ -561,8 +561,6 @@ class GenericImapService extends BaseEmailService
             'host' => $config['host'],
             'port' => $config['port'],
             'encryption' => $config['encryption'],
-            'username' => $config['username'],
-            'imap_settings' => $settings,
         ]);
 
         $cm = new ClientManager;

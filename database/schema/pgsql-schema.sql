@@ -1019,6 +1019,42 @@ ALTER SEQUENCE public.trusted_devices_id_seq OWNED BY public.trusted_devices.id;
 
 
 --
+-- Name: marketing_consents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.marketing_consents (
+    id bigint NOT NULL,
+    email character varying(255) NOT NULL,
+    consent_text text NOT NULL,
+    language character varying(2) NOT NULL,
+    source character varying(100) NOT NULL,
+    ip_address character varying(45),
+    consented_at timestamp(0) without time zone NOT NULL,
+    withdrawn_at timestamp(0) without time zone,
+    created_at timestamp(0) without time zone,
+    updated_at timestamp(0) without time zone
+);
+
+
+CREATE SEQUENCE public.marketing_consents_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.marketing_consents_id_seq OWNED BY public.marketing_consents.id;
+
+ALTER TABLE ONLY public.marketing_consents ALTER COLUMN id SET DEFAULT nextval('public.marketing_consents_id_seq'::regclass);
+
+ALTER TABLE ONLY public.marketing_consents
+    ADD CONSTRAINT marketing_consents_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.marketing_consents
+    ADD CONSTRAINT marketing_consents_email_unique UNIQUE (email);
+
+
+--
 -- Name: user_preferences; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2007,6 +2043,14 @@ ALTER TABLE ONLY public.test_email_accounts
 
 
 --
+-- Name: test_results test_results_test_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.test_results
+    ADD CONSTRAINT test_results_test_id_foreign FOREIGN KEY (test_id) REFERENCES public.tests(id) ON DELETE CASCADE;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
@@ -2087,6 +2131,8 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 47	2026_10_01_090000_add_spam_alert_to_tests	21
 48	2026_10_01_150000_add_hubspot_contact_id_to_tests	22
 49	2026_12_03_120000_update_gmx_and_add_proton_providers	23
+50	2026_12_04_120000_add_test_id_foreign_key_to_test_results	24
+51	2026_12_04_130000_create_marketing_consents_table	25
 \.
 
 
@@ -2094,7 +2140,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 49, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 51, true);
 
 
 --

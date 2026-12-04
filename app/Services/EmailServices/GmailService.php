@@ -136,10 +136,6 @@ class GmailService extends BaseEmailService
                     // Determine placement based on labels
                     $labels = $fullMessage['labelIds'] ?? [];
 
-                    if (strpos($this->account->email, 'pgaliegue33') !== false) {
-                        error_log("Gmail message labels for {$this->account->email}: ".implode(', ', $labels));
-                    }
-
                     if (in_array('SPAM', $labels)) {
                         $email['placement'] = 'spam';
                     } elseif (in_array('CATEGORY_PROMOTIONS', $labels)) {

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -130,15 +131,18 @@ class HubSpotLeadService
         // vaut pour tout testeur, le marketing seulement pour qui a coché.
         $properties['mailsoar_test_user'] = 'true';
 
-        // Le consentement ne se retire pas : « non » ne remplace jamais « oui ».
-        if ($test->marketing_consent) {
+        // Le consentement vient de marketing_consents : un « non » sur un nouveau test ne remplace
+        // jamais un « oui », mais une désinscription, si (T-013).
+        $consent = MarketingConsent::active()->where('email', mb_strtolower(trim($test->visitor_email)))->first();
+        if ($consent) {
             $properties['mailsoar_marketing_consent'] = 'true';
 
-            // Preuve du premier consentement : date, source et libellé exact.
+            // Preuve du consentement : date, source et libellé exact, tels qu'enregistrés au moment
+            // où la case a été cochée, pas relus au moment de la synchro (T-033).
             if (empty($current['mailsoar_marketing_consent_at'])) {
-                $properties['mailsoar_marketing_consent_at'] = ($test->marketing_consent_at ?? $test->created_at)->getTimestampMs();
+                $properties['mailsoar_marketing_consent_at'] = $consent->consented_at->getTimestampMs();
                 $properties['mailsoar_marketing_consent_source'] = 'MailSoar Inbox Tester (inbox.mailsoar.com)';
-                $properties['mailsoar_marketing_consent_text'] = __('messages.home.marketing_consent', [], $this->languageOf($test));
+                $properties['mailsoar_marketing_consent_text'] = $consent->consent_text;
             }
 
             if (in_array($current['hs_legal_basis'] ?? '', ['', self::LEGITIMATE_INTEREST], true)) {
@@ -155,6 +159,24 @@ class HubSpotLeadService
         }
 
         return $properties;
+    }
+
+    /** Retrait du consentement marketing sur la fiche existante ; rien si elle n'existe pas (T-013). */
+    public function withdrawMarketingConsent(string $email): void
+    {
+        if (! $this->isConfigured()) {
+            return;
+        }
+
+        $existing = $this->find($email);
+        if (! $existing) {
+            return;
+        }
+
+        $this->client()->patch(self::BASE.'/'.$existing['id'], ['properties' => [
+            'mailsoar_marketing_consent' => 'false',
+            'hs_legal_basis' => self::LEGITIMATE_INTEREST,
+        ]])->throw();
     }
 
     /** Recherche par email, à jour immédiatement contrairement à l'API search. */

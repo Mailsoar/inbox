@@ -53,7 +53,7 @@
                         <tr>
                             <td>{{ $subscriber->email }}</td>
                             <td><small class="text-muted">{{ $subscriber->consent_at ? \Carbon\Carbon::parse($subscriber->consent_at)->format('Y-m-d H:i') : '-' }}</small></td>
-                            <td><small class="text-muted">{{ \Carbon\Carbon::parse($subscriber->last_test_at)->format('Y-m-d H:i') }}</small></td>
+                            <td><small class="text-muted">{{ $subscriber->last_test_at ? \Carbon\Carbon::parse($subscriber->last_test_at)->format('Y-m-d H:i') : '-' }}</small></td>
                             <td class="text-center"><span class="badge bg-primary">{{ $subscriber->test_count }}</span></td>
                             <td>{{ strtoupper($subscriber->language ?? '-') }}</td>
                         </tr>

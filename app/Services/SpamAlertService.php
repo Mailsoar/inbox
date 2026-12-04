@@ -139,6 +139,14 @@ class SpamAlertService
     }
 
     /** Domaine qui identifie le prospect : celui d'envoi, à défaut celui du visiteur. */
+    /** a***@example.com : assez pour reconnaître un prospect, pas pour copier son adresse. */
+    private function mask(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
+
+        return mb_substr($local, 0, 1).'***@'.$domain;
+    }
+
     private function domainOf(Test $test): string
     {
         return strtolower($test->sending_domain ?: substr(strrchr($test->visitor_email, '@'), 1));
@@ -271,11 +279,12 @@ class SpamAlertService
         }
 
         return [
-            'text' => "{$pct}% in spam for {$domain} ({$test->visitor_email})",
+            'text' => "{$pct}% in spam for {$domain}",
             'blocks' => [
                 ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => mb_substr($title, 0, 150)]],
                 ['type' => 'section', 'fields' => [
-                    ['type' => 'mrkdwn', 'text' => "*Email*\n".$this->escape($test->visitor_email)],
+                    // Adresse masquée : la fiche HubSpot (bouton) porte l'adresse complète (T-033)
+                    ['type' => 'mrkdwn', 'text' => "*Email*\n".$this->escape($this->mask($test->visitor_email))],
                     ['type' => 'mrkdwn', 'text' => "*Sending domain*\n".$this->escape($test->sending_domain ?: '—')],
                     ['type' => 'mrkdwn', 'text' => "*Placement*\n{$placement}"],
                     ['type' => 'mrkdwn', 'text' => "*Score*\n{$score}"],

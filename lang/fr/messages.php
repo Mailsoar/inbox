@@ -70,6 +70,14 @@ return [
     ],
 
     // Vérification email
+    'unsubscribe' => [
+        'title' => 'Désinscription',
+        'confirm' => 'Ne plus recevoir les emails marketing de MailSoar à l\'adresse :email ?',
+        'button' => 'Me désinscrire',
+        'done' => 'C\'est fait : :email ne recevra plus d\'emails marketing de MailSoar.',
+        'link' => 'Ne plus recevoir les emails marketing',
+    ],
+
     'verification' => [
         'title' => 'Vérification de votre email',
         'subtitle' => 'Pour sécuriser l\'accès à vos tests, nous devons vérifier votre email.',

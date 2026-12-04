@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\EmailAccount;
-use App\Models\Test;
+use App\Models\MarketingConsent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -26,10 +26,9 @@ class AdminHardeningTest extends TestCase
 
     public function test_the_newsletter_export_neutralises_spreadsheet_formulas(): void
     {
-        Test::create([
-            'unique_id' => 'MS-CSV001', 'visitor_email' => '=HYPERLINK("http://evil")@example.com',
-            'visitor_ip' => '203.0.113.1', 'timeout_at' => now(), 'expires_at' => now()->addDays(7),
-            'marketing_consent' => true, 'marketing_consent_at' => now(),
+        MarketingConsent::create([
+            'email' => '=hyperlink("http://evil")@example.com', 'consent_text' => 'x', 'language' => 'fr',
+            'source' => 'test', 'consented_at' => now(),
         ]);
 
         $csv = $this->actingAs($this->superAdmin(), 'admin')

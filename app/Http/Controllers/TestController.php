@@ -6,6 +6,7 @@ use App\Helpers\EmailHelper;
 use App\Mail\VerificationCodeMail;
 use App\Models\EmailAccount;
 use App\Models\EmailVerification;
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\UserPreference;
@@ -86,10 +87,9 @@ class TestController extends Controller
     public function store(Request $request)
     {
         if ($request->ajax()) {
+            // Ni adresse ni IP : le domaine suffit à suivre l'activité (T-033)
             Log::info('[TEST_CREATE] Store method started', [
-                'email' => $request->input('visitor_email'),
-                'ip' => $request->ip(),
-                'time' => now()->format('Y-m-d H:i:s'),
+                'email_domain' => substr(strrchr((string) $request->input('visitor_email'), '@') ?: '', 1),
             ]);
 
             // reCAPTCHA en premier : obligatoire dès qu'il est configuré. Omettre le champ ne doit
@@ -751,7 +751,10 @@ class TestController extends Controller
                 ];
             });
 
-        return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime'));
+        // Lien de désinscription, si l'adresse est inscrite aux emails marketing (T-013)
+        $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email) : null;
+
+        return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime', 'unsubscribeUrl'));
     }
 
     /**

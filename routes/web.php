@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\QueueStatusController;
 use App\Http\Controllers\Admin\TestAdminController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MarketingConsentController;
 use App\Http\Controllers\TestController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -72,6 +73,11 @@ Route::get('/my-tests/authenticated', [TestController::class, 'myTestsAuthentica
 Route::post('/my-tests/logout', [TestController::class, 'logout'])->name('test.logout');
 Route::get('/my-tests/devices', [TestController::class, 'trustedDevices'])->name('test.trusted-devices');
 Route::delete('/my-tests/devices/{device}', [TestController::class, 'removeTrustedDevice'])->name('test.remove-trusted-device');
+
+// Désinscription marketing par lien signé (T-013)
+Route::match(['get', 'post'], '/unsubscribe', [MarketingConsentController::class, 'unsubscribe'])
+    ->name('marketing.unsubscribe')
+    ->middleware(['signed', 'throttle:20,1']);
 
 /*
 |--------------------------------------------------------------------------

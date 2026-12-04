@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\EmailAccount;
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,11 @@ class TestService
                 'marketing_consent' => $consent = (bool) ($data['marketing_consent'] ?? false),
                 'marketing_consent_at' => $consent ? now() : null,
             ]);
+
+            // Preuve du consentement, gardée hors des tests purgés après 7 jours (T-013)
+            if ($consent) {
+                MarketingConsent::record($test->visitor_email, $test->language, $test->visitor_ip);
+            }
 
             // Sélectionner les comptes email selon l'audience
             $accounts = $this->selectAccountsForTest($data['audience_type']);

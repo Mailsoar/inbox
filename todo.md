@@ -64,24 +64,13 @@ retirer Sanctum, ou ajouter la table au dump.
 
 
 
-## T-012 [NORMAL][rgpd] Données personnelles dans les journaux, lisibles par le rôle admin
+## T-012 [NORMAL][rgpd] La page « Logs » lit un fichier que plus rien n'alimente
 
-Adresses et IP des visiteurs journalisées un peu partout (création de test, « mes tests », jobs).
-Depuis le 2026-12-04 : les codes de vérification ne sont plus journalisés (commit du T-008), et le
-`.env` est passé en `LOG_CHANNEL=daily` — mais `Admin/LogsController.php:14,79,139` lit toujours
-`laravel.log`, que plus rien n'alimente : la page « Logs » montre un journal figé. Rétention des
-fichiers quotidiens à fixer (`LOG_DAILY_DAYS`, 14 par défaut) avec la politique RGPD (lot 2).
+Les codes de vérification, adresses de visiteurs, sujets d'emails et `imap_settings` ne sont plus
+journalisés (2026-12-04, T-008 et T-033) ; le `.env` est passé en `LOG_CHANNEL=daily`. Mais
+`Admin/LogsController.php` lit toujours `laravel.log` : la page « Logs » montre un journal figé.
+Rétention des fichiers quotidiens à fixer (`LOG_DAILY_DAYS`, 14 par défaut).
 - Verifier : `grep -c "logs/laravel.log" app/Http/Controllers/Admin/LogsController.php` (> 0 = ouvert)
-
-## T-013 [NORMAL][rgpd] Preuve de consentement marketing supprimée après 7 jours, pas de désinscription
-
-La liste des consentements (`Admin/NewsletterSubscriberController.php`) est bâtie sur les lignes
-`tests`, que `tests:clean` supprime après `TEST_RETENTION_DAYS` (7 par défaut) ; le texte promet
-« Désinscription à tout moment » (`lang/fr/messages.php:20`) sans chemin de désinscription. Rapporté
-par l'agent RGPD le 2026-12-04, non revérifié.
-
-- Verifier : `grep -rci 'unsubscribe\|desinscri\|désinscri' routes/ app/Http/Controllers/ | grep -v ':0' | wc -l` (0 = ouvert)
-
 
 ## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
 
@@ -157,43 +146,18 @@ performance le 2026-12-04, non revérifié.
 
 
 
-## T-031 [BLOQUANT][rgpd] Supprimer un test laisse ses emails reçus en base pour toujours
+## T-033 [NORMAL][rgpd] Opposition au contact commercial, durée de la fiche HubSpot : à décider
 
-`Admin/TestAdminController.php:356` ne fait que `$test->delete()` ; `test_results` n'a pas de clé
-étrangère vers `tests` et `Test` n'a pas de hook `deleting` : `raw_email`, `raw_headers`, `from_email`,
-`subject`, `body_preview` restent orphelins, et `tests:clean` (qui sélectionne par `tests.id`) ne les
-rattrape jamais. C'est le seul chemin d'effacement. Revérifié le 2026-12-04 (aucune `FOREIGN KEY
-(test_id)` sur `test_results` dans le dump).
-
-- Verifier : `grep -A2 'ALTER TABLE ONLY public.test_results' database/schema/pgsql-schema.sql | grep -c 'FOREIGN KEY (test_id)'` (0 = ouvert)
-
-## T-032 [NORMAL][rgpd] Tables de données personnelles jamais purgées, pas d'effacement par adresse
-
-`user_preferences` (une ligne email+langue à chaque demande de code, `TestController.php:604`),
-`email_verifications` (email, code, IP), `trusted_devices`, `verification_rate_limits` (une ligne par
-email/IP et par jour) : aucune commande de `app/Console` ne les purge. Aucun chemin « tout effacer pour
-cette adresse », copies HubSpot et Slack comprises. Rapporté par gdpr-compliance-reviewer et
-business-rules-scope-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : `grep -rlE 'UserPreference|EmailVerification|TrustedDevice|VerificationRateLimit' app/Console | wc -l` (0 = ouvert)
-
-## T-033 [NORMAL][rgpd] Opposition, copies HubSpot/Slack et journaux : écarts relevés par l'audit du 2026-12-04
-
-Rapportés par gdpr-compliance-reviewer et d'autres lanes, non revérifiés :
+Le 2026-12-04, journaux, Slack (adresse masquée), `.env.example`, `GmailService`, `GenericImapService`
+et preuve de consentement (texte enregistré au moment du choix, table `marketing_consents`) sont
+corrigés. Restent deux décisions :
 - `lang/fr/messages.php:15` promet un droit d'opposition au contact commercial ; rien ne l'enregistre et
-  chaque alerte crée ou met à jour le lead HubSpot (`HubSpotLeadService.php:111-126,151-153`) (PLAUSIBLE).
+  chaque alerte crée ou met à jour le lead HubSpot (`HubSpotLeadService.php`, `syncSpamLead`).
+  La désinscription marketing (T-013) ne couvre pas ce cas : intérêt légitime, pas consentement.
 - La fiche HubSpot garde taux de spam, score, domaine et URL au-delà de la rétention de 7 jours, sans
-  mention dans les textes (`HubSpotLeadService.php:97-106`) (PLAUSIBLE).
-- Adresse du testeur en clair dans Slack (`SpamAlertService.php:275,279`).
-- Sujets des emails reçus journalisés en info (`OptimizedEmailCheckService.php:223,427,468`).
-- Texte de consentement lu au moment de la synchro HubSpot, pas au moment du consentement
-  (`HubSpotLeadService.php:140`).
-- Adresses nominatives : deux adresses de salariés en exemple dans `.env.example:74` ; une boîte
-  personnelle en dur dans un `error_log` (`GmailService.php:141-143`) ; `GenericImapService.php:541-548`
-  journalise tout `imap_settings`.
-- `TestController.php:81-83` journalise l'adresse du visiteur à chaque création.
+  mention dans les textes (`HubSpotLeadService.php`, `properties`).
 
-- Verifier : manuel : reprendre la liste ; l'item se ferme quand chaque puce est corrigée ou décidée
+- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
 
 ## T-034 [NORMAL][métier] Durées annoncées au visiteur différentes des durées réelles
 
@@ -370,7 +334,6 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 - `retry_after=90` (`config/queue.php:41`) < `$timeout=120` du job (et `$tries=3` écrase `--tries=1`) ;
 - `AnalyzeSendingDomainJob` non unique : jusqu'à 8 analyses identiques par test ;
 - porte de 1 min tronquée (`ProcessEmailAddressJob.php:205,213-221`) : intervalles réels ~2× les nominaux ;
-- `tests:clean` met tous les IDs expirés dans un seul `whereIn` (> 65 535 → échec chaque nuit).
 
 - Verifier : `grep -c "'retry_after' => 90" config/queue.php` (> 0 = ouvert pour la 2e puce ; les autres : manuel)
 

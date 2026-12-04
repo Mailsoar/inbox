@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,24 +46,18 @@ class NewsletterSubscriberController extends Controller
     }
 
     /**
-     * Une ligne par adresse ayant coché la case au moins une fois.
-     *
-     * La date retenue est celle du premier consentement : c'est elle qui sert
-     * de preuve en cas de contestation.
+     * Les consentements actifs, tirés de marketing_consents : ils survivent à la purge des tests
+     * et disparaissent à la désinscription (T-013). Derniers tests : ceux encore en base.
      */
     private function subscribersQuery(?string $search = null)
     {
-        return Test::query()
-            ->where('marketing_consent', true)
-            ->when($search, fn ($q) => $q->where('visitor_email', 'ilike', '%'.$search.'%'))
-            ->select(
-                DB::raw('LOWER(visitor_email) as email'),
-                DB::raw('MIN(marketing_consent_at) as consent_at'),
-                DB::raw('MAX(created_at) as last_test_at'),
-                DB::raw('COUNT(*) as test_count'),
-                DB::raw('MAX(language) as language')
-            )
-            ->groupBy(DB::raw('LOWER(visitor_email)'))
-            ->orderByDesc('consent_at');
+        $tests = fn () => Test::query()->whereColumn(DB::raw('LOWER(tests.visitor_email)'), 'marketing_consents.email');
+
+        return MarketingConsent::active()
+            ->when($search, fn ($q) => $q->where('email', 'ilike', '%'.$search.'%'))
+            ->select('email', 'consented_at as consent_at', 'language')
+            ->selectSub($tests()->selectRaw('MAX(created_at)'), 'last_test_at')
+            ->selectSub($tests()->selectRaw('COUNT(*)'), 'test_count')
+            ->orderByDesc('consented_at');
     }
 }
