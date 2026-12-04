@@ -44,7 +44,14 @@ class CleanOldTestsCommand extends Command
         $this->info("- Date limite: {$cutoffDate->format('Y-m-d H:i:s')}");
         $this->info('');
 
-        $status = $this->cleanTests($cutoffDate, $testRetentionDays, $dryRun, $force);
+        // Une seule confirmation pour tout : répondre « non » ne purge rien (revue de f9c3644)
+        if (! $dryRun && ! $force && ! $this->confirm('⚠️  Supprimer les tests expirés et purger les données personnelles expirées ?')) {
+            $this->info('Annulé.');
+
+            return 0;
+        }
+
+        $status = $this->cleanTests($cutoffDate, $testRetentionDays, $dryRun);
 
         // Les tables de données personnelles qui ne suivent pas les tests sont purgées à chaque
         // passage, même sans test à supprimer (T-032).
@@ -53,7 +60,7 @@ class CleanOldTestsCommand extends Command
         return $status;
     }
 
-    private function cleanTests(Carbon $cutoffDate, int $testRetentionDays, bool $dryRun, bool $force): int
+    private function cleanTests(Carbon $cutoffDate, int $testRetentionDays, bool $dryRun): int
     {
         // Compter les tests à supprimer (basé sur created_at)
         $oldTests = Test::where('created_at', '<', $cutoffDate)->count();
@@ -69,12 +76,6 @@ class CleanOldTestsCommand extends Command
         if ($dryRun) {
             $this->line('');
             $this->warn('🔍 MODE DRY-RUN - Aucune suppression effectuée');
-
-            return 0;
-        }
-
-        if (! $force && ! $this->confirm("⚠️  Voulez-vous vraiment supprimer {$oldTests} tests ?")) {
-            $this->info('Annulé.');
 
             return 0;
         }

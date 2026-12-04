@@ -139,7 +139,8 @@ class HubSpotLeadService
 
             // Preuve du consentement : date, source et libellé exact, tels qu'enregistrés au moment
             // où la case a été cochée, pas relus au moment de la synchro (T-033).
-            if (empty($current['mailsoar_marketing_consent_at'])) {
+            // Premier consentement, ou consentement redonné après un retrait
+            if (empty($current['mailsoar_marketing_consent_at']) || ($current['mailsoar_marketing_consent'] ?? '') !== 'true') {
                 $properties['mailsoar_marketing_consent_at'] = $consent->consented_at->getTimestampMs();
                 $properties['mailsoar_marketing_consent_source'] = 'MailSoar Inbox Tester (inbox.mailsoar.com)';
                 $properties['mailsoar_marketing_consent_text'] = $consent->consent_text;
@@ -177,6 +178,18 @@ class HubSpotLeadService
             'mailsoar_marketing_consent' => 'false',
             'hs_legal_basis' => self::LEGITIMATE_INTEREST,
         ]])->throw();
+    }
+
+    /** Identifiant de la fiche de cette adresse, ou null (non configuré, absente). */
+    public function contactIdFor(string $email): ?string
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        $contact = $this->find($email);
+
+        return $contact ? (string) $contact['id'] : null;
     }
 
     /** Recherche par email, à jour immédiatement contrairement à l'API search. */

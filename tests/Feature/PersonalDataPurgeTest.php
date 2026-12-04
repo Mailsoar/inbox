@@ -17,6 +17,16 @@ class PersonalDataPurgeTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_answering_no_purges_nothing(): void
+    {
+        $device = TrustedDevice::create(['email' => 'old@example.com', 'token' => str_repeat('c', 64), 'ip_address' => '203.0.113.1',
+            'last_used_at' => now(), 'session_started_at' => now(), 'expires_at' => now()->subDay()]);
+
+        $this->artisan('tests:clean')->expectsConfirmation('⚠️  Supprimer les tests expirés et purger les données personnelles expirées ?', 'no')->assertSuccessful();
+
+        $this->assertNotNull(TrustedDevice::find($device->id));
+    }
+
     public function test_expired_personal_data_is_purged_and_live_data_kept(): void
     {
         $this->travel(-10)->days();

@@ -61,13 +61,16 @@ class SafeFetcher
                 ->connectTimeout(self::TIMEOUT)
                 ->withOptions([
                     'allow_redirects' => false,
-                    'curl' => [CURLOPT_RESOLVE => ["{$host}:443:{$ip}"]],
-                    // Interrompt le transfert dès que le plafond est dépassé, annoncé ou reçu
-                    'progress' => function ($total, $received) use ($maxBytes) {
-                        if ($total > $maxBytes + self::SLACK || $received > $maxBytes + self::SLACK) {
-                            throw new \RuntimeException('response too large');
-                        }
-                    },
+                    'curl' => [
+                        CURLOPT_RESOLVE => ["{$host}:443:{$ip}"],
+                        // Interrompt curl dès que le plafond est dépassé, annoncé ou reçu. Lever une
+                        // exception dans l'option progress de Guzzle n'arrête pas le transfert
+                        // (revue de 23482a9, mesuré : 400 Mo reçus avant l'erreur)
+                        CURLOPT_NOPROGRESS => false,
+                        CURLOPT_XFERINFOFUNCTION => function ($ch, $total, $received) use ($maxBytes) {
+                            return ($total > $maxBytes + self::SLACK || $received > $maxBytes + self::SLACK) ? 1 : 0;
+                        },
+                    ],
                 ])
                 ->get($url);
 

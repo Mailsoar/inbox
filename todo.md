@@ -156,6 +156,12 @@ corrigés. Restent deux décisions :
   La désinscription marketing (T-013) ne couvre pas ce cas : intérêt légitime, pas consentement.
 - La fiche HubSpot garde taux de spam, score, domaine et URL au-delà de la rétention de 7 jours, sans
   mention dans les textes (`HubSpotLeadService.php`, `properties`).
+- Désinscription (revue r3, PLAUSIBLE) : `withdrawMarketingConsent` passe `mailsoar_marketing_consent`
+  à false et la base légale à l'intérêt légitime, sans toucher au statut d'abonnement HubSpot. Si les
+  listes marketing ne filtrent pas sur cette propriété, la personne continue de recevoir les emails.
+  À vérifier dans HubSpot (construction des listes), ou désabonner via l'API des préférences.
+- Consentements antérieurs à la table `marketing_consents` dont les tests sont déjà purgés : présents
+  seulement dans HubSpot, sans lien de désinscription dans « mes tests ».
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
 
@@ -490,5 +496,13 @@ du 2026-12-04 :
 - Export CSV des inscrits : l'adresse qui commence par - + = @ est exportée préfixée d'une apostrophe.
 - `layouts/standalone.blade.php` : une origine avec `/` final est écartée sans message.
 - `renderTrack()` appelle `ownsTest()` à chaque affichage, même quand l'adresse n'est pas rendue.
+- Revue r3 (2026-12-04) : sous-requêtes `LOWER(tests.visitor_email)` de la liste des inscrits sans
+  index fonctionnel ; `VerificationRateLimit::record()` non atomique ; message reCAPTCHA en anglais
+  en dur ; `btn btn-primary` sur la page de désinscription ; consentements (retirés compris) sans
+  durée de conservation ; reprise des consentements : langue `fr` et date de création supposées,
+  source différente de celle envoyée à HubSpot ; `gdpr:erase` ne touche pas les compteurs par IP ;
+  verrou de code sans plafond sur 24 h ; garde « compte plus large » dupliquée dans
+  `AdminUserController` ; closures de redirection (→ `Route::permanentRedirect`) ; `CLAUDE.md` ne dit
+  pas comment reporter une migration dans le dump à la main ; CHANGELOG.
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée

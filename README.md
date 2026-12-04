@@ -136,8 +136,11 @@ php artisan email:check-connections
 
 ### Maintenance
 ```bash
-# Nettoyer les vieux tests
+# Supprimer les tests expirés et purger les données personnelles expirées
 php artisan tests:clean [--dry-run] [--force]
+
+# Effacer toutes les données d'une adresse (droit à l'effacement) ; donne le lien HubSpot à effacer
+php artisan gdpr:erase personne@example.com [--dry-run]
 
 # Archiver les métriques
 php artisan metrics:archive [--date=YYYY-MM-DD]
@@ -213,7 +216,7 @@ routes/
 - ✅ Soft delete pour préserver l'historique
 - ✅ OAuth2 pour l'authentification admin
 - ✅ Validation stricte des entrées
-- ✅ Protection contre suppression en cascade
+- ✅ Supprimer un test supprime ses emails reçus (clé étrangère en cascade)
 - ✅ Sessions sécurisées en base de données
 - ✅ Tokens avec expiration automatique
 

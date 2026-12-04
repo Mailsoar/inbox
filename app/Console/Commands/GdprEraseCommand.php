@@ -59,6 +59,13 @@ class GdprEraseCommand extends Command
             }
         });
 
+        // Les tests purgés emportent leur hubspot_contact_id : on cherche aussi la fiche par adresse
+        try {
+            $hubspotIds = $hubspotIds->push($hubspot->contactIdFor($email))->filter()->unique()->values();
+        } catch (\Throwable $e) {
+            $this->warn('HubSpot injoignable : chercher la fiche à la main ('.$e->getMessage().').');
+        }
+
         foreach ($hubspotIds as $contactId) {
             $this->warn('Fiche HubSpot à effacer à la main : '.$hubspot->contactUrl((string) $contactId));
         }

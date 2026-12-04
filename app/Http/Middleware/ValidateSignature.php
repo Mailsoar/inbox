@@ -12,6 +12,9 @@ class ValidateSignature extends Middleware
      * @var array<int, string>
      */
     protected $except = [
+        // Le sélecteur de langue ajoute lang= à l'URL courante : sans cela, changer de langue sur
+        // la page de désinscription cassait la signature (revue de f9c3644)
+        'lang',
         // 'fbclid',
         // 'utm_campaign',
         // 'utm_content',

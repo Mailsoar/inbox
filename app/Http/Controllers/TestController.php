@@ -513,6 +513,10 @@ class TestController extends Controller
                 return back()->withErrors(['rate_limit' => $rateCheck['message']]);
             }
 
+            // Un seul code valable à la fois : les précédents expirent (revue de 433f0e9)
+            EmailVerification::where('email', $email)->whereNull('verified_at')
+                ->where('expires_at', '>', now())->update(['expires_at' => now()]);
+
             // Générer et envoyer le code
             $code = EmailVerification::generateCode();
             $verification = EmailVerification::create([
@@ -693,9 +697,7 @@ class TestController extends Controller
                 \Log::error('Erreur lors de la création du trusted device', [
                     'error' => $e->getMessage(),
                     'trace' => $e->getTraceAsString(),
-                    'email' => $email,
-                    'user_agent' => $request->userAgent(),
-                    'ip' => $request->ip(),
+
                 ]);
 
                 // Continuer sans le cookie en cas d'erreur
@@ -756,7 +758,7 @@ class TestController extends Controller
             });
 
         // Lien de désinscription, si l'adresse est inscrite aux emails marketing (T-013)
-        $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email) : null;
+        $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email, $language) : null;
 
         return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime', 'unsubscribeUrl'));
     }
@@ -816,17 +818,24 @@ class TestController extends Controller
     }
 
     /**
-     * Vérifier reCAPTCHA
-     */
-    /**
-     * Les deux clés : sans clé de site, la page ne charge pas le script et n'enverrait jamais de
-     * jeton ; sans secret, rien à vérifier (revue de 456bbc6).
+     * reCAPTCHA exigé dès qu'une clé est configurée. Les deux sont nécessaires : avec une seule,
+     * la vérification échoue et la demande est refusée (revue de 433f0e9) ; sans aucune, rien à
+     * vérifier.
      */
     private function recaptchaRequired(): bool
     {
-        return config('services.recaptcha.secret') && config('services.recaptcha.site_key');
+        $secret = (bool) config('services.recaptcha.secret');
+        $site = (bool) config('services.recaptcha.site_key');
+        if ($secret !== $site) {
+            // Une seule clé : configuration cassée, on refuse plutôt que de couper la protection
+            // en silence (revue de 433f0e9)
+            Log::error('reCAPTCHA half-configured: set both RECAPTCHA_SITE_KEY and RECAPTCHA_SECRET_KEY');
+        }
+
+        return $secret || $site;
     }
 
+    /** Vérifie le jeton auprès de Google ; toute erreur vaut refus. */
     private function verifyRecaptcha($token): array
     {
         try {

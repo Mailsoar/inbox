@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -289,7 +290,7 @@ class SpamAlertService
                     ['type' => 'mrkdwn', 'text' => "*Placement*\n{$placement}"],
                     ['type' => 'mrkdwn', 'text' => "*Score*\n{$score}"],
                     ['type' => 'mrkdwn', 'text' => "*Authentication*\n{$auth}"],
-                    ['type' => 'mrkdwn', 'text' => "*Marketing consent*\n".($test->marketing_consent ? 'Yes' : 'No')],
+                    ['type' => 'mrkdwn', 'text' => "*Marketing consent*\n".(MarketingConsent::isActiveFor($test->visitor_email) ? 'Yes' : 'No')],
                     ['type' => 'mrkdwn', 'text' => "*Language*\n{$language}"],
                 ]],
                 ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*By provider*\n".($providers ?: '—')]],

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\EmailVerification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -84,6 +85,28 @@ class VerificationCodeTest extends TestCase
             $this->assertStringNotContainsString('424242', $line);
             $this->assertStringNotContainsString('111111', $line);
         }
+    }
+
+    public function test_a_new_code_expires_the_previous_ones(): void
+    {
+        Mail::fake();
+        config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
+        $old = $this->pendingCode('111111');
+
+        $this->post('/my-tests', ['email' => 'alice@example.com'])->assertSessionHasNoErrors();
+
+        $this->submit('111111')->assertSessionHasErrors('code');
+        $this->assertNull($old->fresh()->verified_at);
+    }
+
+    public function test_half_configured_recaptcha_refuses_instead_of_switching_off(): void
+    {
+        Mail::fake();
+        config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => null]);
+        Http::fake(['*' => Http::response(['success' => false])]);
+
+        $this->post('/my-tests', ['email' => 'alice@example.com'])->assertSessionHasErrors('recaptcha');
+        $this->assertSame(0, EmailVerification::count());
     }
 
     public function test_a_new_code_lifts_the_lock_of_wrong_attempts(): void

@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\EmailAccount;
 use App\Models\EmailVerification;
+use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\UserPreference;
+use App\Models\VerificationRateLimit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -24,6 +28,14 @@ class GdprEraseTest extends TestCase
         EmailVerification::create(['email' => $email, 'code' => '123456', 'ip_address' => '203.0.113.1', 'expires_at' => now()->addHour()]);
         TrustedDevice::create(['email' => $email, 'token' => str_repeat($suffix[0], 64), 'ip_address' => '203.0.113.1', 'last_used_at' => now(), 'session_started_at' => now(), 'expires_at' => now()->addDay()]);
         UserPreference::create(['email' => $email, 'language' => 'fr']);
+        MarketingConsent::record($email, 'fr', '203.0.113.1');
+        VerificationRateLimit::create(['type' => 'test_email', 'identifier' => strtolower($email), 'attempts' => 1, 'reset_at' => now()->endOfDay()]);
+        $account = EmailAccount::firstOrCreate(['email' => 'seed@example.org'], ['provider' => 'imap', 'is_active' => true]);
+        DB::table('test_results')->insert([
+            'test_id' => Test::where('unique_id', 'MS-ER'.$suffix)->value('id'), 'email_account_id' => $account->id,
+            'placement' => 'inbox', 'subject' => 's', 'from_email' => 'f@example.org', 'folder_name' => 'INBOX',
+            'size_bytes' => 1, 'raw_headers' => 'X: y', 'email_date' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
     }
 
     public function test_everything_kept_for_an_address_is_erased(): void
@@ -40,7 +52,12 @@ class GdprEraseTest extends TestCase
         $this->assertSame(0, TrustedDevice::where('email', 'Alice@Example.com')->count());
         $this->assertSame(0, UserPreference::where('email', 'Alice@Example.com')->count());
 
+        $this->assertSame(0, MarketingConsent::where('email', 'alice@example.com')->count());
+        $this->assertSame(0, VerificationRateLimit::where('identifier', 'alice@example.com')->count());
+        $this->assertSame(1, DB::table('test_results')->count());   // celui de bob
+
         $this->assertSame(1, Test::where('visitor_email', 'bob@example.com')->count());
+        $this->assertSame(1, MarketingConsent::where('email', 'bob@example.com')->count());
         $this->assertSame(1, TrustedDevice::where('email', 'bob@example.com')->count());
     }
 

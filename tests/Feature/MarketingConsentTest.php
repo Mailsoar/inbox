@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\WithdrawMarketingConsentJob;
 use App\Models\AdminUser;
 use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\HubSpotLeadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -38,12 +40,26 @@ class MarketingConsentTest extends TestCase
     public function test_confirming_withdraws_the_consent_here_and_in_hubspot(): void
     {
         MarketingConsent::record('Alice@Example.com', 'fr', '203.0.113.1');
-        $this->mock(HubSpotLeadService::class)->shouldReceive('withdrawMarketingConsent')->once()->with('alice@example.com');
+        Queue::fake();
 
         $this->post(MarketingConsent::unsubscribeUrl('alice@example.com'))->assertOk();
 
+        Queue::assertPushed(WithdrawMarketingConsentJob::class, fn ($job) => $job->email === 'alice@example.com');
+
         $this->assertFalse(MarketingConsent::isActiveFor('alice@example.com'));
         $this->assertNotNull(MarketingConsent::where('email', 'alice@example.com')->value('withdrawn_at'));
+    }
+
+    public function test_the_withdrawal_job_updates_hubspot_unless_consent_was_given_again(): void
+    {
+        $consent = MarketingConsent::record('alice@example.com', 'fr', '203.0.113.1');
+        $consent->update(['withdrawn_at' => now()]);
+        $this->mock(HubSpotLeadService::class)->shouldReceive('withdrawMarketingConsent')->once()->with('alice@example.com');
+        app()->call([new WithdrawMarketingConsentJob('alice@example.com'), 'handle']);
+
+        MarketingConsent::record('alice@example.com', 'fr', '203.0.113.1', verifiedOwner: true);
+        $this->mock(HubSpotLeadService::class)->shouldNotReceive('withdrawMarketingConsent');
+        app()->call([new WithdrawMarketingConsentJob('alice@example.com'), 'handle']);
     }
 
     public function test_a_new_consent_after_withdrawal_reactivates_with_new_proof(): void
@@ -52,11 +68,29 @@ class MarketingConsentTest extends TestCase
         $first->update(['withdrawn_at' => now()]);
 
         $this->travel(1)->days();
-        $again = MarketingConsent::record('alice@example.com', 'en', '203.0.113.9');
+        $again = MarketingConsent::record('alice@example.com', 'en', '203.0.113.9', verifiedOwner: true);
 
         $this->assertTrue(MarketingConsent::isActiveFor('alice@example.com'));
         $this->assertSame('en', $again->language);
         $this->assertSame(1, MarketingConsent::count());
+    }
+
+    public function test_a_third_party_cannot_undo_a_withdrawal(): void
+    {
+        MarketingConsent::record('alice@example.com', 'fr', '203.0.113.1')->update(['withdrawn_at' => now()]);
+
+        MarketingConsent::record('alice@example.com', 'fr', '198.51.100.66');
+
+        $this->assertFalse(MarketingConsent::isActiveFor('alice@example.com'));
+    }
+
+    public function test_the_unsubscribe_page_follows_the_link_language_and_the_switcher(): void
+    {
+        MarketingConsent::record('alice@example.com', 'en', '203.0.113.1');
+        $url = MarketingConsent::unsubscribeUrl('alice@example.com', 'en');
+
+        $this->get($url)->assertOk()->assertSee(__('messages.unsubscribe.button', [], 'en'));
+        $this->get(str_replace('lang=en', 'lang=fr', $url))->assertOk()->assertSee(__('messages.unsubscribe.button', [], 'fr'));
     }
 
     public function test_an_active_consent_keeps_its_original_proof(): void

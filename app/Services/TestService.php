@@ -41,7 +41,9 @@ class TestService
 
             // Preuve du consentement, gardée hors des tests purgés après 7 jours (T-013)
             if ($consent) {
-                MarketingConsent::record($test->visitor_email, $test->language, $test->visitor_ip);
+                MarketingConsent::record($test->visitor_email, $test->language, $test->visitor_ip,
+                    verifiedOwner: session('verified_email') !== null
+                        && mb_strtolower(session('verified_email')) === mb_strtolower($test->visitor_email));
             }
 
             // Sélectionner les comptes email selon l'audience

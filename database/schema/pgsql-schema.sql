@@ -2133,6 +2133,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 49	2026_12_03_120000_update_gmx_and_add_proton_providers	23
 50	2026_12_04_120000_add_test_id_foreign_key_to_test_results	24
 51	2026_12_04_130000_create_marketing_consents_table	25
+52	2026_12_04_140000_reset_shared_rate_limit_rows	26
 \.
 
 
@@ -2140,7 +2141,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 51, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 52, true);
 
 
 --
