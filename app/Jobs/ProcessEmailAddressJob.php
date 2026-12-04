@@ -7,6 +7,7 @@ use App\Models\Test;
 use App\Models\TestResult;
 use App\Services\EmailAuthenticationParser;
 use App\Services\EmailServiceFactory;
+use App\Services\EmailServices\MailboxUnavailableException;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -229,50 +230,48 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Search for all test IDs in one IMAP operation
+     * Cherche les emails de tous les tests en attente en une seule session (T-047). Une boîte
+     * injoignable est enregistrée comme erreur sur le compte et sur chaque test, pas comme
+     * « rien reçu » (T-044) ; le relevé suivant réessaie.
      */
     protected function searchForAllTestIds($tests)
     {
+        $pivot = DB::table('test_email_accounts')
+            ->whereIn('test_id', $tests->pluck('id'))
+            ->where('email_account_id', $this->emailAccount->id);
+
         try {
-            $service = EmailServiceFactory::make($this->emailAccount);
-            $foundEmails = [];
+            $foundEmails = EmailServiceFactory::make($this->emailAccount)->searchForTests($tests);
+        } catch (MailboxUnavailableException $e) {
+            $error = mb_substr($e->getMessage(), 0, 255);
 
-            foreach ($tests as $test) {
-                Log::debug('[ProcessEmailAddress] Searching for test', [
-                    'account' => $this->emailAccount->email,
-                    'test_id' => $test->unique_id,
-                ]);
-
-                // Pass the test object to the service for proper date filtering
-                $results = $service->searchByUniqueId($test->unique_id, $test);
-
-                if (! empty($results)) {
-                    $foundEmails[$test->unique_id] = $results[0]; // Take first result
-
-                    Log::info('[ProcessEmailAddress] Found email for test', [
-                        'account' => $this->emailAccount->email,
-                        'test_id' => $test->unique_id,
-                        'placement' => $results[0]['placement'] ?? 'unknown',
-                    ]);
-                }
-
-                // Update last_checked_at regardless of result
-                DB::table('test_email_accounts')
-                    ->where('test_id', $test->id)
-                    ->where('email_account_id', $this->emailAccount->id)
-                    ->update(['last_checked_at' => now()]);
-            }
-
-            return $foundEmails;
-
-        } catch (\Exception $e) {
-            Log::error('[ProcessEmailAddress] Error during IMAP search', [
-                'account' => $this->emailAccount->email,
-                'error' => $e->getMessage(),
+            Log::warning('[ProcessEmailAddress] Boîte injoignable', [
+                'account_id' => $this->emailAccount->id,
+                'auth_failure' => $e->authFailure,
+                'error' => $error,
             ]);
+
+            $this->emailAccount->forceFill([
+                'connection_status' => $e->authFailure ? 'failed' : 'error',
+                'connection_error' => $error,
+                'last_connection_check' => now(),
+            ])->save();
+            $pivot->update(['last_checked_at' => now(), 'check_error' => $error]);
 
             return [];
         }
+
+        $pivot->update(['last_checked_at' => now(), 'check_error' => null]);
+
+        if ($this->emailAccount->connection_status !== 'success') {
+            $this->emailAccount->forceFill([
+                'connection_status' => 'success',
+                'connection_error' => null,
+                'last_connection_check' => now(),
+            ])->save();
+        }
+
+        return $foundEmails;
     }
 
     /**

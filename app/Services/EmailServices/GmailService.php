@@ -2,162 +2,151 @@
 
 namespace App\Services\EmailServices;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class GmailService extends BaseEmailService
 {
+    private const CONNECT_TIMEOUT = 5;
+
+    private const TIMEOUT = 15;
+
     /**
-     * Search emails by unique ID
+     * Cherche l'email de chaque test : un jeton, une requête de recherche par test.
+     *
+     * @return array<string, array> unique_id => email trouvé
+     *
+     * @throws MailboxUnavailableException jeton refusé, quota, panne de l'API (T-044)
+     */
+    public function searchForTests(iterable $tests): array
+    {
+        $labelQuery = $this->mappedLabelQuery();
+        if ($labelQuery === null) {
+            Log::warning('Gmail: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
+
+            return [];
+        }
+
+        $token = $this->accessToken();
+        $found = [];
+        foreach ($tests as $test) {
+            $query = '(subject:'.$test->unique_id.' OR '.$test->unique_id.') '.$labelQuery;
+            $list = $this->api($token, 'messages', ['q' => $query, 'maxResults' => 5]);
+
+            foreach ($list['messages'] ?? [] as $message) {
+                $full = $this->api($token, 'messages/'.$message['id']);
+                $email = $this->parseGmailMessage($full);
+                $email['placement'] = $this->placementFromLabels($full['labelIds'] ?? []);
+                $found[$test->unique_id] = $email;
+                break;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Search emails by unique ID ([] when nothing is found or the mailbox is unavailable)
      */
     public function searchByUniqueId(string $uniqueId, $test = null): array
     {
         try {
-            $this->ensureValidToken();
-            $tokenString = $this->getAccessToken();
+            $found = $this->searchForTests([$test ?? (object) ['unique_id' => $uniqueId]]);
+        } catch (MailboxUnavailableException $e) {
+            Log::warning('Gmail: boîte injoignable', ['account_id' => $this->account->id, 'error' => $e->getMessage()]);
 
-            if (! $tokenString) {
-                throw new \Exception('No access token available');
-            }
-
-            // The token might be a JSON string or just the access token
-            $accessToken = null;
-            if (is_string($tokenString)) {
-                // Try to decode as JSON first
-                $decoded = json_decode($tokenString, true);
-                if (json_last_error() === JSON_ERROR_NONE && isset($decoded['access_token'])) {
-                    $accessToken = $decoded['access_token'];
-                } else {
-                    // It's probably just the token string
-                    $accessToken = $tokenString;
-                }
-            }
-
-            if (! $accessToken) {
-                return [];
-            }
-
-            $emails = [];
-
-            // Build search query based on mapped folders only
-            // Gmail uses labels, so we need to translate folder names to label queries
-            $labelQueries = [];
-
-            // Get mapped folders from database
-            $mappedFolders = $this->account->folderMappings()
-                ->whereIn('folder_type', ['inbox', 'spam', 'additional_inbox'])
-                ->get();
-
-            if ($mappedFolders->isEmpty()) {
-                // No mappings - don't search
-                error_log("No folder mappings for Gmail account: {$this->account->email}");
-
-                return [];
-            }
-
-            // Build label query based on mapped folders
-            foreach ($mappedFolders as $mapping) {
-                $folderName = $mapping->folder_name;
-
-                // Translate folder names to Gmail labels
-                if (stripos($folderName, 'SPAM') !== false) {
-                    $labelQueries[] = 'in:spam';
-                } elseif (stripos($folderName, 'Updates') !== false) {
-                    $labelQueries[] = 'category:updates';
-                } elseif (stripos($folderName, 'Promotions') !== false) {
-                    $labelQueries[] = 'category:promotions';
-                } elseif (stripos($folderName, 'Social') !== false) {
-                    $labelQueries[] = 'category:social';
-                } elseif (stripos($folderName, 'Forums') !== false) {
-                    $labelQueries[] = 'category:forums';
-                } elseif (stripos($folderName, 'INBOX') !== false && ! stripos($folderName, '(')) {
-                    // Plain INBOX (not a category)
-                    $labelQueries[] = 'in:inbox';
-                }
-            }
-
-            // Combine with unique ID search
-            if (empty($labelQueries)) {
-                return [];
-            }
-
-            // Search in all mapped labels/folders
-            $labelQuery = '('.implode(' OR ', $labelQueries).')';
-            // Try searching in subject and body explicitly
-            $query = '(subject:'.$uniqueId.' OR '.$uniqueId.') '.$labelQuery;
-
-            $url = 'https://www.googleapis.com/gmail/v1/users/me/messages?q='.urlencode($query).'&maxResults=50';
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer '.$accessToken,
-                'Accept: application/json',
-            ]);
-
-            $response = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode !== 200) {
-                Log::error("Gmail API error for {$this->account->email}", [
-                    'httpCode' => $httpCode,
-                    'response' => substr($response, 0, 500),
-                ]);
-
-                return [];
-            }
-
-            $data = json_decode($response, true);
-            $messages = $data['messages'] ?? [];
-
-            foreach ($messages as $message) {
-                $messageId = $message['id'];
-
-                // Get full message
-                $url = 'https://www.googleapis.com/gmail/v1/users/me/messages/'.$messageId;
-
-                $ch = curl_init();
-                curl_setopt($ch, CURLOPT_URL, $url);
-                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                    'Authorization: Bearer '.$accessToken,
-                    'Accept: application/json',
-                ]);
-
-                $response = curl_exec($ch);
-                $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
-
-                if ($httpCode === 200) {
-                    $fullMessage = json_decode($response, true);
-                    $email = $this->parseGmailMessage($fullMessage);
-
-                    // Determine placement based on labels
-                    $labels = $fullMessage['labelIds'] ?? [];
-
-                    if (in_array('SPAM', $labels)) {
-                        $email['placement'] = 'spam';
-                    } elseif (in_array('CATEGORY_PROMOTIONS', $labels)) {
-                        $email['placement'] = 'promotions';
-                    } elseif (in_array('CATEGORY_UPDATES', $labels)) {
-                        $email['placement'] = 'updates';
-                    } elseif (in_array('CATEGORY_FORUMS', $labels)) {
-                        $email['placement'] = 'forums';
-                    } elseif (in_array('CATEGORY_SOCIAL', $labels)) {
-                        $email['placement'] = 'social';
-                    } else {
-                        $email['placement'] = 'inbox';
-                    }
-
-                    $emails[] = $email;
-                }
-            }
-
-            return $emails;
-        } catch (\Exception $e) {
             return [];
         }
+
+        return isset($found[$uniqueId]) ? [$found[$uniqueId]] : [];
+    }
+
+    /** Requête de libellés des dossiers mappés, ou null sans mapping exploitable. */
+    private function mappedLabelQuery(): ?string
+    {
+        $labels = [];
+        $mappings = $this->account->folderMappings()
+            ->whereIn('folder_type', ['inbox', 'spam', 'additional_inbox'])
+            ->get();
+
+        foreach ($mappings as $mapping) {
+            $folderName = $mapping->folder_name;
+
+            if (stripos($folderName, 'SPAM') !== false) {
+                $labels[] = 'in:spam';
+            } elseif (stripos($folderName, 'Updates') !== false) {
+                $labels[] = 'category:updates';
+            } elseif (stripos($folderName, 'Promotions') !== false) {
+                $labels[] = 'category:promotions';
+            } elseif (stripos($folderName, 'Social') !== false) {
+                $labels[] = 'category:social';
+            } elseif (stripos($folderName, 'Forums') !== false) {
+                $labels[] = 'category:forums';
+            } elseif (stripos($folderName, 'INBOX') !== false && ! stripos($folderName, '(')) {
+                $labels[] = 'in:inbox';
+            }
+        }
+
+        return $labels === [] ? null : '('.implode(' OR ', array_unique($labels)).')';
+    }
+
+    private function placementFromLabels(array $labels): string
+    {
+        return match (true) {
+            in_array('SPAM', $labels) => 'spam',
+            in_array('CATEGORY_PROMOTIONS', $labels) => 'promotions',
+            in_array('CATEGORY_UPDATES', $labels) => 'updates',
+            in_array('CATEGORY_FORUMS', $labels) => 'forums',
+            in_array('CATEGORY_SOCIAL', $labels) => 'social',
+            default => 'inbox',
+        };
+    }
+
+    /**
+     * Jeton d'accès valide (le jeton stocké peut être le JSON complet de Google ou le jeton seul).
+     *
+     * @throws MailboxUnavailableException
+     */
+    private function accessToken(): string
+    {
+        $this->ensureValidToken();
+
+        $stored = $this->getAccessToken();
+        $decoded = is_string($stored) ? json_decode($stored, true) : null;
+        $token = is_array($decoded) ? ($decoded['access_token'] ?? null) : $stored;
+
+        if (! is_string($token) || $token === '') {
+            throw new MailboxUnavailableException('Aucun jeton Gmail', authFailure: true);
+        }
+
+        return $token;
+    }
+
+    /**
+     * Appel GET de l'API Gmail, borné dans le temps (T-046).
+     *
+     * @throws MailboxUnavailableException jeton refusé (401, 403 hors quota), quota (429), panne
+     */
+    private function api(string $token, string $path, array $query = []): array
+    {
+        try {
+            $response = Http::withToken($token)->acceptJson()
+                ->connectTimeout(self::CONNECT_TIMEOUT)->timeout(self::TIMEOUT)
+                ->get('https://gmail.googleapis.com/gmail/v1/users/me/'.$path, $query);
+        } catch (ConnectionException $e) {
+            throw new MailboxUnavailableException('API Gmail injoignable : '.$e->getMessage(), previous: $e);
+        }
+
+        if ($response->successful()) {
+            return $response->json() ?? [];
+        }
+
+        $reason = (string) $response->json('error.errors.0.reason', '');
+        $auth = $response->status() === 401
+            || ($response->status() === 403 && ! str_contains(strtolower($reason), 'ratelimit'));
+
+        throw new MailboxUnavailableException("API Gmail : HTTP {$response->status()}".($reason ? " ({$reason})" : ''), $auth);
     }
 
     /**
@@ -166,46 +155,8 @@ class GmailService extends BaseEmailService
     public function getEmail(string $messageId): ?array
     {
         try {
-            $this->ensureValidToken();
-            $tokenString = $this->getAccessToken();
-
-            // The token might be a JSON string or just the access token
-            $accessToken = null;
-            if (is_string($tokenString)) {
-                $decoded = json_decode($tokenString, true);
-                if (json_last_error() === JSON_ERROR_NONE && isset($decoded['access_token'])) {
-                    $accessToken = $decoded['access_token'];
-                } else {
-                    $accessToken = $tokenString;
-                }
-            }
-
-            if (! $accessToken) {
-                return null;
-            }
-
-            $url = 'https://www.googleapis.com/gmail/v1/users/me/messages/'.$messageId;
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer '.$accessToken,
-                'Accept: application/json',
-            ]);
-
-            $response = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode === 200) {
-                $message = json_decode($response, true);
-
-                return $this->parseGmailMessage($message);
-            }
-
-            return null;
-        } catch (\Exception $e) {
+            return $this->parseGmailMessage($this->api($this->accessToken(), 'messages/'.$messageId));
+        } catch (MailboxUnavailableException) {
             return null;
         }
     }
@@ -216,55 +167,15 @@ class GmailService extends BaseEmailService
     public function getRawHeaders(string $messageId): ?string
     {
         try {
-            $this->ensureValidToken();
-            $tokenString = $this->getAccessToken();
-
-            // The token might be a JSON string or just the access token
-            $accessToken = null;
-            if (is_string($tokenString)) {
-                $decoded = json_decode($tokenString, true);
-                if (json_last_error() === JSON_ERROR_NONE && isset($decoded['access_token'])) {
-                    $accessToken = $decoded['access_token'];
-                } else {
-                    $accessToken = $tokenString;
-                }
-            }
-
-            if (! $accessToken) {
-                return null;
-            }
-
-            $url = 'https://www.googleapis.com/gmail/v1/users/me/messages/'.$messageId.'?format=RAW';
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer '.$accessToken,
-                'Accept: application/json',
-            ]);
-
-            $response = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode === 200) {
-                $message = json_decode($response, true);
-                $rawData = base64_decode(str_replace(['-', '_'], ['+', '/'], $message['raw'] ?? ''));
-
-                // Extract headers from raw message
-                $headerEnd = strpos($rawData, "\r\n\r\n");
-                if ($headerEnd !== false) {
-                    return substr($rawData, 0, $headerEnd);
-                }
-
-                return $rawData;
-            }
-
-            return null;
-        } catch (\Exception $e) {
+            $message = $this->api($this->accessToken(), 'messages/'.$messageId, ['format' => 'raw']);
+        } catch (MailboxUnavailableException) {
             return null;
         }
+
+        $rawData = base64_decode(str_replace(['-', '_'], ['+', '/'], $message['raw'] ?? ''));
+        $headerEnd = strpos($rawData, "\r\n\r\n");
+
+        return $headerEnd !== false ? substr($rawData, 0, $headerEnd) : $rawData;
     }
 
     /**
@@ -372,67 +283,24 @@ class GmailService extends BaseEmailService
     }
 
     /**
-     * Test the connection to Gmail
+     * Test the connection
      */
     public function testConnection(): array
     {
         try {
-            $this->ensureValidToken();
-            $tokenString = $this->getAccessToken();
-
-            if (! $tokenString) {
-                return ['status' => false, 'message' => 'No access token'];
-            }
-
-            // The token might be a JSON string or just the access token
-            $accessToken = null;
-            if (is_string($tokenString)) {
-                // Try to decode as JSON first
-                $decoded = json_decode($tokenString, true);
-                if (json_last_error() === JSON_ERROR_NONE && isset($decoded['access_token'])) {
-                    $accessToken = $decoded['access_token'];
-                } else {
-                    // It's probably just the token string
-                    $accessToken = $tokenString;
-                }
-            }
-
-            if (! $accessToken) {
-                return ['status' => false, 'message' => 'No access token'];
-            }
-
-            // Test API connection
-            $url = 'https://www.googleapis.com/gmail/v1/users/me/profile';
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer '.$accessToken,
-                'Accept: application/json',
-            ]);
-
-            $response = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode === 200) {
-                $profile = json_decode($response, true);
-
-                return [
-                    'status' => true,
-                    'message' => 'Connected to Gmail',
-                    'details' => [
-                        'email' => $profile['emailAddress'] ?? '',
-                        'messages' => $profile['messagesTotal'] ?? 0,
-                    ],
-                ];
-            }
-
-            return ['status' => false, 'message' => 'Failed to connect to Gmail'];
-        } catch (\Exception $e) {
+            $profile = $this->api($this->accessToken(), 'profile');
+        } catch (MailboxUnavailableException $e) {
             return ['status' => false, 'message' => $e->getMessage()];
         }
+
+        return [
+            'status' => true,
+            'message' => 'Connected to Gmail',
+            'details' => [
+                'email' => $profile['emailAddress'] ?? '',
+                'messages' => $profile['messagesTotal'] ?? 0,
+            ],
+        ];
     }
 
     /**
@@ -441,14 +309,7 @@ class GmailService extends BaseEmailService
     public function getEmailsFromFolder(string $folderName, int $limit = 10): array
     {
         try {
-            $this->ensureValidToken();
-            $accessToken = $this->getAccessToken();
-
-            if (! $accessToken) {
-                Log::error('Gmail: No access token available for getEmailsFromFolder');
-
-                return [];
-            }
+            $accessToken = $this->accessToken();
 
             // Map folder names to Gmail labels
             $labelMap = [
@@ -469,12 +330,6 @@ class GmailService extends BaseEmailService
 
             $label = $labelMap[$folderName] ?? $folderName;
 
-            Log::info('Gmail: Fetching emails from folder', [
-                'folder_name' => $folderName,
-                'label' => $label,
-                'limit' => $limit,
-            ]);
-
             // Build query based on label
             $query = '';
             if ($label === 'INBOX') {
@@ -493,90 +348,17 @@ class GmailService extends BaseEmailService
                 $query = 'label:'.$label;
             }
 
-            // Get message list
-            $url = 'https://www.googleapis.com/gmail/v1/users/me/messages?'.http_build_query([
-                'q' => $query,
-                'maxResults' => $limit,
-            ]);
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Authorization: Bearer '.$accessToken,
-                'Accept: application/json',
-            ]);
-
-            $response = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
-
-            if ($httpCode !== 200) {
-                Log::error('Gmail: Failed to fetch messages', [
-                    'http_code' => $httpCode,
-                    'response' => $response,
-                ]);
-
-                return [];
-            }
-
-            $data = json_decode($response, true);
-            $messages = $data['messages'] ?? [];
-
-            Log::info('Gmail: Messages found', [
-                'count' => count($messages),
-                'folder' => $folderName,
-            ]);
-
+            $data = $this->api($accessToken, 'messages', ['q' => $query, 'maxResults' => $limit]);
             $emails = [];
 
-            // Fetch details for each message
-            foreach ($messages as $msg) {
-                try {
-                    $messageId = $msg['id'];
-
-                    // Get full message details
-                    $url = "https://www.googleapis.com/gmail/v1/users/me/messages/{$messageId}";
-
-                    $ch = curl_init();
-                    curl_setopt($ch, CURLOPT_URL, $url);
-                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                        'Authorization: Bearer '.$accessToken,
-                        'Accept: application/json',
-                    ]);
-
-                    $response = curl_exec($ch);
-                    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                    curl_close($ch);
-
-                    if ($httpCode === 200) {
-                        $message = json_decode($response, true);
-                        $parsed = $this->parseGmailMessage($message);
-                        $parsed['id'] = $messageId;
-                        $parsed['uid'] = $messageId;
-                        $parsed['folder'] = $folderName;
-
-                        // Get raw headers if possible
-                        $headers = $this->extractHeadersFromGmailMessage($message);
-                        $parsed['headers'] = $headers;
-
-                        $emails[] = $parsed;
-
-                        Log::info('Gmail: Email parsed', [
-                            'id' => $messageId,
-                            'subject' => substr($parsed['subject'] ?? '', 0, 50),
-                            'has_headers' => ! empty($headers),
-                        ]);
-                    }
-                } catch (\Exception $e) {
-                    Log::error('Gmail: Error parsing message', [
-                        'message_id' => $messageId ?? 'unknown',
-                        'error' => $e->getMessage(),
-                    ]);
-
-                    continue;
-                }
+            foreach ($data['messages'] ?? [] as $msg) {
+                $message = $this->api($accessToken, 'messages/'.$msg['id']);
+                $parsed = $this->parseGmailMessage($message);
+                $parsed['id'] = $msg['id'];
+                $parsed['uid'] = $msg['id'];
+                $parsed['folder'] = $folderName;
+                $parsed['headers'] = $this->extractHeadersFromGmailMessage($message);
+                $emails[] = $parsed;
             }
 
             return $emails;

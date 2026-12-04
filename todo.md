@@ -186,15 +186,15 @@ business-rules-scope-reviewer (audit du 2026-12-04), non revérifié.
 
 - Verifier : manuel : une seule règle de placement (dénominateur, catégories comptées inbox) utilisée par le score, les barres, le titre et l'alerte
 
-## T-044 [BLOQUANT][boîtes] Une panne du fournisseur se lit « email non reçu »
+## T-044 [NORMAL][boîtes] Une boîte injoignable s'affiche encore « non reçue » et compte dans le score
 
-`BaseEmailService.php:32` ignore le retour de `ensureValidToken` ; la recherche Gmail rend `[]` sur
-toute erreur HTTP ou exception, sans log (`GmailService.php:104-110,164-166`), comme Outlook (`:579-581`),
-Yahoo (`:107-109`) et GenericImap (`:114-116`). Un jeton révoqué ou une panne donne « non reçu » pour
-cette boîte à chaque test, sans changer `connection_status`. Rapporté par mailbox-integration-reviewer,
-revérifié le 2026-12-04 pour `BaseEmailService.php:32`.
+Depuis le lot 4, le relevé lève `MailboxUnavailableException` et le job l'enregistre (pivot
+`test_email_accounts.check_error`, `connection_status` du compte). Reste l'affichage : la page de
+résultats et `TestController::status` montrent toujours « non reçu » pour une boîte dont le dernier
+relevé a échoué, et le score la compte comme non délivrée. À traiter avec le service de placement unique
+(T-040).
 
-- Verifier : manuel : `searchByUniqueId` lève-t-il une exception typée (authentification / transitoire) que le job enregistre comme erreur ?
+- Verifier : `grep -rc check_error app/Http resources/views | grep -v ':0' | wc -l` (0 = ouvert)
 
 ## T-045 [NORMAL][boîtes] Un test ne peut plus se terminer si une boîte est désactivée ou si une écriture échoue à mi-chemin
 
@@ -209,25 +209,14 @@ reprises, erreur avalée). Rapporté par mailbox-integration-reviewer (audit du 
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
-- appels curl Gmail sans `CURLOPT_TIMEOUT`/`CONNECTTIMEOUT`, 429 non géré ;
 - les callbacks OAuth (`OAuthController.php:107,264`) écrasent le refresh token par null s'il est omis ;
 - aucun verrou autour du rafraîchissement Microsoft (`OAuthTokenService.php:99`), quatre chemins concurrents ;
 - `microsoft:repair-accounts` marque `success` sans tester IMAP (`RepairMicrosoftAccounts.php:70`) ;
 - `email:check-connections` garde `failed` même si le rafraîchissement Gmail réussit (`:102`) ;
-- Outlook ne se déconnecte pas sur ses chemins d'erreur (`OutlookService.php:499,579`) ;
+- Outlook ne se déconnecte pas sur les chemins d'erreur hors recherche (`getEmail`, `getEmailsFromFolder`) ;
 - traduction des dossiers Gmail par sous-chaîne : une boîte additionnelle non reconnue n'est jamais cherchée.
 
-- Verifier : `grep -c CURLOPT_TIMEOUT app/Services/EmailServices/GmailService.php` (0 = ouvert pour la première puce ; les autres : manuel)
-
-## T-047 [BLOQUANT][perf] Une session IMAP par test en attente : N tests simultanés = N connexions par relevé
-
-`ProcessEmailAddressJob.php:237-244` appelle `searchByUniqueId` une fois par test en attente, et chaque
-appel ouvre puis ferme sa session (`GenericImapService.php:48,110` ; Outlook recrée son client et
-`ensureValidToken` ajoute une session de test). 5 tests qui se chevauchent sur une boîte Outlook ≈
-300 à 600 sessions/h contre `max_connections_per_hour=60`. Indépendant de T-019. Rapporté par
-laravel-performance-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : manuel : le job ouvre-t-il une seule connexion par compte pour tous ses tests ?
+- Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
 
 ## T-048 [BLOQUANT][perf] `getRealProvider()` sans cache, appelé sur la page publique et à chaque poll de 4 s
 

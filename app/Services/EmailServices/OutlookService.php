@@ -435,60 +435,6 @@ class OutlookService extends BaseEmailService
     }
 
     /**
-     * Search for emails by unique ID
-     */
-    public function searchByUniqueId(string $uniqueId, $test = null): array
-    {
-        try {
-            $this->connect();
-
-            if (! $test) {
-                $test = Test::where('unique_id', $uniqueId)->first();
-            }
-            $since = $this->searchSince($test);
-
-            // Dossiers mappés seulement : sans mapping, on ne cherche pas
-            $folders = $this->mappedFolders();
-            if ($folders === []) {
-                \Log::warning('Outlook: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
-                $this->disconnect();
-
-                return [];
-            }
-
-            $results = [];
-            foreach (array_keys($folders) as $folderName) {
-                try {
-                    $folder = $this->client->getFolder($folderName);
-                    if (! $folder) {
-                        continue;
-                    }
-
-                    $message = $this->findTestMessage($folder, $uniqueId, $since);
-                    if ($message) {
-                        $email = $this->parseImapMessage($message);
-                        $email['placement'] = $this->determinePlacement($folderName);
-                        $email['folder'] = $folderName;
-                        $results[] = $email;
-                        break;
-                    }
-                } catch (\Exception $e) {
-                    \Log::debug("Outlook: erreur de recherche dans {$folderName}: ".$e->getMessage());
-                }
-            }
-
-            $this->disconnect();
-
-            return $results;
-
-        } catch (\Exception $e) {
-            \Log::error('Outlook searchByUniqueId error: '.$e->getMessage());
-
-            return [];
-        }
-    }
-
-    /**
      * Get email details by message ID
      */
     public function getEmail(string $messageId): ?array
@@ -779,5 +725,10 @@ class OutlookService extends BaseEmailService
         } catch (\Exception $e) {
             \Log::error("Outlook: Fallback search failed in {$folderName}: ".$e->getMessage());
         }
+    }
+
+    protected function parseFoundMessage($message): array
+    {
+        return $this->parseImapMessage($message);
     }
 }

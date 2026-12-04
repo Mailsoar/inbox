@@ -1,0 +1,165 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ProcessEmailAddressJob;
+use App\Models\EmailAccount;
+use App\Models\EmailProvider;
+use App\Models\Test;
+use App\Services\EmailServiceFactory;
+use App\Services\EmailServices\EmailServiceInterface;
+use App\Services\EmailServices\GmailService;
+use App\Services\EmailServices\MailboxUnavailableException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+/**
+ * Relevé d'une boîte : une session pour tous les tests en attente (T-047), une panne enregistrée
+ * comme erreur et non comme « rien reçu » (T-044), appels Gmail bornés et typés (T-046).
+ */
+class MailboxCheckTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private EmailAccount $account;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+        $this->account = EmailAccount::create([
+            'email' => 'box@example.com', 'provider' => 'yahoo', 'is_active' => true, 'connection_status' => 'success',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        EmailServiceFactory::resolveUsing(null);
+        parent::tearDown();
+    }
+
+    private function pendingTest(string $id): Test
+    {
+        $test = Test::create([
+            'unique_id' => $id, 'visitor_email' => 'alice@example.com', 'visitor_ip' => '203.0.113.1',
+            'status' => 'in_progress', 'expected_emails' => 1,
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7),
+        ]);
+        $test->emailAccounts()->attach($this->account->id, ['email_received' => false]);
+
+        return $test;
+    }
+
+    private function serviceDoing(\Closure $search): EmailServiceInterface
+    {
+        $service = \Mockery::mock(EmailServiceInterface::class);
+        $service->shouldReceive('searchForTests')->andReturnUsing($search);
+        $service->shouldNotReceive('searchByUniqueId');
+        EmailServiceFactory::resolveUsing(fn () => $service);
+
+        return $service;
+    }
+
+    public function test_all_pending_tests_of_a_box_are_searched_in_one_call(): void
+    {
+        $this->pendingTest('MS-ONE001');
+        $this->pendingTest('MS-TWO002');
+        $calls = [];
+        $this->serviceDoing(function ($tests) use (&$calls) {
+            $calls[] = collect($tests)->pluck('unique_id')->sort()->values()->all();
+
+            return ['MS-TWO002' => [
+                'subject' => 'Test MS-TWO002', 'from' => 'sender@example.org', 'placement' => 'spam',
+                'folder' => 'Bulk', 'headers' => 'X: y', 'date' => now()->toDateTimeString(),
+            ]];
+        });
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $this->assertSame([['MS-ONE001', 'MS-TWO002']], $calls);
+        $this->assertSame('spam', DB::table('test_results')->value('placement'));
+        $this->assertSame(2, DB::table('test_email_accounts')->whereNotNull('last_checked_at')->count());
+    }
+
+    public function test_an_unavailable_box_is_recorded_as_an_error_not_as_nothing_received(): void
+    {
+        $test = $this->pendingTest('MS-ERR001');
+        $this->serviceDoing(fn () => throw new MailboxUnavailableException('Authentification refusée : bad token', authFailure: true));
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $pivot = DB::table('test_email_accounts')->where('test_id', $test->id)->first();
+        $this->assertFalse((bool) $pivot->email_received);
+        $this->assertStringContainsString('bad token', $pivot->check_error);
+        $this->assertSame('failed', $this->account->fresh()->connection_status);
+        $this->assertSame(0, DB::table('test_results')->count());
+    }
+
+    public function test_a_recovered_box_clears_the_error(): void
+    {
+        $test = $this->pendingTest('MS-REC001');
+        DB::table('test_email_accounts')->where('test_id', $test->id)->update(['check_error' => 'old']);
+        $this->account->update(['connection_status' => 'error']);
+        $this->serviceDoing(fn () => []);
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $this->assertNull(DB::table('test_email_accounts')->where('test_id', $test->id)->value('check_error'));
+        $this->assertSame('success', $this->account->fresh()->connection_status);
+    }
+
+    private function gmail(): GmailService
+    {
+        $this->account->update([
+            'provider' => 'gmail', 'oauth_token' => encrypt('token-123'), 'oauth_expires_at' => now()->addHour(),
+        ]);
+        $this->account->folderMappings()->create(['email_provider_id' => EmailProvider::create([
+            'name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 10,
+        ])->id, 'folder_name' => 'INBOX', 'folder_type' => 'inbox']);
+
+        return new GmailService($this->account->fresh());
+    }
+
+    public function test_a_revoked_gmail_token_is_an_authentication_failure(): void
+    {
+        Http::fake(['*' => Http::response(['error' => ['code' => 401]], 401)]);
+
+        try {
+            $this->gmail()->searchForTests([$this->pendingTest('MS-GML001')]);
+            $this->fail('Une réponse 401 doit lever MailboxUnavailableException');
+        } catch (MailboxUnavailableException $e) {
+            $this->assertTrue($e->authFailure);
+        }
+    }
+
+    public function test_a_gmail_quota_error_is_transient(): void
+    {
+        Http::fake(['*' => Http::response(['error' => ['errors' => [['reason' => 'rateLimitExceeded']]]], 429)]);
+
+        try {
+            $this->gmail()->searchForTests([$this->pendingTest('MS-GML002')]);
+            $this->fail('Une réponse 429 doit lever MailboxUnavailableException');
+        } catch (MailboxUnavailableException $e) {
+            $this->assertFalse($e->authFailure);
+        }
+    }
+
+    public function test_gmail_finds_the_test_email_with_one_search_per_test(): void
+    {
+        Http::fake([
+            'gmail.googleapis.com/gmail/v1/users/me/messages?*' => Http::response(['messages' => [['id' => 'abc']]]),
+            'gmail.googleapis.com/gmail/v1/users/me/messages/abc' => Http::response([
+                'id' => 'abc', 'labelIds' => ['INBOX', 'CATEGORY_SOCIAL'],
+                'payload' => ['headers' => [['name' => 'Subject', 'value' => 'Test MS-GML003']]],
+            ]),
+        ]);
+
+        $found = $this->gmail()->searchForTests([$this->pendingTest('MS-GML003')]);
+
+        $this->assertSame('social', $found['MS-GML003']['placement']);
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer token-123'));
+    }
+}

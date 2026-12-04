@@ -42,42 +42,6 @@ class YahooService extends BaseEmailService
     }
 
     /**
-     * Search for emails by unique ID
-     */
-    public function searchByUniqueId(string $uniqueId, $test = null): array
-    {
-        try {
-            $this->connect();
-
-            $results = [];
-
-            $folders = $this->mappedFolders();
-            if ($folders === []) {
-                // Noms standard de Yahoo quand le compte n'a pas encore de mapping
-                $folders = ['Inbox' => 'inbox', 'Bulk' => 'spam'];
-            }
-
-            $since = $this->searchSince($test ?? Test::where('unique_id', $uniqueId)->first());
-            foreach ($folders as $folderName => $placement) {
-                $folderResults = $this->searchInFolder($folderName, $uniqueId, $placement, $since);
-                if (! empty($folderResults)) {
-                    $results = $folderResults;
-                    break;
-                }
-            }
-
-            $this->disconnect();
-
-            return $results;
-
-        } catch (\Exception $e) {
-            \Log::error('Yahoo searchByUniqueId error: '.$e->getMessage());
-
-            return [];
-        }
-    }
-
-    /**
      * Get email details
      */
     public function getEmail(string $messageId): ?array
@@ -453,31 +417,14 @@ class YahooService extends BaseEmailService
         }
     }
 
-    /**
-     * Search for emails in a specific folder with optimized strategy
-     */
-    private function searchInFolder(string $folderName, string $uniqueId, string $placement, \DateTimeInterface $since): array
+    protected function parseFoundMessage($message): array
     {
-        try {
-            $folder = $this->client->getFolder($folderName);
-            if (! $folder) {
-                return [];
-            }
+        return $this->parseMessage($message);
+    }
 
-            $message = $this->findTestMessage($folder, $uniqueId, $since);
-            if (! $message) {
-                return [];
-            }
-
-            $email = $this->parseMessage($message);
-            $email['placement'] = $placement;
-            $email['folder'] = $folderName;
-
-            return [$email];
-        } catch (\Exception $e) {
-            \Log::debug("Yahoo: erreur de recherche dans {$folderName}: ".$e->getMessage());
-
-            return [];
-        }
+    protected function defaultFolders(): array
+    {
+        // Noms standard de Yahoo quand le compte n'a pas encore de mapping
+        return ['Inbox' => 'inbox', 'Bulk' => 'spam'];
     }
 }

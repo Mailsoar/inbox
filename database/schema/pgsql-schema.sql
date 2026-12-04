@@ -794,7 +794,8 @@ CREATE TABLE public.test_email_accounts (
     received_at timestamp(0) without time zone,
     last_checked_at timestamp(0) without time zone,
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    check_error character varying(255)
 );
 
 
@@ -2173,6 +2174,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 52	2026_12_04_140000_reset_shared_rate_limit_rows	26
 53	2026_12_04_150000_create_missing_personal_access_tokens_table	27
 54	2026_12_04_160000_allow_social_placement_on_test_results	28
+55	2026_12_04_170000_add_check_error_to_test_email_accounts	29
 \.
 
 
@@ -2180,7 +2182,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 54, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 55, true);
 
 
 --

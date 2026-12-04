@@ -2,6 +2,8 @@
 
 namespace App\Services\EmailServices\Concerns;
 
+use App\Models\Test;
+use App\Services\EmailServices\MailboxUnavailableException;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -41,10 +43,83 @@ trait FindsTestMessages
         return $folders;
     }
 
+    /** Le message du test sous la forme rendue par le service. */
+    abstract protected function parseFoundMessage($message): array;
+
+    /**
+     * Cherche l'email de chaque test en une seule session IMAP (T-047).
+     *
+     * @param  iterable<Test>  $tests
+     * @return array<string, array> unique_id => email trouvé
+     *
+     * @throws MailboxUnavailableException connexion ou authentification impossible, erreur en cours de relevé
+     */
+    public function searchForTests(iterable $tests): array
+    {
+        $folders = $this->mappedFolders() ?: $this->defaultFolders();
+        if ($folders === []) {
+            Log::warning('IMAP: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
+
+            return [];
+        }
+
+        try {
+            $this->connect();
+
+            $found = [];
+            foreach ($tests as $test) {
+                $since = $this->searchSince($test);
+                foreach ($folders as $folderName => $placement) {
+                    $folder = $this->client->getFolder($folderName);
+                    $message = $folder ? $this->findTestMessage($folder, $test->unique_id, $since) : null;
+                    if ($message) {
+                        $email = $this->parseFoundMessage($message);
+                        $email['placement'] = $placement;
+                        $email['folder'] = $folderName;
+                        $found[$test->unique_id] = $email;
+                        break;
+                    }
+                }
+            }
+
+            return $found;
+        } catch (\Throwable $e) {
+            throw MailboxUnavailableException::from($e);
+        } finally {
+            try {
+                $this->disconnect();
+            } catch (\Throwable) {
+                // La session est déjà perdue
+            }
+        }
+    }
+
+    /** Recherche d'un seul test, sans exception : [] si rien n'est trouvé ou si la boîte est injoignable. */
+    public function searchByUniqueId(string $uniqueId, $test = null): array
+    {
+        $test ??= Test::where('unique_id', $uniqueId)->first() ?? new Test(['unique_id' => $uniqueId]);
+
+        try {
+            $found = $this->searchForTests([$test]);
+        } catch (MailboxUnavailableException $e) {
+            Log::warning('IMAP: boîte injoignable', ['account_id' => $this->account->id, 'error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        return isset($found[$uniqueId]) ? [$found[$uniqueId]] : [];
+    }
+
+    /** Dossiers cherchés quand le compte n'a aucun mapping : aucun, sauf fournisseur aux noms connus. */
+    protected function defaultFolders(): array
+    {
+        return [];
+    }
+
     /** Début de la fenêtre de recherche : une heure avant la création du test, sept jours au plus. */
     protected function searchSince($test): Carbon
     {
-        if (! $test) {
+        if (! $test || ! $test->created_at) {
             return now()->subDays(3);
         }
 

@@ -41,51 +41,6 @@ class GenericImapService extends BaseEmailService
     }
 
     /**
-     * Search for emails by unique ID
-     */
-    public function searchByUniqueId(string $uniqueId, $test = null): array
-    {
-        try {
-            // Sans mapping, pas de recherche à l'aveugle : la corbeille ou les envoyés seraient lus
-            // et l'inconnu classé en inbox
-            $folders = $this->mappedFolders();
-            if ($folders === []) {
-                \Log::warning('GenericImap: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
-
-                return [];
-            }
-
-            $this->connect();
-            $since = $this->searchSince($test ?? Test::where('unique_id', $uniqueId)->first());
-
-            $emails = [];
-            foreach ($folders as $folderName => $placement) {
-                try {
-                    $folder = $this->client->getFolder($folderName);
-                    $message = $folder ? $this->findTestMessage($folder, $uniqueId, $since) : null;
-                    if ($message) {
-                        $email = $this->parseMessage($message);
-                        $email['placement'] = $placement;
-                        $email['folder'] = $folderName;
-                        $emails[] = $email;
-                        break;
-                    }
-                } catch (\Exception $e) {
-                    \Log::debug("GenericImap: erreur de recherche dans {$folderName}: ".$e->getMessage());
-                }
-            }
-
-            $this->disconnect();
-
-            return $emails;
-        } catch (\Exception $e) {
-            \Log::error('GenericImap: Search error - '.$e->getMessage());
-
-            return [];
-        }
-    }
-
-    /**
      * Get email details
      */
     public function getEmail(string $messageId): ?array
@@ -569,5 +524,10 @@ class GenericImapService extends BaseEmailService
         }
 
         return null;
+    }
+
+    protected function parseFoundMessage($message): array
+    {
+        return $this->parseMessage($message);
     }
 }

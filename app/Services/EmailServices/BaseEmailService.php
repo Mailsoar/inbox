@@ -3,6 +3,7 @@
 namespace App\Services\EmailServices;
 
 use App\Models\EmailAccount;
+use App\Models\Test;
 use App\Services\OAuthTokenService;
 
 abstract class BaseEmailService implements EmailServiceInterface
@@ -22,16 +23,21 @@ abstract class BaseEmailService implements EmailServiceInterface
      */
     protected function ensureValidToken(): void
     {
-        if (in_array($this->account->provider, ['gmail', 'outlook'])) {
+        if (! in_array($this->account->provider, ['gmail', 'outlook'])) {
+            return;
+        }
+
+        if ($this->account->provider === 'outlook') {
             // For Microsoft accounts, use the comprehensive test and repair system
-            if ($this->account->provider === 'outlook') {
-                $this->tokenService->testAndRepairConnection($this->account);
-                // Refresh account data after potential updates
-                $this->account->refresh();
-            } else {
-                // For Gmail, use the standard token validation
-                $this->tokenService->ensureValidToken($this->account);
-            }
+            $valid = $this->tokenService->testAndRepairConnection($this->account);
+            $this->account->refresh();
+        } else {
+            $valid = $this->tokenService->ensureValidToken($this->account);
+        }
+
+        // Un jeton non renouvelable n'est pas « aucun email » : l'appelant le sait (T-044)
+        if (! $valid) {
+            throw new MailboxUnavailableException('Jeton OAuth invalide ou non renouvelable', authFailure: true);
         }
     }
 
@@ -65,6 +71,25 @@ abstract class BaseEmailService implements EmailServiceInterface
         } catch (\Exception $e) {
             return null;
         }
+    }
+
+    /**
+     * Cherche l'email de chaque test, une recherche par test.
+     *
+     * @param  iterable<Test>  $tests
+     * @return array<string, array> unique_id => email trouvé
+     */
+    public function searchForTests(iterable $tests): array
+    {
+        $found = [];
+        foreach ($tests as $test) {
+            $results = $this->searchByUniqueId($test->unique_id, $test);
+            if (! empty($results)) {
+                $found[$test->unique_id] = $results[0];
+            }
+        }
+
+        return $found;
     }
 
     /**

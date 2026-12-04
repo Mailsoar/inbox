@@ -11,11 +11,23 @@ use App\Services\EmailServices\YahooService;
 
 class EmailServiceFactory
 {
+    /** Remplace la création des services dans les tests : aucune connexion réelle. */
+    private static ?\Closure $resolver = null;
+
+    public static function resolveUsing(?\Closure $resolver): void
+    {
+        self::$resolver = $resolver;
+    }
+
     /**
      * Create an email service instance based on the provider
      */
     public static function make(EmailAccount $account): EmailServiceInterface
     {
+        if (self::$resolver) {
+            return (self::$resolver)($account);
+        }
+
         switch ($account->provider) {
             case 'gmail':
                 // Use API for Gmail (IMAP OAuth2 is complex)

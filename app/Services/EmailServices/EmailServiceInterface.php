@@ -15,6 +15,15 @@ interface EmailServiceInterface
     public function searchByUniqueId(string $uniqueId, $test = null): array;
 
     /**
+     * Search the emails of several tests in one session
+     *
+     * @return array<string, array> unique_id => email found
+     *
+     * @throws MailboxUnavailableException when the mailbox cannot be read
+     */
+    public function searchForTests(iterable $tests): array;
+
+    /**
      * Get email details
      */
     public function getEmail(string $messageId): ?array;
