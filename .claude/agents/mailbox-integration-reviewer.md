@@ -235,13 +235,15 @@ exist; `EmailAccount::needsTokenRefresh()` (`:101-108`) reads the legacy one and
 calls it once per pending test (`ProcessEmailAddressJob.php:233-262`), so one job = one login
 per pending test (two for Outlook, see above).
 
-**Backoff and tracking are dormant.** `backoff_until`, the hourly `email_connection_tracking`
-counter and `max_connections_per_hour` are enforced only in
-`OptimizedEmailCheckService::checkRateLimits()` / `handleConnectionError()` (`:256-292`,
-`:543-578`), reached only from `processAccountBatch()` (`:144`), which has no caller. The live
-job path does none of it. Backoff, when it ran, triggered on the strings `rate limit` /
-`[LIMIT]` only. No code handles HTTP 429 / Gmail `rateLimitExceeded` / IMAP `THROTTLED`
-(`grep` found none).
+**Backoff and tracking.** `App\Services\MailboxConnectionGate`, called by
+`ProcessEmailAddressJob::searchForAllTestIds` before each search: skips the account while
+`backoff_until` is in the future or when this hour's `email_connection_tracking` count reaches the
+provider's `max_connections_per_hour` (provider by `email_provider_id`, else by `provider` name),
+records one connection per search, and sets `backoff_until` (`connection_backoff_minutes`, default
+30) when a `MailboxUnavailableException` message matches a throttle pattern (`rate limit`,
+`[LIMIT]`, `too many`, `HTTP 429`, `throttl`, `[UNAVAILABLE]`). Gmail 429 and `rateLimitExceeded`
+are transient failures (`GmailService::api`). Other callers of the services (admin tools, commands)
+bypass the gate.
 
 **Connection health.** `email:check-connections` every 20 min
 (`CheckEmailConnectionsCommand.php`): only `is_active` accounts (`:34`). On failure, an OAuth

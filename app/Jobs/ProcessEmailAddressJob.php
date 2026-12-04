@@ -8,6 +8,7 @@ use App\Models\TestResult;
 use App\Services\EmailAuthenticationParser;
 use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\MailboxUnavailableException;
+use App\Services\MailboxConnectionGate;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -232,10 +233,22 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             ->whereIn('test_id', $tests->pluck('id'))
             ->where('email_account_id', $this->emailAccount->id);
 
+        // Pause après limitation ou plafond horaire du fournisseur : on n'insiste pas (T-019)
+        $gate = app(MailboxConnectionGate::class);
+        if (! $gate->allows($this->emailAccount)) {
+            Log::info('[ProcessEmailAddress] Relevé reporté : pause ou plafond horaire du fournisseur', [
+                'account_id' => $this->emailAccount->id,
+            ]);
+
+            return [];
+        }
+
         try {
+            $gate->record($this->emailAccount);
             $foundEmails = EmailServiceFactory::make($this->emailAccount)->searchForTests($tests);
         } catch (MailboxUnavailableException $e) {
             $error = mb_substr($e->getMessage(), 0, 255);
+            $gate->backOffIfThrottled($this->emailAccount, $e);
 
             Log::warning('[ProcessEmailAddress] Boîte injoignable', [
                 'account_id' => $this->emailAccount->id,

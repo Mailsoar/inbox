@@ -229,12 +229,10 @@ header-only fetch of the 100 most recent messages. Consequence: the daemon's 10 
 re-check a test sooner than the job's 1-minute gate - a cadence change that ignores
 `shouldCheckTest` changes nothing but DB load.
 
-**Rate limiting is not on the live path.** `checkRateLimits()` (`backoff_until`,
-`email_connection_tracking`, `email_providers.max_connections_per_hour`, default 60 at
-`pgsql-schema.sql:447`) and `updateConnectionTracking()` live in
-`OptimizedEmailCheckService.php:256-317`, reached only from `processAccountBatch()` (`:144`),
-which has **no caller**. `ProcessEmailAddressJob` neither checks backoff nor records
-connections. Any claim that "the hourly quota protects us" must be re-verified, not assumed.
+**Rate limiting on the live path.** `MailboxConnectionGate` (`backoff_until`,
+`email_connection_tracking`, `email_providers.max_connections_per_hour`, default 60) is checked
+by `ProcessEmailAddressJob` before each search and records one connection per search. Admin tools
+and commands that call the services directly bypass it.
 
 **Outlook doubles its connections.** `BaseEmailService::ensureValidToken()` (`:22-35`) calls
 `OAuthTokenService::testAndRepairConnection()` for every Outlook connect, which opens and closes
@@ -323,8 +321,8 @@ the schema and the expected volume instead.
 
 ### 6. Dead code that still costs
 Unreferenced on 2026-12-04 (re-check with `grep -rn`): `ImapIdleService`,
-`ImapRealtimeService`, `GmailApiStub`, `EmailAccountFailure`, and
-`OptimizedEmailCheckService::processAccountBatch/groupByEmailAccount/batchCheckEmails`. A diff
+`ImapRealtimeService`, `GmailApiStub`, `EmailAccountFailure` (the dead batch path of
+`OptimizedEmailCheckService` was removed in lot 4). A diff
 that "optimizes" one of them optimizes nothing; a diff that wires one back in brings its
 untested assumptions with it.
 

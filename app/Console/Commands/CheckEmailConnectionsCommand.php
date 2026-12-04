@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Mail;
 
 class CheckEmailConnectionsCommand extends Command
 {
+    /** Échecs consécutifs avant de désactiver un compte à mot de passe ; l'alerte part au deuxième. */
+    private const DISABLE_AFTER_FAILURES = 3;
+
     protected $signature = 'email:check-connections';
 
     protected $description = 'Check email account connections and disable failed accounts';
@@ -111,15 +114,19 @@ class CheckEmailConnectionsCommand extends Command
                     'trace' => $e->getTraceAsString(),
                 ]);
 
+                // Compté avant toute désactivation : un compte désactivé n'est plus vérifié, et
+                // désactivé au premier échec il n'atteignait jamais le seuil d'alerte (T-020)
+                $failures = $this->recordFailure($account, $errorMessage);
+
                 // Update account status but DON'T disable it immediately for OAuth accounts
-                if ($account->auth_type === 'oauth') {
+                if ($account->auth_type === 'oauth' || $failures < self::DISABLE_AFTER_FAILURES) {
                     // For OAuth accounts, just mark as failed but keep active
                     $account->last_connection_check = now();
                     $account->connection_status = 'failed';
                     $account->connection_error = substr($errorMessage, 0, 500);
                     $account->save();
 
-                    $this->warn('  ⚠️ OAuth account marked as failed but kept active');
+                    $this->warn("  ⚠️ Account marked as failed but kept active ({$failures} consecutive failure(s))");
                 } else {
                     // For non-OAuth accounts, disable as before
                     $account->is_active = false;
@@ -135,8 +142,6 @@ class CheckEmailConnectionsCommand extends Command
                     'account' => $account,
                     'error' => $errorMessage,
                 ];
-
-                $this->recordFailure($account, $errorMessage);
             }
         }
 
@@ -166,13 +171,13 @@ class CheckEmailConnectionsCommand extends Command
      * fournisseur ne dérange personne), puis au plus une fois par 24 h tant
      * que la boîte reste déconnectée.
      */
-    private function recordFailure(EmailAccount $account, string $error): void
+    private function recordFailure(EmailAccount $account, string $error): int
     {
         $failures = Cache::get("connection-failures:{$account->id}", 0) + 1;
         Cache::forever("connection-failures:{$account->id}", $failures);
 
         if ($failures < 2 || ! Cache::add("connection-alert:cooldown:{$account->id}", true, now()->addDay())) {
-            return;
+            return $failures;
         }
 
         $sent = $this->notifySlack(
@@ -187,6 +192,8 @@ class CheckEmailConnectionsCommand extends Command
             // Message perdu : on retentera à la prochaine vérification.
             Cache::forget("connection-alert:cooldown:{$account->id}");
         }
+
+        return $failures;
     }
 
     /**

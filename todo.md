@@ -82,23 +82,6 @@ planificateur — qui suivrait la doc épuiserait le quota de connexions des fou
 
 - Verifier : `grep -c 'imap:idle-' docs/IMAP_IDLE_SETUP.md config/supervisor/imap-idle.conf | grep -vc ':0$'` (> 0 = ouvert ; l'ancienne preuve ne pouvait jamais lire « fermé »)
 
-## T-019 [BLOQUANT][boîtes] Limites de connexion, `backoff_until` et suivi des connexions jamais appliqués
-
-`OptimizedEmailCheckService.php:144`, `:256-317`, `:543-578` : la limite horaire par fournisseur, le
-backoff et le suivi de connexion ne s'exécutent que dans `processAccountBatch()`, que rien n'appelle ;
-le chemin réel (jobs) ne les applique pas — risque de blocage des comptes du panel par les
-fournisseurs. Rapporté par l'agent performance le 2026-12-04, non revérifié.
-
-- Verifier : `grep -rn 'processAccountBatch(' app | grep -v 'function processAccountBatch' | wc -l` (0 = ouvert)
-
-## T-020 [NORMAL][boîtes] Un compte à mot de passe désactivé après un seul échec, alerte Slack jamais émise
-
-`CheckEmailConnectionsCommand.php:34`, `:121-131`, `:172-175` : désactivé au premier échec puis exclu
-des contrôles suivants, son compteur ne peut jamais atteindre 2. Rapporté par l'agent performance le
-2026-12-04, non revérifié.
-
-- Verifier : `sed -n 115,135p app/Console/Commands/CheckEmailConnectionsCommand.php` (manuel : lire le seuil et l'exclusion)
-
 ## T-021 [NORMAL][exploitation] Files `domain-analysis` et `alerts` drainées par le seul démon `emails:watch`
 
 `WatchEmailsCommand.php:51` les draine ; le planificateur de secours (`ProcessEmailAddresses.php:77`)
@@ -261,8 +244,8 @@ database, bootstrap) : `OptimizedEmailCheckService.php:86-608,662-758` (~650 lig
 `RateLimit` ; vues `home.blade.php`, `test/create.blade.php` ; `Test::updateProgress` ; le balayage de
 timeout du job. Aussi : colonnes fantômes dans `$fillable`/`$casts` (`EmailAccount` `folder_mapping`,
 `detected_antispam`…) et routes vers des méthodes absentes (`admin.emails.show`, `show` des ressources
-antispam-systems/providers/filter-rules → 500). À supprimer en un commit dédié, après la décision de
-T-019. Voir T-015.
+antispam-systems/providers/filter-rules → 500). À supprimer en un commit dédié (le chemin mort
+d'`OptimizedEmailCheckService` est déjà retiré, lot 4). Voir T-015.
 
 - Verifier : `ls app/Services/ImapIdleService.php app/Services/ImapRealtimeService.php app/Services/TestResultProcessor.php app/Services/GmailApiStub.php app/Http/Controllers/Admin/ImapProviderController.php app/Http/Controllers/Admin/EmailProviderController.php 2>/dev/null | wc -l` (> 0 = ouvert)
 
@@ -277,7 +260,7 @@ Synthèse d'architecture-steward (audit du 2026-12-04), non revérifiée :
 - le recheck admin fixe un timeout de 30 min en dur (`TestAdminController.php:413`) ;
 - le bouton « traiter la queue » lance `/usr/local/bin/php`, absent de cet hôte, et affiche un succès
   (`QueueStatusController.php:77`).
-Ordre proposé : (1) supprimer le code mort (T-053, après T-019) ; (2) un service `TestLifecycle` pour
+Ordre proposé : (1) supprimer le code mort (T-053) ; (2) un service `TestLifecycle` pour
 toutes les transitions (T-017) ; (3) un enregistreur unique des résultats (T-015) ; (4) une seule liste
 de files et une seule commande de worker (T-021) ; (5) l'analyse d'en-têtes hors de
 `EmailAccountController` et la fusion des limiteurs (T-016).
