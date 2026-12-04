@@ -104,7 +104,7 @@ class AdminPagesLoadTest extends TestCase
         $indexes = DB::table('pg_indexes')->where('schemaname', 'public')->pluck('indexname');
 
         foreach (['tests_visitor_email_lower_index', 'trusted_devices_email_lower_index', 'email_verifications_email_lower_index',
-            'user_preferences_email_lower_index', 'tests_created_at_index'] as $index) {
+            'user_preferences_email_lower_unique', 'tests_created_at_index'] as $index) {
             $this->assertContains($index, $indexes);
         }
     }

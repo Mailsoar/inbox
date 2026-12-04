@@ -28,14 +28,12 @@ Rien n'est reporté « à plus tard » hors de ce fichier : ce qui est trouvé y
 
 ## T-049 [NORMAL][perf] Index unique de user_preferences.email sensible à la casse
 
-Reste de l'item « requêtes lourdes » (le reste est corrigé) : l'index unique
-`user_preferences_user_preferences_email_unique` porte sur `email` brut, deux casses de la même
-adresse passent. Un index unique `LOWER(email)` ferait échouer la migration s'il existe déjà des
-doublons : aucun sur dev (2026-12-04), production non vérifiée. Vérifier la production (lecture
-seule), fusionner les doublons éventuels, puis remplacer l'index.
+Migration écrite (`2026_12_04_190000_make_user_preferences_email_unique_case_insensitive`) : index
+unique `LOWER(email)` à la place de l'index sur `email` brut. Production vérifiée le 2026-12-04 en
+lecture seule : 5 lignes, aucun doublon, aucune casse mixte ; dev : aucun doublon. Reste : la lancer
+sur `inbox` (accord de l'utilisateur requis), puis en production au déploiement.
 
-- Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
-  en production, puis index unique `LOWER(email)` présent
+- Verifier : `php artisan migrate:status | grep 2026_12_04_190000` affiche « Ran »
 
 ## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
 
