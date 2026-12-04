@@ -287,53 +287,33 @@ class TestAdminController extends Controller
 
     public function show(Test $test)
     {
-        $test->load(['receivedEmails.emailAccount', 'emailAccounts']);
+        $test->load(['receivedEmails' => fn ($q) => $q->select(['id', 'test_id', 'email_account_id', 'from_email', 'subject',
+            'folder_name', 'placement', 'spf_result', 'dkim_result', 'dmarc_result', 'created_at']),
+            'emailAccounts' => fn ($q) => $q->withTrashed()->orderBy('email_accounts.provider')]);
+        $results = $test->receivedEmails->keyBy('email_account_id');
+        $unavailable = ComplianceScoreService::unavailableCount($test);
 
-        // Statistiques détaillées
+        // Vue absente depuis toujours : la page, liée par Slack, HubSpot et le tableau de bord, levait une
+        // 500 (revue r14). Tout est calculé sur les résultats déjà chargés.
         $stats = [
             'total_accounts' => $test->emailAccounts->count(),
-            'received_count' => $test->receivedEmails->count(),
-            'pending_count' => $test->emailAccounts->count() - $test->receivedEmails->count(),
-        ];
+            'received_count' => $results->count(),
+            'unavailable_count' => $unavailable,
+            'pending_count' => max(0, $test->emailAccounts->count() - $results->count() - $unavailable),
+        ] + ComplianceScoreService::placementCounts($test->receivedEmails, $test->emailAccounts->count(), $unavailable);
 
-        // Répartition par placement
-        $placementStats = $test->receivedEmails
-            ->groupBy('placement')
-            ->map->count()
-            ->toArray();
+        $providerStats = $test->emailAccounts->groupBy(fn ($account) => $account->getRealProvider())
+            ->map(fn ($accounts) => [
+                'total' => $accounts->count(),
+                'inbox' => $accounts->filter(fn ($a) => in_array($results->get($a->id)?->placement, Test::INBOX_PLACEMENTS, true))->count(),
+                'spam' => $accounts->filter(fn ($a) => $results->get($a->id)?->placement === 'spam')->count(),
+            ])->sortKeys();
 
-        // Répartition par provider
-        $providerStats = $test->receivedEmails
-            ->groupBy('emailAccount.provider')
-            ->map(function ($emails) {
-                return [
-                    'total' => $emails->count(),
-                    'inbox' => $emails->whereIn('placement', Test::getInboxPlacements())->count(),
-                    'spam' => $emails->where('placement', 'spam')->count(),
-                ];
-            })
-            ->toArray();
+        $authStats = collect(['spf', 'dkim', 'dmarc'])->mapWithKeys(fn ($check) => [
+            $check => $test->receivedEmails->countBy(fn ($r) => $r->{$check.'_result'} ?: 'none')->sortDesc()->all(),
+        ]);
 
-        // Analyse d'authentification depuis ReceivedEmail
-        $authStats = [
-            'spf' => TestResult::where('test_id', $test->id)
-                ->groupBy('spf_result')
-                ->select('spf_result', DB::raw('count(*) as count'))
-                ->pluck('count', 'spf_result')
-                ->toArray(),
-            'dkim' => TestResult::where('test_id', $test->id)
-                ->groupBy('dkim_result')
-                ->select('dkim_result', DB::raw('count(*) as count'))
-                ->pluck('count', 'dkim_result')
-                ->toArray(),
-            'dmarc' => TestResult::where('test_id', $test->id)
-                ->groupBy('dmarc_result')
-                ->select('dmarc_result', DB::raw('count(*) as count'))
-                ->pluck('count', 'dmarc_result')
-                ->toArray(),
-        ];
-
-        return view('admin.tests.show', compact('test', 'stats', 'placementStats', 'providerStats', 'authStats'));
+        return view('admin.tests.show', compact('test', 'results', 'stats', 'providerStats', 'authStats'));
     }
 
     public function destroy(Test $test)

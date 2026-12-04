@@ -148,4 +148,20 @@ class AdminPagesLoadTest extends TestCase
             $page->assertSee('<option value="'.$days.'" selected', false);
         }
     }
+
+    public function test_the_admin_test_detail_page_renders(): void
+    {
+        // Liée par Slack, HubSpot et le tableau de bord ; sa vue manquait (revue r14)
+        $this->seedTests(1);
+        $test = Test::first();
+        $test->emailAccounts()->attach(EmailAccount::create(['email' => 'down@example.com', 'provider' => 'outlook', 'is_active' => true])->id,
+            ['check_error' => 'Boîte en pause']);
+
+        $this->actingAs($this->admin(), 'admin')->get(route('admin.tests.show', $test))
+            ->assertOk()
+            ->assertSee('MS-ADM001')
+            ->assertSee('down@example.com')
+            ->assertSee('injoignable')
+            ->assertSee('Boîte en pause');
+    }
 }
