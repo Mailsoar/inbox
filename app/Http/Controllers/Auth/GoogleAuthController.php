@@ -33,14 +33,13 @@ class GoogleAuthController extends Controller
 
             // Debug : log des informations
             \Log::info('Google Auth Attempt', [
-                'email' => $googleUser->getEmail(),
                 'email_domain' => $emailDomain,
                 'allowed_domains' => $allowedDomains,
                 'is_allowed' => in_array($emailDomain, $allowedDomains),
             ]);
 
             if (! in_array($emailDomain, $allowedDomains)) {
-                \Log::warning('Google Auth refused: domain not allowed', ['email' => $googleUser->getEmail()]);
+                \Log::warning('Google Auth refused: domain not allowed', ['email_domain' => $emailDomain]);
 
                 // Retour sur la page de connexion, qui affiche le motif
                 return redirect()->route('admin.login')->with('error', 'Accès non autorisé. Votre domaine email (@'.$emailDomain.') n\'est pas autorisé.');

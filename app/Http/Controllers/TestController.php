@@ -94,7 +94,7 @@ class TestController extends Controller
 
             // reCAPTCHA en premier : obligatoire dès qu'il est configuré. Omettre le champ ne doit
             // plus suffire à passer (T-009).
-            if (config('services.recaptcha.secret')) {
+            if ($this->recaptchaRequired()) {
                 $recaptchaToken = $request->input('g-recaptcha-response');
                 $recaptchaResponse = is_string($recaptchaToken) && $recaptchaToken !== ''
                     ? $this->verifyRecaptcha($recaptchaToken)
@@ -482,13 +482,15 @@ class TestController extends Controller
         if ($request->isMethod('post')) {
             $request->validate([
                 'email' => 'required|email',
-                'g-recaptcha-response' => 'required',
             ]);
 
-            // Vérifier reCAPTCHA
-            $recaptchaResponse = $this->verifyRecaptcha($request->input('g-recaptcha-response'));
-            if (! $recaptchaResponse['success']) {
-                return back()->withErrors(['recaptcha' => 'Verification failed. Please try again.']);
+            // Vérifier reCAPTCHA, s'il est configuré (même règle qu'à la création)
+            if ($this->recaptchaRequired()) {
+                $token = $request->input('g-recaptcha-response');
+                $recaptchaResponse = is_string($token) && $token !== '' ? $this->verifyRecaptcha($token) : ['success' => false];
+                if (! $recaptchaResponse['success']) {
+                    return back()->withErrors(['recaptcha' => 'Verification failed. Please try again.']);
+                }
             }
 
             $email = $request->input('email');
@@ -522,6 +524,9 @@ class TestController extends Controller
 
             // Incrémenter les compteurs avec l'email normalisé
             VerificationRateLimiter::increment($normalizedEmail, $ip);
+            // Un nouveau code ouvre de nouveaux essais : le verrou ne bloque pas un code valide
+            // (l'envoi reste limité à 3 par jour) (revue de 3c309c6)
+            RateLimiter::clear('verify-code:'.sha1(strtolower(trim($email))));
 
             // Envoyer l'email
             \Mail::to($email)->send(new VerificationCodeMail($code, $language));
@@ -721,15 +726,7 @@ class TestController extends Controller
         $emailLimit = config('mailsoar.rate_limit_per_email', 50);
 
         // Remise à zéro : celle de la fenêtre en cours, pas d'une ligne quelconque
-        $rateLimit = VerificationRateLimit::where('type', 'email')
-            ->where('identifier', $quotaIdentifier)
-            ->where('reset_at', '>', now())
-            ->first();
-
-        $resetTime = null;
-        if ($rateLimit) {
-            $resetTime = $rateLimit->reset_at;
-        }
+        $resetTime = VerificationRateLimit::resetsAt('email', $quotaIdentifier);
 
         // Récupérer les tests
         $tests = Test::where('visitor_email', $email)
@@ -814,6 +811,15 @@ class TestController extends Controller
     /**
      * Vérifier reCAPTCHA
      */
+    /**
+     * Les deux clés : sans clé de site, la page ne charge pas le script et n'enverrait jamais de
+     * jeton ; sans secret, rien à vérifier (revue de 456bbc6).
+     */
+    private function recaptchaRequired(): bool
+    {
+        return config('services.recaptcha.secret') && config('services.recaptcha.site_key');
+    }
+
     private function verifyRecaptcha($token): array
     {
         try {

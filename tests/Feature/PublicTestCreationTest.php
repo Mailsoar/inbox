@@ -77,16 +77,16 @@ class PublicTestCreationTest extends TestCase
         $this->createTest(['visitor_email' => 'alice+1@example.com'])->assertJson(['success' => true]);
         $this->createTest(['visitor_email' => 'Alice+2@example.com'])->assertJson(['success' => true]);
 
-        $this->assertSame(2, (int) VerificationRateLimit::where('type', 'email')
+        $this->assertSame(2, (int) VerificationRateLimit::where('type', 'test_email')
             ->where('identifier', 'alice@example.com')->value('attempts'));
-        $this->assertSame(1, VerificationRateLimit::where('type', 'email')->count());
+        $this->assertSame(1, VerificationRateLimit::where('type', 'test_email')->count());
     }
 
     public function test_the_daily_limit_applies_to_aliases_of_the_same_address(): void
     {
         $this->successfulCreation();
         VerificationRateLimit::create([
-            'type' => 'email',
+            'type' => 'test_email',
             'identifier' => 'alice@example.com',
             'attempts' => config('mailsoar.rate_limit_per_email'),
             'reset_at' => now()->endOfDay(),
@@ -112,5 +112,32 @@ class PublicTestCreationTest extends TestCase
         $content = $this->createTest()->assertJson(['success' => false])->getContent();
 
         $this->assertStringNotContainsString('SQLSTATE', $content);
+    }
+
+    public function test_the_quota_still_counts_on_the_following_days(): void
+    {
+        $this->successfulCreation();
+        $this->createTest()->assertJson(['success' => true]);
+
+        $this->travel(1)->days();
+        $this->createTest()->assertJson(['success' => true]);
+        $this->createTest()->assertJson(['success' => true]);
+
+        $this->assertSame(config('mailsoar.rate_limit_per_email') - 2,
+            VerificationRateLimit::getRemaining('email', 'alice@example.com'));
+    }
+
+    public function test_code_requests_and_test_creations_have_separate_counters(): void
+    {
+        $this->successfulCreation();
+        // Ligne du limiteur des codes « mes tests », épuisée
+        VerificationRateLimit::create([
+            'type' => 'email', 'identifier' => 'alice@example.com', 'attempts' => 999, 'reset_at' => now()->addDay(),
+        ]);
+
+        $this->createTest()->assertJson(['success' => true]);
+
+        $this->assertSame(999, (int) VerificationRateLimit::where('type', 'email')->value('attempts'));
+        $this->assertSame(1, (int) VerificationRateLimit::where('type', 'test_email')->value('attempts'));
     }
 }

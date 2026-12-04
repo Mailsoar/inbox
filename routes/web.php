@@ -49,13 +49,15 @@ Route::post('/test/check-limits', [TestController::class, 'checkLimits'])->name(
 Route::get('/test/{unique_id}/instructions', [TestController::class, 'instructions'])->name('test.instructions');
 
 // Voir les résultats d'un test
-Route::get('/test/{unique_id}/results', [TestController::class, 'results'])->name('test.results');
+Route::get('/test/{unique_id}/results', fn (string $unique_id) => redirect()->route('test.track', ['trackingId' => $unique_id], 301))
+    ->name('test.results');
 
 // Annuler un test
 Route::post('/test/{unique_id}/cancel', [TestController::class, 'cancel'])->name('test.cancel');
 
 // Ancienne route pour compatibilité
-Route::get('/test/{unique_id}', [TestController::class, 'show'])->name('test.show');
+Route::get('/test/{unique_id}', fn (string $unique_id) => redirect()->route('test.track', ['trackingId' => $unique_id], 301))
+    ->name('test.show');
 
 // État d'un test en JSON, interrogé par la page publique pendant l'attente
 Route::get('/test/{unique_id}/status', [TestController::class, 'status'])->name('test.status');

@@ -81,7 +81,7 @@ return [
         'resend_in' => 'Resend in :seconds seconds',
         'code_expires' => 'Code expires in :minutes minutes',
         'invalid_code' => 'Invalid code. Please try again.',
-        'code_locked' => 'Too many wrong codes: this code is no longer valid. Request a new one in 15 minutes.',
+        'code_locked' => 'Too many wrong codes: this code is no longer valid. Please request a new one.',
         'expired_code' => 'This code has expired. Please request a new one.',
         'too_many_attempts' => 'Too many attempts. Please try again in 24 hours.',
         'rate_limit_email' => 'Too many requests for this email. Please try again after :time or contact support.',

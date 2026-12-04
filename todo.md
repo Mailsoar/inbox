@@ -92,13 +92,16 @@ architecture-steward le 2026-12-04, non revérifié.
 
 - Verifier : `grep -rl 'function determinePlacement' app | wc -l` (> 1 = ouvert)
 
-## T-016 [NORMAL][métier] Deux limiteurs écrivent la même table `verification_rate_limits` avec des seuils différents
+## T-016 [NORMAL][métier] Deux limiteurs sur la même table, seuils de test en production
 
-Modèle `VerificationRateLimit` (50/100, `config/mailsoar.php:9-10` « Increased for testing », laisse
-passer sur exception) et service `VerificationRateLimiter` (3/5 sur 24 h glissantes). Rapporté par
-l'agent règles métier le 2026-12-04, non revérifié.
+Depuis le 2026-12-04 (revue r2) les deux compteurs ont leurs propres lignes : quota de création
+(`VerificationRateLimit`, types `test_email`/`test_ip`, remis à zéro à minuit) et envoi des codes
+« mes tests » (`VerificationRateLimiter`, types `email`/`ip`, 3/5 sur 24 h glissantes) ; le quota
+compte de nouveau à partir du deuxième jour. Reste : deux classes pour un même concept, et des seuils
+de création à 50/100 (`config/mailsoar.php:9-10`, « Increased for testing ») alors que les replis du
+modèle disent 10/20. Seuils à décider, classes à fusionner (lot 5).
 
-- Verifier : `ls app/Models/VerificationRateLimit.php app/Services/VerificationRateLimiter.php 2>/dev/null | wc -l` (2 = ouvert ; l'ancienne preuve lisait déjà « fermé », corrigée par l'audit du 2026-12-04)
+- Verifier : `ls app/Models/VerificationRateLimit.php app/Services/VerificationRateLimiter.php 2>/dev/null | wc -l` (2 = ouvert)
 
 ## T-017 [NORMAL][métier] Le statut `timeout` n'a pas la même définition partout
 

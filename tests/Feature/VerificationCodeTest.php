@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\EmailVerification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -83,5 +84,20 @@ class VerificationCodeTest extends TestCase
             $this->assertStringNotContainsString('424242', $line);
             $this->assertStringNotContainsString('111111', $line);
         }
+    }
+
+    public function test_a_new_code_lifts_the_lock_of_wrong_attempts(): void
+    {
+        Mail::fake();
+        config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
+        $this->pendingCode();
+        foreach (['000001', '000002', '000003', '000004', '000005'] as $wrong) {
+            $this->submit($wrong);
+        }
+
+        $this->post('/my-tests', ['email' => 'alice@example.com'])->assertSessionHasNoErrors();
+        $code = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->value('code');
+
+        $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
     }
 }

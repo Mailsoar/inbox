@@ -134,4 +134,12 @@ class TestOwnershipTest extends TestCase
     {
         $this->assertFalse(Route::has('test.stream'));
     }
+
+    public function test_old_result_urls_redirect_to_the_tracking_page(): void
+    {
+        $this->makeTest();
+
+        $this->get('/test/MS-ABC123/results')->assertRedirect('/MS-ABC123')->assertStatus(301);
+        $this->get('/test/MS-ABC123')->assertRedirect('/MS-ABC123')->assertStatus(301);
+    }
 }
