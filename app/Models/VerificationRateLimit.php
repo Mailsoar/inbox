@@ -21,64 +21,27 @@ class VerificationRateLimit extends Model
         'attempts' => 'integer',
     ];
 
-    public static function checkAndIncrement(string $type, string $identifier): array
+    /**
+     * Compte une création réussie dans la fenêtre du jour. Le contrôle se fait avant, par
+     * getRemaining() (qui refuse en cas d'erreur) : ici on ne fait qu'enregistrer (T-035).
+     */
+    public static function record(string $type, string $identifier): void
     {
-        $limit = $type === 'email'
-            ? config('mailsoar.rate_limit_per_email', 10)
-            : config('mailsoar.rate_limit_per_ip', 20);
-
         try {
             $record = static::where('type', $type)
                 ->where('identifier', $identifier)
                 ->where('reset_at', '>', now())
-                ->first();
-
-            if (! $record) {
-                try {
-                    $record = static::create([
-                        'type' => $type,
-                        'identifier' => $identifier,
-                        'reset_at' => now()->endOfDay(),
-                        'attempts' => 0,
-                    ]);
-                } catch (\Exception $e) {
-                    $record = static::where('type', $type)
-                        ->where('identifier', $identifier)
-                        ->where('reset_at', '>', now())
-                        ->first();
-
-                    if (! $record) {
-                        throw $e;
-                    }
-                }
-            }
-
-            if ($record->attempts >= $limit) {
-                return [
-                    'allowed' => false,
-                    'remaining' => 0,
-                    'limit' => $limit,
-                    'resets_at' => $record->reset_at->toIso8601String(),
-                ];
-            }
+                ->first()
+                ?? static::create([
+                    'type' => $type,
+                    'identifier' => $identifier,
+                    'reset_at' => now()->endOfDay(),
+                    'attempts' => 0,
+                ]);
 
             $record->increment('attempts');
-
-            $remaining = max(0, $limit - $record->attempts);
-
-            return [
-                'allowed' => true,
-                'remaining' => $remaining,
-                'limit' => $limit,
-                'resets_at' => $record->reset_at->toIso8601String(),
-            ];
-        } catch (\Exception $e) {
-            return [
-                'allowed' => true,
-                'remaining' => 1,
-                'limit' => $limit,
-                'resets_at' => now()->endOfDay()->toIso8601String(),
-            ];
+        } catch (\Throwable $e) {
+            \Log::warning('Rate limit not recorded', ['type' => $type, 'error' => $e->getMessage()]);
         }
     }
 

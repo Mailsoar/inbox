@@ -69,12 +69,6 @@ journalisé en clair (`TestController.php:636-640`). Vérifié le 2026-12-04 (le
 
 - Verifier : `grep -c 'throttle' routes/web.php` (0 = ouvert)
 
-## T-009 [BLOQUANT][sécurité] reCAPTCHA de `POST /test` contourné en omettant le champ
-
-`TestController.php:88-100` : la vérification ne s'exécute que si `g-recaptcha-response` est présent ;
-une requête sans le champ crée le test sans aucun contrôle. Vérifié le 2026-12-04 (lecture du code).
-
-- Verifier : `grep -cF 'if ($recaptchaToken)' app/Http/Controllers/TestController.php` (1 = ouvert ; sans `-F`, GNU grep ne trouvait rien et la preuve lisait « fermé » — corrigée par l'audit du 2026-12-04)
 
 ## T-010 [BLOQUANT][sécurité] Un admin désactivé se réactive en se reconnectant
 
@@ -228,11 +222,8 @@ Rapportés par les agents, non revérifiés :
   bigint préalable) ; `:206` `unserialize` sans `allowed_classes`.
 - `AntispamSystemController.php:161-164` : motif regex non échappé (ReDoS), accessible à un viewer.
 - `NewsletterSubscriberController.php:30-36` : injection de formule CSV possible (PLAUSIBLE).
-- `TestController.php:262` : `$e->getMessage()` renvoyé au visiteur anonyme.
-- `VerificationRateLimit.php:75-80` : la limite de création laisse passer sur exception.
 - `Admin/LoginController.php:33` (mort) : connexion sans mot de passe pour les super-admins si routé.
 - `GoogleAuthController.php:42` : ni `email_verified` ni `hd` vérifiés (PLAUSIBLE).
-- `SESSION_SECURE_COOKIE` absent du `.env`.
 - XSS latentes : `test/trusted-devices.blade.php:52` (valeur dans `onclick`),
   `admin/partials/confirm-modal.blade.php:56` (`innerHTML`), `admin/email-accounts/create.blade.php:389`
   (`{!! toJson() !!}` dans `<script>`), `data.message` en `innerHTML` (`email-accounts/edit.blade.php:573`).
@@ -293,16 +284,6 @@ Rapporté par trois agents (audit du 2026-12-04), non revérifié.
 
 - Verifier : `grep -c 'subDays(30)' app/Http/Controllers/TestController.php` (> 0 = ouvert tant que la rétention est de 7 jours)
 
-## T-035 [BLOQUANT][métier] La limite quotidienne par adresse se contourne avec des alias
-
-`TestController.php:125` vérifie l'adresse normalisée, `:184` incrémente l'adresse brute
-(`checkAndIncrement('email', $email)`) : `a+1@x.com`, `a+2@x.com`, `A@x.com` ont chacun un quota neuf.
-Avec T-009 et T-022, la création de tests n'a plus aucune limite et vide les boîtes du panel. Revérifié
-le 2026-12-04 (ligne 184). Le quota est aussi consommé avant le contrôle IP et avant la création
-réussie (`:184-232`), et l'heure de remise à zéro de « mes tests » vient d'une ligne arbitraire
-(`:777-779`).
-
-- Verifier : `grep -cF "checkAndIncrement('email', \$email)" app/Http/Controllers/TestController.php` (> 0 = ouvert)
 
 ## T-036 [NORMAL][métier] `DEFAULT_TEST_SIZE` jamais lu, 10 boîtes en dur ; un test peut partir sans aucune boîte
 

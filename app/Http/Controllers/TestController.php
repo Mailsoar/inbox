@@ -66,7 +66,7 @@ class TestController extends Controller
             ]);
         }
 
-        $remaining = VerificationRateLimit::getRemaining('email', $email);
+        $remaining = VerificationRateLimit::getRemaining('email', EmailHelper::normalize($email));
         $limit = config('mailsoar.rate_limit_per_email', 50);
 
         return response()->json([
@@ -89,12 +89,14 @@ class TestController extends Controller
                 'time' => now()->format('Y-m-d H:i:s'),
             ]);
 
-            // Vérifier reCAPTCHA en premier
-            $recaptchaToken = $request->input('g-recaptcha-response');
-            if ($recaptchaToken) {
-                Log::info('[TEST_CREATE] Verifying reCAPTCHA');
-                $recaptchaResponse = $this->verifyRecaptcha($recaptchaToken);
-                if (! $recaptchaResponse['success'] || ($recaptchaResponse['score'] ?? 0) < 0.5) {
+            // reCAPTCHA en premier : obligatoire dès qu'il est configuré. Omettre le champ ne doit
+            // plus suffire à passer (T-009).
+            if (config('services.recaptcha.secret')) {
+                $recaptchaToken = $request->input('g-recaptcha-response');
+                $recaptchaResponse = is_string($recaptchaToken) && $recaptchaToken !== ''
+                    ? $this->verifyRecaptcha($recaptchaToken)
+                    : ['success' => false];
+                if (! ($recaptchaResponse['success'] ?? false) || ($recaptchaResponse['score'] ?? 0) < 0.5) {
                     Log::warning('[TEST_CREATE] reCAPTCHA failed');
 
                     return response()->json([
@@ -187,29 +189,9 @@ class TestController extends Controller
                 }
             }
 
-            $emailCheck = VerificationRateLimit::checkAndIncrement('email', $email);
-
-            if (! $emailCheck['allowed']) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Daily limit reached for this email ('.$emailCheck['limit'].' tests per day). Please try again tomorrow or use a different email.',
-                    'rate_limit' => $emailCheck,
-                    'error_code' => 'RATE_LIMIT_EXCEEDED',
-                    'is_rate_limited' => true,
-                ], 200);
-            }
-
-            $ipCheck = VerificationRateLimit::checkAndIncrement('ip', $ip);
-
-            if (! $ipCheck['allowed']) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Daily limit reached for this IP address ('.$ipCheck['limit'].' tests per day). Please try again tomorrow.',
-                    'rate_limit' => $ipCheck,
-                    'error_code' => 'RATE_LIMIT_EXCEEDED',
-                    'is_rate_limited' => true,
-                ], 200);
-            }
+            // Le quota se compte sur l'adresse normalisée (alias + et points Gmail compris) et ne
+            // se consomme qu'une fois le test créé (T-035).
+            $normalizedEmail = EmailHelper::normalize($email);
 
             try {
                 Log::info('[TEST_CREATE] Checking email accounts');
@@ -238,6 +220,8 @@ class TestController extends Controller
                     'unique_id' => session('reserved_test_id'),
                 ]);
                 $preview->release();
+                VerificationRateLimit::record('email', $normalizedEmail);
+                VerificationRateLimit::record('ip', $ip);
                 Log::info('[TEST_CREATE] Test created successfully', ['test_id' => $test->unique_id]);
 
                 $seedEmails = $test->emailAccounts->map(function ($account) {
@@ -264,9 +248,10 @@ class TestController extends Controller
                     'line' => $e->getLine(),
                 ]);
 
+                // Le détail reste dans le journal : le visiteur anonyme n'en voit rien (T-030).
                 return response()->json([
                     'success' => false,
-                    'message' => 'Error creating test: '.$e->getMessage(),
+                    'message' => 'The test could not be created. Please try again in a few minutes.',
                     'error_code' => 'TEST_CREATION_ERROR',
                 ], 200);
             }
@@ -791,12 +776,15 @@ class TestController extends Controller
         app()->setLocale($language);
 
         // Récupérer les limites
-        $emailRemaining = VerificationRateLimit::getRemaining('email', $email);
+        // Quota sur l'adresse normalisée, comme à la création (T-035)
+        $quotaIdentifier = EmailHelper::normalize($email);
+        $emailRemaining = VerificationRateLimit::getRemaining('email', $quotaIdentifier);
         $emailLimit = config('mailsoar.rate_limit_per_email', 50);
 
-        // Calculer le temps de renouvellement
+        // Remise à zéro : celle de la fenêtre en cours, pas d'une ligne quelconque
         $rateLimit = VerificationRateLimit::where('type', 'email')
-            ->where('identifier', $email)
+            ->where('identifier', $quotaIdentifier)
+            ->where('reset_at', '>', now())
             ->first();
 
         $resetTime = null;
@@ -889,12 +877,18 @@ class TestController extends Controller
      */
     private function verifyRecaptcha($token): array
     {
-        $response = \Http::asForm()->post('https://www.google.com/recaptcha/api/siteverify', [
-            'secret' => config('services.recaptcha.secret'),
-            'response' => $token,
-        ]);
+        try {
+            $response = \Http::asForm()->timeout(5)->post('https://www.google.com/recaptcha/api/siteverify', [
+                'secret' => config('services.recaptcha.secret'),
+                'response' => $token,
+            ]);
 
-        return $response->json();
+            return is_array($response->json()) ? $response->json() : ['success' => false];
+        } catch (\Throwable $e) {
+            Log::warning('[TEST_CREATE] reCAPTCHA verification unavailable', ['error' => $e->getMessage()]);
+
+            return ['success' => false];
+        }
     }
 
     /**
