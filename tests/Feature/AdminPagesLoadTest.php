@@ -121,4 +121,16 @@ class AdminPagesLoadTest extends TestCase
         // 1 spam sur 4 boîtes : 25 %, pas 100 % des emails reçus
         $this->assertSame(25, $rows->first()->spam_rate);
     }
+
+    public function test_every_period_of_the_menu_is_kept(): void
+    {
+        $admin = $this->admin();
+
+        foreach (array_keys(AdminUser::DASHBOARD_PERIODS) as $days) {
+            $page = $this->actingAs($admin, 'admin')->get(route('admin.dashboard', ['period' => $days]))->assertOk();
+
+            $this->assertSame((string) $days, (string) $admin->fresh()->dashboard_period);
+            $page->assertSee('<option value="'.$days.'" selected', false);
+        }
+    }
 }

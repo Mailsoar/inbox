@@ -19,13 +19,9 @@
         </h1>
         <form method="GET" id="periodForm">
             <select name="period" class="form-select" style="width: auto;" onchange="document.getElementById('periodForm').submit()">
-                <option value="1" {{ $period == '1' ? 'selected' : '' }}>Dernières 24h</option>
-                <option value="7" {{ $period == '7' ? 'selected' : '' }}>7 derniers jours</option>
-                <option value="14" {{ $period == '14' ? 'selected' : '' }}>14 derniers jours</option>
-                <option value="30" {{ $period == '30' ? 'selected' : '' }}>30 derniers jours</option>
-                <option value="60" {{ $period == '60' ? 'selected' : '' }}>2 mois</option>
-                <option value="90" {{ $period == '90' ? 'selected' : '' }}>3 mois</option>
-                <option value="180" {{ $period == '180' ? 'selected' : '' }}>6 mois</option>
+                @foreach (\App\Models\AdminUser::DASHBOARD_PERIODS as $days => $label)
+                    <option value="{{ $days }}" {{ (string) $period === (string) $days ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
             </select>
         </form>
     </div>

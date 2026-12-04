@@ -8,8 +8,11 @@ use Illuminate\Http\Request;
 
 class AdminUser extends Authenticatable
 {
-    /** Périodes proposées par le menu de l'admin, en jours (T-049). */
-    public const DASHBOARD_PERIODS = ['1', '7', '14', '30', '60', '90'];
+    /** Périodes du menu de l'admin, en jours => libellé ; les deux menus sont rendus d'ici (revue r14). */
+    public const DASHBOARD_PERIODS = [
+        '1' => 'Dernières 24h', '7' => '7 derniers jours', '14' => '14 derniers jours',
+        '30' => '30 derniers jours', '60' => '2 mois', '90' => '3 mois', '180' => '6 mois',
+    ];
 
     /**
      * Période de l'admin : requête, puis session, puis préférence enregistrée ; une valeur hors du
@@ -21,7 +24,7 @@ class AdminUser extends Authenticatable
         $period = $request->has('period')
             ? (string) $request->get('period')
             : (string) session('admin_period', $user?->dashboard_period ?? '7');
-        if (! in_array($period, self::DASHBOARD_PERIODS, true)) {
+        if (! array_key_exists($period, self::DASHBOARD_PERIODS)) {
             $period = '7';
         }
 
