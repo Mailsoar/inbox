@@ -52,6 +52,7 @@ class PublicTestPreview
     public function seedList(): array
     {
         return EmailAccount::where('is_active', true)
+            ->with('emailProvider')
             ->orderBy('provider')
             ->get()
             ->map(fn (EmailAccount $account) => [

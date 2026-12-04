@@ -97,16 +97,6 @@ Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifi�
 
 - Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
 
-## T-048 [BLOQUANT][perf] `getRealProvider()` sans cache, appelé sur la page publique et à chaque poll de 4 s
-
-`EmailAccount.php:197` → `EmailHelper::detectProviderFromEmail` charge toute la table `email_providers`
-et fait une résolution MX non mise en cache pour les domaines personnalisés ; appelé 3 fois par boîte à
-chaque poll de `/test/{id}/status` (`TestController.php:380`, `ComplianceScoreService.php:190,347`) et
-une fois par compte actif sur la page d'accueil intégrée en iframe (`PublicTestPreview.php:54-59`).
-Revérifié le 2026-12-04 (aucun `Cache::` dans `EmailHelper.php`).
-
-- Verifier : `grep -c 'Cache::' app/Helpers/EmailHelper.php` (0 = ouvert)
-
 ## T-049 [NORMAL][perf] Requêtes lourdes sur les pages admin et le poll public
 
 Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifié :

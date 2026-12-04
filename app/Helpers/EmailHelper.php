@@ -4,6 +4,7 @@ namespace App\Helpers;
 
 use App\Models\EmailProvider;
 use App\Models\FilterRule;
+use Illuminate\Support\Facades\Cache;
 
 class EmailHelper
 {
@@ -75,11 +76,25 @@ class EmailHelper
      */
     public static function detectProviderFromEmail(string $email): ?string
     {
-        $domain = substr(strrchr($email, '@'), 1);
+        $domain = strtolower((string) substr((string) strrchr($email, '@'), 1));
         if (! $domain) {
             return null;
         }
 
+        // Appelé pour chaque boîte à chaque poll de la page publique : le résultat par domaine est
+        // gardé 6 h (une résolution MX par domaine), invalidé quand un fournisseur change (T-048).
+        // '' marque « aucun fournisseur » : Cache::remember ne garde pas null.
+        $key = 'provider_detect:'.EmailProvider::cacheVersion().':'.md5($domain);
+        $detected = self::$detected[$key] ??= Cache::remember($key, 6 * 3600, fn () => self::detectProvider($domain) ?? '');
+
+        return $detected === '' ? null : $detected;
+    }
+
+    /** @var array<string, string> mémo de la requête en cours */
+    private static array $detected = [];
+
+    private static function detectProvider(string $domain): ?string
+    {
         // Chercher d'abord par domaine exact dans la base
         $providers = EmailProvider::where('is_active', true)
             ->orderBy('detection_priority', 'asc')

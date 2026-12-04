@@ -4,9 +4,26 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class EmailProvider extends Model
 {
+    /**
+     * Version des caches tirés de cette table (détection de fournisseur par domaine, T-048) :
+     * changer un fournisseur change la version, les anciennes entrées ne sont plus lues.
+     */
+    public static function cacheVersion(): int
+    {
+        return (int) Cache::rememberForever('email_providers:version', fn () => 1);
+    }
+
+    protected static function booted(): void
+    {
+        $bump = fn () => Cache::forever('email_providers:version', self::cacheVersion() + 1);
+        static::saved($bump);
+        static::deleted($bump);
+    }
+
     /**
      * Libellés calculés par EmailAccount::getRealProvider() qui n'ont pas de
      * fiche propre : ils héritent du fournisseur dont ils dérivent.
