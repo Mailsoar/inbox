@@ -17,8 +17,9 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
    `app/Console/Kernel.php`)
 4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
-   `current/`, redémarré par Forge à chaque déploiement. Il relève les boîtes et draine les files
-   `email-addresses`, `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
+   `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main
+   (`kill -TERM` du processus, Forge le relance ; voir `.claude/workflows.md`). Il relève les boîtes
+   et draine les files `email-addresses`, `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
 
 ## Tâches Planifiées
 

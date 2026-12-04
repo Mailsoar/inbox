@@ -41,7 +41,7 @@ Bootstrap 5 et Font Awesome par CDN. Boîtes du panel : IMAP (`webklex/laravel-i
 IMAP XOAUTH2), API REST Gmail par le client HTTP de Laravel ; `microsoft/microsoft-graph` est installé mais
 inutilisé (2026-12-04). Connexion admin : Google OAuth seul (Socialite). HubSpot, alertes Slack.
 Files : driver `database` ; démon `emails:watch`, planificateur en secours toutes les 5 minutes.
-Langues : `lang/en`, `lang/fr`. Docs : `docs/` (CRON, IMAP IDLE, orchestrateur), `README.md`.
+Langues : `lang/en`, `lang/fr`. Docs : `docs/CRON_SETUP.md`, `README.md`.
 
 ## Flux de développement (supervisé par agents)
 

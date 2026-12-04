@@ -18,7 +18,6 @@ class TestAdminController extends Controller
         // Récupérer la période depuis la requête, la session ou la préférence utilisateur
         $user = auth('admin')->user();
 
-        // Priorité : 1. Requête, 2. Session, 3. Préférence utilisateur, 4. Défaut
         // Même période que le tableau de bord, bornée aux valeurs du menu (T-049)
         $period = AdminUser::resolvePeriod($request, $user);
 

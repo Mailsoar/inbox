@@ -245,14 +245,19 @@ non-throwing single-test wrapper for other callers.
 `backoff_until` is in the future, `cap` when this hour's `email_connection_tracking` count reaches
 the provider's `max_connections_per_hour`, `interval` while the last search is younger than
 3600/cap seconds (provider by `email_provider_id`, else by `provider` name). `backoff` and `cap`
-write `check_error` on the waiting pivots (the box then shows as unreachable), `interval` does not.
+write `check_error` only on waiting pivots not read recently: never read, or last read longer ago
+than `MailboxConnectionGate::staleAfterSeconds` (two cadence intervals, 300 s minimum); the box
+then shows as unreachable. A box read within that window keeps counting (the email is just not
+there yet), and `interval` never writes it.
 It records one connection per search and sets `backoff_until` (`connection_backoff_minutes`,
 default 30) on an authentication failure or when the message matches a throttle pattern
 (`MailboxConnectionGate::isThrottle`: `rate limit`, `[LIMIT]`, `too many`, `HTTP 429`, `throttl`,
 `[UNAVAILABLE]`, `limitexceeded`, `quota`). `email:check-connections` skips boxes in backoff and
 never disables a box for a throttle. Other callers of the services (admin tools) bypass the gate.
-A lost session (webklex `RuntimeException`, `ConnectionFailedException`, client no longer
-connected) aborts the whole search. Tests cannot open a real IMAP session: `tests/TestCase`
+A lost session aborts the whole search: `ConnectionFailedException`/`AuthFailedException`, a client
+no longer connected, or a webklex `RuntimeException` whose message is one of
+`FindsTestMessages::LOST_SESSION_MESSAGES` (connection messages such as `empty response`, `failed to
+write`); any other `RuntimeException` only skips the folder or message. Tests cannot open a real IMAP session: `tests/TestCase`
 points `ImapConnections::resolveUsing` at a closure that throws.
 
 **Connection health.** `email:check-connections` every 20 min, production only (dev links the

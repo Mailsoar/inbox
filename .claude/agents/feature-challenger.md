@@ -253,8 +253,8 @@ Answer, with `file:line` for every claim about the repository:
 
 ## Red flags that usually mean RESHAPE
 
-- The request adds a step to "the" mailbox processing without saying which path — the daemon,
-  the 5-minute safety net, or the unscheduled `emails:process` orchestrator.
+- The request adds a step to "the" mailbox processing without saying which path — the
+  `emails:watch` daemon or the 5-minute scheduler safety net.
 - The request changes a number (threshold, delay, seed count, limit) that is restated in another
   file or whose config value differs from the code's fallback default — the real fix is one source.
 - The request touches a public page but not its `/standalone` twin, or FR but not EN.

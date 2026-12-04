@@ -269,8 +269,9 @@ masked; prefer the test's `unique_id` as the correlation key.
 
 ## Checklist — received email contents
 
-- `raw_email` and `raw_headers` are stored in full by `ProcessEmailAddressJob`. A new consumer
-  of these columns (view, export, HubSpot, Slack, AI, log) is a new processing purpose.
+- `raw_headers` are stored in full by `ProcessEmailAddressJob`; `raw_email` is a column nothing
+  writes (fillable only) — starting to write it is a new processing of message bodies. A new
+  consumer of these columns (view, export, HubSpot, Slack, AI, log) is a new processing purpose.
 - Public pages show results to anyone holding the test id: check that a change does not expose
   contents (`subject`, `from_email`, body) on `/MS-…`, `/standalone/MS-…` or
   `/test/{id}/status` beyond what the tester sent themselves.
