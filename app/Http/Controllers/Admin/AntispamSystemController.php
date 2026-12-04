@@ -64,7 +64,7 @@ class AntispamSystemController extends Controller
         } catch (\Exception $e) {
             Log::error('Error creating antispam system', [
                 'error' => $e->getMessage(),
-                'data' => $request->all(),
+                'name' => $request->input('name'),
             ]);
 
             return redirect()

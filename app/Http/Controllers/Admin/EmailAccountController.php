@@ -97,8 +97,8 @@ class EmailAccountController extends Controller
 
     public function store(Request $request)
     {
+        // Jamais la requête entière : elle porte le mot de passe IMAP (T-023).
         Log::info('EmailAccount store called', [
-            'all_data' => $request->all(),
             'provider' => $request->provider,
             'email' => $request->email,
         ]);
@@ -126,7 +126,7 @@ class EmailAccountController extends Controller
         } catch (ValidationException $e) {
             Log::error('Validation failed', [
                 'errors' => $e->errors(),
-                'data' => $request->all(),
+                'fields' => array_keys($request->except(['password', '_token'])),
             ]);
             throw $e;
         }

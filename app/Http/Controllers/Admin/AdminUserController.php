@@ -55,6 +55,12 @@ class AdminUserController extends Controller
             return back()->with('error', 'Cannot modify system-defined super admin. This user is protected by system configuration.');
         }
 
+        // manage_admins ne suffit pas à toucher un super-admin ni à en créer un (T-025)
+        if (! $currentAdmin->isSuperAdmin()
+            && ($admin->isSuperAdmin() || $request->input('role') === 'super_admin')) {
+            abort(403, 'Only a super admin can manage super admin accounts.');
+        }
+
         // Prevent self-demotion for super admins
         if ($admin->id === auth('admin')->id() &&
             $admin->role === 'super_admin' &&
@@ -79,7 +85,7 @@ class AdminUserController extends Controller
         } catch (ValidationException $e) {
             \Log::error('[AdminUserController] Validation failed', [
                 'errors' => $e->errors(),
-                'input' => $request->all(),
+                'role' => $request->input('role'),
             ]);
             throw $e;
         }
@@ -94,10 +100,16 @@ class AdminUserController extends Controller
             'is_active' => $request->has('is_active'),
         ]);
 
+        // On ne donne que les permissions qu'on a soi-même (T-025)
+        $grantable = array_values(array_filter(
+            $validated['permissions'] ?? [],
+            fn (string $permission) => $currentAdmin->hasPermission($permission),
+        ));
+
         $admin->update([
             'role' => $validated['role'],
             'is_active' => $request->has('is_active'),
-            'permissions' => $validated['permissions'] ?? [],
+            'permissions' => $grantable,
         ]);
 
         return redirect()->route('admin.users.index')
@@ -115,6 +127,13 @@ class AdminUserController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Unauthorized',
+            ], 403);
+        }
+
+        if (! $currentAdmin->isSuperAdmin() && $admin->isSuperAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only a super admin can manage super admin accounts.',
             ], 403);
         }
 

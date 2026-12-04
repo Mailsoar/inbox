@@ -65,10 +65,10 @@ retirer Sanctum, ou ajouter la table au dump.
 `routes/web.php:121` et `:130` : `oauth/gmail/callback` et `oauth/microsoft/callback` n'ont pas le
 middleware `admin.auth` (seul `connect` l'a), et `OAuthController` utilise Socialite en `stateless()`
 sans vérifier d'état. N'importe qui peut donc mener un flux OAuth jusqu'au callback et créer ou
-écraser un `EmailAccount` (jetons compris). Le callback journalise aussi `request->all()` et
-`session()->all()` (`OAuthController.php:50-55`). Vérifié le 2026-12-04 (lecture du code).
+écraser un `EmailAccount` (jetons compris). Vérifié le 2026-12-04 (lecture du code). La
+journalisation de la requête et de la session au callback a été retirée avec T-023.
 
-- Verifier : `php artisan route:list --json | jq '[.[] | select(.uri|test("^oauth/(gmail|microsoft)/callback")) | select(.middleware|index("admin.auth")|not)] | length'` (> 0 = ouvert ; preuve par nom de route, corrigée par l'audit du 2026-12-04)
+- Verifier : `php artisan route:list --json | jq '[.[] | select(.uri|test("^oauth/(gmail|microsoft)/callback")) | select(.middleware|map(test("AdminAuthenticate"))|any|not)] | length'` (> 0 = ouvert ; `route:list --json` donne les classes, pas les alias)
 
 ## T-008 [BLOQUANT][sécurité] Code de vérification à 6 chiffres sans limite d'essais
 
@@ -193,44 +193,9 @@ performance le 2026-12-04, non revérifié.
 
 - Verifier : `grep -c "domain-analysis" app/Console/Commands/ProcessEmailAddresses.php` (0 = ouvert)
 
-## T-022 [BLOQUANT][sécurité] N'importe quel client choisit l'IP que voit l'application
 
-`app/Http/Middleware/TrustProxies.php:16` fait confiance à `'*'` alors que nginx réécrit déjà
-`REMOTE_ADDR` depuis `CF-Connecting-IP` (`/etc/nginx/conf.d/cloudflare.conf`) : Laravel prend le vrai
-client pour un proxy et croit son `X-Forwarded-For`. Reproduit par l'agent (REMOTE_ADDR=203.0.113.9 +
-XFF `6.6.6.6, 203.0.113.9` → `ip()=6.6.6.6`). Contourne la liste de blocage IP, la limite quotidienne
-par IP, la limite des codes par IP, le bras IP du contrôle d'annulation, et fausse `visitor_ip`.
-Revérifié le 2026-12-04 (lecture du middleware et de la conf nginx). Correctif : `$proxies = null`.
 
-- Verifier : `grep -c "proxies = '\*'" app/Http/Middleware/TrustProxies.php` (1 = ouvert)
 
-## T-023 [BLOQUANT][sécurité] Mot de passe IMAP des boîtes du panel journalisé en clair
-
-`Admin/EmailAccountController.php:98-99` (INFO, à chaque création) et `:125-128` (ERROR, à chaque échec
-de validation — écrit même avec `LOG_LEVEL=error`) journalisent `$request->all()`, mot de passe
-compris ; tout rôle `admin` le lit via `/admin/logs`. Revérifié le 2026-12-04 (lecture du code). Aucune
-ligne de ce type dans le journal du jour.
-
-- Verifier : `grep -c '\$request->all()' app/Http/Controllers/Admin/EmailAccountController.php` (> 0 = ouvert)
-
-## T-024 [BLOQUANT][sécurité] Un « viewer » peut modifier les boîtes du panel, les règles de filtrage et l'antispam
-
-Toute première connexion Google du domaine autorisé reçoit `viewer` (`GoogleAuthController.php:77-78`)
-et ces routes n'ont aucune permission : test, `update-password`, `toggle-status`, `configure-antispam`
-(POST), `analyze-folder` (`routes/web.php:198-220`), `filter-rules` et `antispam-systems` (`:239-242`,
-`:313-318`). Un viewer peut casser le relevé d'une boîte, fausser le classement inbox/spam, ou couper la
-liste de blocage qui protège `POST /test`. Revérifié le 2026-12-04 (`route:list` : 22 routes sans
-permission).
-
-- Verifier : `php artisan route:list --json | jq '[.[] | select(.uri|test("update-password|toggle-status|configure-antispam|analyze-folder|filter-rules|antispam-systems")) | select(.middleware|map(test("permission"))|any|not)] | length'` (> 0 = ouvert)
-
-## T-025 [NORMAL][sécurité] `manage_admins` permet de se donner `super_admin`
-
-`Admin/AdminUserController.php:97` : un non-super-admin muni de la permission `manage_admins` peut
-fixer n'importe quel rôle, `super_admin` compris, à lui-même ou à un autre. Rapporté par
-laravel-security-reviewer (audit du 2026-12-04), non revérifié.
-
-- Verifier : manuel : lire `AdminUserController::update` et chercher une restriction à `isSuperAdmin()` avant d'accepter `role=super_admin`
 
 ## T-026 [BLOQUANT][sécurité] Session « mes tests » : l'expiration de 12 h ne se produit jamais, la révocation d'un appareil non plus
 

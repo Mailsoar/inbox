@@ -9,11 +9,13 @@ class TrustProxies extends Middleware
 {
     /**
      * The trusted proxies for this application.
-     * Trust all proxies for now (use specific IPs in production for security)
+     * Aucun : nginx écrit déjà la vraie IP du visiteur dans REMOTE_ADDR (CF-Connecting-IP, depuis
+     * les seules plages Cloudflare et le tunnel local). Faire confiance à '*' laissait le visiteur
+     * choisir son IP par X-Forwarded-For (T-022).
      *
      * @var array<int, string>|string|null
      */
-    protected $proxies = '*';
+    protected $proxies = null;
 
     /**
      * The headers that should be used to detect proxies.

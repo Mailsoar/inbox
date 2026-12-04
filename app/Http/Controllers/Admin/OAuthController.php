@@ -49,9 +49,8 @@ class OAuthController extends Controller
     public function handleGmailCallback(Request $request)
     {
         Log::info('Gmail OAuth callback started', [
-            'request_url' => $request->fullUrl(),
-            'request_data' => $request->all(),
-            'session_data' => session()->all(),
+            // Ni l'URL complète, ni la requête, ni la session : elles portent le code OAuth.
+            'params' => array_keys($request->query()),
             'admin_auth' => auth('admin')->check(),
             'admin_user' => auth('admin')->user() ? auth('admin')->user()->email : null,
         ]);
@@ -206,9 +205,8 @@ class OAuthController extends Controller
     public function handleMicrosoftCallback(Request $request)
     {
         Log::info('Microsoft OAuth callback started', [
-            'request_url' => $request->fullUrl(),
-            'request_data' => $request->all(),
-            'session_data' => session()->all(),
+            // Ni l'URL complète, ni la requête, ni la session : elles portent le code OAuth.
+            'params' => array_keys($request->query()),
             'admin_auth' => auth('admin')->check(),
             'admin_user' => auth('admin')->user() ? auth('admin')->user()->email : null,
         ]);
