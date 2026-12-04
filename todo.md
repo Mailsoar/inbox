@@ -166,6 +166,8 @@ Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifi�
 - Outlook ne se déconnecte pas sur les chemins d'erreur hors recherche (`getEmail`, `getEmailsFromFolder`) ;
 - webklex charge le corps (RFC822.TEXT pose \Seen) puis remet chaque message non lu : un processus
   tué entre les deux laisse des messages lus ; la relecture sans corps (lot 4) réduit le cas ;
+- un échec temporaire du rafraîchissement du jeton Google (réseau, 5xx) est classé échec
+  d'authentification (`ensureValidToken` ne distingue pas) et met la boîte en pause ;
 - traduction des dossiers Gmail par sous-chaîne : une boîte additionnelle non reconnue n'est jamais cherchée.
 
 - Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
