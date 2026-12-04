@@ -270,4 +270,15 @@ class ImapTestSearchTest extends TestCase
         $this->yahoo(['Inbox' => [$broken]], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
         $this->assertSame(2, FakeImapQuery::$bodiesFetched - $before);
     }
+
+    public function test_an_unreadable_text_part_does_not_hide_the_id_in_the_html_part(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $message = new FakeImapMessage('Notre newsletter', html: '<p>Code MS-IMAP01</p>');
+        $message->unparsable = true;
+
+        $results = $this->yahoo(['Inbox' => [$message]], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertCount(1, $results);
+    }
 }

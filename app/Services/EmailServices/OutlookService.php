@@ -369,8 +369,8 @@ class OutlookService extends BaseEmailService
                 'date' => $dateStr,
                 'placement' => 'inbox',
                 'headers' => $headers,
-                'body' => $message->getTextBody() ?: '',
-                'html_body' => $message->getHTMLBody() ?: '',
+                'body' => $this->messagePart($message, 'getTextBody'),
+                'html_body' => $this->messagePart($message, 'getHTMLBody'),
             ];
         } catch (\Exception $e) {
             \Log::error('Error in parseImapMessage: '.$e->getMessage());
@@ -635,8 +635,8 @@ class OutlookService extends BaseEmailService
                 try {
                     // Get message content
                     $subject = (string) $message->getSubject();
-                    $body = $message->getTextBody() ?: '';
-                    $htmlBody = $message->getHTMLBody() ?: '';
+                    $body = $this->messagePart($message, 'getTextBody');
+                    $htmlBody = $this->messagePart($message, 'getHTMLBody');
 
                     // Check if unique ID is present
                     if (strpos($subject, $uniqueId) !== false ||

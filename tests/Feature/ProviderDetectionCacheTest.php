@@ -57,4 +57,26 @@ class ProviderDetectionCacheTest extends TestCase
         $this->travel(11)->minutes();
         $this->assertSame('Acme', EmailHelper::detectProviderFromEmail('a@unknown-domain.invalid'));
     }
+
+    public function test_the_cache_version_changes_only_once_the_change_is_committed(): void
+    {
+        $provider = $this->provider();
+        $before = EmailProvider::cacheVersion();
+
+        // Annulée : la version reste celle des lignes encore en base (revue r15)
+        try {
+            DB::transaction(function () use ($provider) {
+                $provider->update(['display_name' => 'Google Mail']);
+                throw new \RuntimeException('rollback');
+            });
+        } catch (\RuntimeException) {
+        }
+        $this->assertSame($before, EmailProvider::cacheVersion());
+
+        DB::transaction(function () use ($provider, $before) {
+            $provider->update(['display_name' => 'Google Mail']);
+            $this->assertSame($before, EmailProvider::cacheVersion());
+        });
+        $this->assertNotSame($before, EmailProvider::cacheVersion());
+    }
 }

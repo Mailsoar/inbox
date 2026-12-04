@@ -309,8 +309,8 @@ class YahooService extends BaseEmailService
             'date' => $dateStr,
             'placement' => 'inbox',
             'headers' => $headers,
-            'body' => $message->getTextBody() ?: '',
-            'html_body' => $message->getHTMLBody() ?: '',
+            'body' => $this->messagePart($message, 'getTextBody'),
+            'html_body' => $this->messagePart($message, 'getHTMLBody'),
         ];
     }
 

@@ -302,9 +302,22 @@ trait FindsTestMessages
             // Lecture échouée : rien en cache, le passage suivant réessaie (revue r13)
             return $scan['ids'][$uid] = [];
         }
+        // Chaque partie lue à part : une partie texte illisible ne masque plus l'ID de la partie HTML
+        // (revue r15). Rien de lisible du tout : marqueur d'échec ci-dessous.
+        $parts = [];
+        $unreadable = false;
+        foreach (['getSubject', 'getTextBody', 'getHTMLBody'] as $part) {
+            try {
+                $parts[] = (string) $full->{$part}();
+            } catch (\Throwable) {
+                $unreadable = true;
+            }
+        }
         try {
-            $text = $full->getSubject().' '.$full->getTextBody().' '.$full->getHTMLBody();
-            preg_match_all('/MS-[A-Z0-9]{6}/i', (string) $text, $m);
+            if ($parts === []) {
+                throw new \RuntimeException('Aucune partie lisible');
+            }
+            preg_match_all('/MS-[A-Z0-9]{6}/i', implode(' ', $parts), $m);
             $ids = array_values(array_unique(array_map('strtoupper', $m[0])));
         } catch (\Throwable) {
             // Corps illisible : le même échec se répéterait à chaque passage et userait le plafond de
@@ -313,7 +326,8 @@ trait FindsTestMessages
 
             return $scan['ids'][$uid] = [];
         }
-        Cache::put($key, $ids, $this->bodyIdsTtl);
+        // Une partie illisible : gardé 15 min comme un échec, puis relu (revue r14)
+        Cache::put($key, $ids, $unreadable ? min($this->bodyIdsTtl, 900) : $this->bodyIdsTtl);
 
         return $scan['ids'][$uid] = $ids;
     }
@@ -349,17 +363,23 @@ trait FindsTestMessages
     /** L'ID apparaît dans le sujet (et le texte ou le HTML si chargés), quelle que soit la casse. */
     protected function mentionsTestId($message, string $uniqueId, bool $withBody = true): bool
     {
-        try {
-            $parts = $withBody ? [$message->getSubject(), $message->getTextBody(), $message->getHTMLBody()] : [$message->getSubject()];
-            foreach ($parts as $part) {
-                if (stripos((string) $part, $uniqueId) !== false) {
-                    return true;
-                }
+        // Partie par partie : une partie illisible ne cache plus l'ID d'une autre (revue r15)
+        foreach ($withBody ? ['getSubject', 'getTextBody', 'getHTMLBody'] : ['getSubject'] as $part) {
+            if (stripos($this->messagePart($message, $part), $uniqueId) !== false) {
+                return true;
             }
-        } catch (\Throwable) {
-            // Un message illisible n'est pas celui du test
         }
 
         return false;
+    }
+
+    /** Une partie du message (sujet, texte, HTML), vide si webklex ne sait pas la décoder. */
+    protected function messagePart($message, string $getter): string
+    {
+        try {
+            return (string) $message->{$getter}();
+        } catch (\Throwable) {
+            return '';
+        }
     }
 }

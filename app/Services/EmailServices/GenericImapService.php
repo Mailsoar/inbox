@@ -387,8 +387,8 @@ class GenericImapService extends BaseEmailService
             'date' => $dateStr,
             'placement' => 'inbox',
             'headers' => $message->getHeader()->raw,
-            'body' => $message->getTextBody(),
-            'html_body' => $message->getHTMLBody(),
+            'body' => $this->messagePart($message, 'getTextBody'),
+            'html_body' => $this->messagePart($message, 'getHTMLBody'),
         ];
     }
 
