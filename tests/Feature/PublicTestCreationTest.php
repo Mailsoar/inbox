@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\EmailAccount;
 use App\Models\EmailVerification;
 use App\Models\Test;
+use App\Models\TrustedDevice;
 use App\Models\VerificationRateLimit;
 use App\Services\TestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -178,5 +179,19 @@ class PublicTestCreationTest extends TestCase
             'verified_email' => 'alice@example.com', 'verified_token' => 'x',
             'verified_at' => now()->subHours(13), 'verified_user_agent' => 'Symfony',
         ]));
+    }
+
+    public function test_a_trusted_device_makes_the_creator_the_owner_without_touching_the_session(): void
+    {
+        $device = TrustedDevice::create([
+            'email' => 'Alice@example.com', 'token' => str_repeat('b', 64), 'ip_address' => '203.0.113.20',
+            'expires_at' => now()->addDays(30), 'last_used_at' => now(), 'session_started_at' => now(),
+        ]);
+        $this->withCookie('trusted_device', $device->token);
+
+        // Jeton CSRF inchangé : la page garde le sien pour un « réessayer » (revue de be309b8)
+        $this->assertTrue($this->capturedOwnerFlag(['_token' => 'csrf-before']));
+        $this->assertSame('csrf-before', session('_token'));
+        $this->assertFalse(session()->has('verified_email'));
     }
 }

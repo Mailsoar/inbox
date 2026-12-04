@@ -22,9 +22,14 @@ Le cron utilise maintenant le binaire PHP correct en mode CLI :
 
 Le scheduler Laravel (`app/Console/Kernel.php`) exécute :
 
-- **Toutes les minutes** : 
+Le relevé courant est fait par le démon `emails:watch` (processus de fond Forge) ; ces tâches sont
+son filet de sécurité s'il est arrêté.
+
+- **Toutes les 5 minutes** :
   - Traitement des emails (orchestrateur) : `emails:process-optimized`
-  - Traitement de la queue des jobs : `emails:process-addresses --timeout=55`
+  - Traitement de la queue des jobs : `emails:process-addresses --timeout=50`
+- **Toutes les 10 minutes** : file `alerts` (alertes Slack, retraits de consentement HubSpot) :
+  `queue:work --queue=alerts --stop-when-empty --max-time=50 --tries=1`
   
 - **Toutes les 30 minutes** : Rafraîchissement des tokens OAuth
   ```php
@@ -36,7 +41,7 @@ Le scheduler Laravel (`app/Console/Kernel.php`) exécute :
 - **Toutes les heures** : Réparation des comptes Microsoft
 
 - **Quotidien** :
-  - 02h00 : Nettoyage des tests anciens
+  - 02h00 : Suppression des tests expirés et purge des données personnelles expirées
   - 03h00 : Nettoyage des métriques
   - 23h55 : Archivage des métriques
 

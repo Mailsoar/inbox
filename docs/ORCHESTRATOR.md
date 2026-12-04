@@ -31,7 +31,7 @@ L'orchestrateur de traitement des emails est un système automatisé qui :
 ### Flux de traitement
 
 ```
-1. Commande lancée (chaque minute via cron)
+1. Commande lancée (toutes les 5 minutes par le planificateur, en secours du démon emails:watch)
    ↓
 2. Récupération des comptes actifs avec tests en attente
    ↓

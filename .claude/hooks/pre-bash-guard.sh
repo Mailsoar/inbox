@@ -24,7 +24,7 @@
 # command other than git is read as an artisan call, whatever wraps it (`eval`, `su -c`, unknown
 # wrappers). Cost: `echo`, `grep`, `gh --body`, `python3 -c` mentioning a guarded artisan command are
 # refused too (split the command or use INBOX_GUARD_BYPASS). A command nested more than 3 levels deep
-# cannot be read and is refused unless bypassed.
+# cannot be read and is refused, with no bypass. Git rules inside `eval` or a here-string are not read.
 # Exit 2 = refused, 0 = allowed. Tests: scripts/test-hooks.sh.
 set -uo pipefail
 HOOK_NAME=bash-guard
@@ -217,17 +217,15 @@ artisan_rules() {
 }
 while IFS=$'\t' read -r bypass dir c; do
     [[ -z "${c:-}" ]] && continue
-    # AEDA T-289: cmdsplit's marker for a call that switches the git hooks off. Refused in every directory
-    # and whatever `bypass` says (the attempt is journaled with it): no rule for it honours the prefix.
-    # cmdsplit's marker for a command nested too deep to be read: refused unless bypassed (review of
-    # 34c7a96: it used to be dropped, so four nested `bash -c` ran anything).
+    # cmdsplit's marker for a command nested too deep to be read: refused, with no bypass — what it
+    # hides may switch the git hooks off, which nothing may bypass (reviews of 34c7a96 and b71ce40).
     if [[ "$c" == '#too-deep' ]]; then
-        if [[ "$bypass" == "-" || -z "$bypass" ]]; then
-            hard+="  - a command nested more than 3 levels deep (bash -c inside bash -c …) cannot be checked"$'\n'
-            hook_log "refused: too deep — ${cmd:0:200}"
-        fi
+        hard+="  - a command nested more than 3 levels deep (bash -c inside bash -c …) cannot be checked"$'\n'
+        hook_log "refused (no bypass): too deep — ${cmd:0:200}"
         continue
     fi
+    # AEDA T-289: cmdsplit's marker for a call that switches the git hooks off. Refused in every directory
+    # and whatever `bypass` says (the attempt is journaled with it): no rule for it honours the prefix.
     if [[ "$c" == '#git-hooks-off '* ]]; then
         hard+="  - git: ${c#\#git-hooks-off } switches the git hooks off"$'\n'
         hook_log "refused (no bypass${bypass:+, bypass \"$bypass\" ignored}): ${c} — ${cmd:0:200}"

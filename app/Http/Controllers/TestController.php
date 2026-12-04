@@ -221,8 +221,8 @@ class TestController extends Controller
                     // Propriétaire vérifié : même contrôle que les pages « mes tests » (12 h,
                     // navigateur, appareil encore actif), pas la seule adresse en session
                     // (revue de b655499)
-                    'verified_owner' => $request->boolean('marketing_consent') && $this->isAuthenticated()
-                        && mb_strtolower((string) session('verified_email')) === mb_strtolower($email),
+                    'verified_owner' => $request->boolean('marketing_consent') && ($owner = $this->verifiedAddress()) !== null
+                        && mb_strtolower($owner) === mb_strtolower($email),
                     'test_size' => min(config('mailsoar.default_test_size', 25), $accountCount),
                     // Identifiant déjà montré au visiteur, qui l'a inséré dans son email
                     'unique_id' => session('reserved_test_id'),
@@ -871,6 +871,24 @@ class TestController extends Controller
 
         return $this->isAuthenticated()
             && strcasecmp((string) session('verified_email'), (string) $test->visitor_email) === 0;
+    }
+
+    /**
+     * L'adresse vérifiée de ce navigateur (appareil de confiance actif, sinon session « mes tests »
+     * valide), sans restaurer ni régénérer la session : appelée pendant la création d'un test (AJAX),
+     * où changer le jeton CSRF faisait finir le « réessayer » de la page en 419 (revue de be309b8).
+     */
+    private function verifiedAddress(): ?string
+    {
+        $trustedToken = request()->cookie('trusted_device');
+        if ($trustedToken) {
+            $device = TrustedDevice::where('token', $trustedToken)->active()->first();
+            if ($device) {
+                return $device->email;
+            }
+        }
+
+        return $this->isAuthenticated() ? (string) session('verified_email') : null;
     }
 
     /**
