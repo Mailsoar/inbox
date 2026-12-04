@@ -12,7 +12,7 @@
                         <i class="fas fa-history fa-3x text-primary mb-3"></i>
                         <h2 class="h3 fw-bold mb-2">{{ __('messages.my_tests.title') }}</h2>
                         <p class="text-muted">{{ __('messages.my_tests.tests_for_email', ['email' => $email]) }}</p>
-                        <p class="small text-muted">{{ __('messages.my_tests.showing_recent') }}</p>
+                        <p class="small text-muted">{{ __('messages.my_tests.showing_recent', ['count' => $historyLimit, 'days' => $retentionDays]) }}</p>
                         
                         <!-- Informations sur les limites -->
                         <div class="row mt-3">
@@ -45,7 +45,7 @@
                     @if($tests->isEmpty())
                         <div class="alert alert-info text-center">
                             <i class="fas fa-info-circle me-2"></i>
-                            {{ __('messages.my_tests.no_tests_found') }}
+                            {{ __('messages.my_tests.no_tests_found', ['days' => $retentionDays]) }}
                         </div>
                         <div class="text-center">
                             <a href="{{ route('test.create') }}" class="btn btn-primary">

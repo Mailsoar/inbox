@@ -751,10 +751,13 @@ class TestController extends Controller
         $resetTime = VerificationRateLimit::resetsAt('email', $quotaIdentifier);
 
         // Récupérer les tests
+        // Fenêtre = rétention réelle des tests (tests:clean), annoncée telle quelle à l'écran (T-034)
+        $retentionDays = (int) config('mailsoar.test_retention_days', 7);
+        $historyLimit = 50;
         $tests = Test::whereEmailIs($email, 'visitor_email')
-            ->where('created_at', '>=', now()->subDays(30))
+            ->where('created_at', '>=', now()->subDays($retentionDays))
             ->orderBy('created_at', 'desc')
-            ->limit(50)
+            ->limit($historyLimit)
             ->get()
             ->map(function ($test) {
                 $receivedCount = $test->receivedEmails()->count();
@@ -776,7 +779,7 @@ class TestController extends Controller
         // Lien de désinscription, si l'adresse est inscrite aux emails marketing (T-013)
         $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email, $language) : null;
 
-        return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime', 'unsubscribeUrl'));
+        return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime', 'unsubscribeUrl', 'retentionDays', 'historyLimit'));
     }
 
     /**

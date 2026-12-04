@@ -232,7 +232,8 @@ covers, report the stale lines of that topic (not the whole file every time):
   Bootstrap for the admin, cache and sessions on `file`, queue on `database`.
 - **Configuration** (section `## Configuration`): env variables list; check any new `env()` key in `config/` is
   listed (e.g. `STANDALONE_FRAME_ANCESTORS`, `SPAM_ALERT_*`, HubSpot keys in `config/services.php`,
-  `GOOGLE_ALLOWED_DOMAINS`). `EMAIL_RETENTION_DAYS` is listed but read nowhere in `app/`.
+  `GOOGLE_ALLOWED_DOMAINS`). `EMAIL_RETENTION_DAYS` and `MAX_EMAIL_SIZE_KB` were removed (read nowhere);
+  durations shown to visitors come from `config/mailsoar.php` (retention, timeout, reveal rule).
 - **Planification** (section `## Planification (Cron)`): says emails are processed "chaque minute"; `Kernel.php:19-32`
   runs them every five minutes, and `metrics:clean` (03:00) and `microsoft:repair-accounts`
   (hourly) are missing.

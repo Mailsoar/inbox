@@ -100,21 +100,6 @@ performance le 2026-12-04, non revérifié.
 
 
 
-## T-034 [NORMAL][métier] Durées annoncées au visiteur différentes des durées réelles
-
-- Historique « 30 derniers jours / 50 tests » (`lang/*/messages.php:95-96,356,435-436`,
-  `TestController.php:788`) alors que `tests:clean` supprime à 7 jours (`config/mailsoar.php:17`).
-- « Se souvenir de cet appareil 90 jours » (clé `remember_device`, inutilisée) contre 30 jours en dur
-  (`TestController.php:701-715`).
-- « Résultats 5 à 10 minutes après l'envoi » contre la règle réelle : 80 % des boîtes ou 120 s
-  (`config/mailsoar.php:23-24`).
-- `EMAIL_RETENTION_DAYS` et `MAX_EMAIL_SIZE_KB` documentés mais lus nulle part.
-
-Rapporté par trois agents (audit du 2026-12-04), non revérifié.
-
-- Verifier : `grep -c 'subDays(30)' app/Http/Controllers/TestController.php` (> 0 = ouvert tant que la rétention est de 7 jours)
-
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
@@ -233,7 +218,6 @@ logs, script de déploiement traités le 2026-12-04) :
 - défauts de production en dur : `GMAIL_REDIRECT_URI` (callback de production), canal Slack
   technique, portail et propriétaires HubSpot (`config/services.php`). Un environnement de dev sans
   ces clés écrit dans les outils de production dès qu'un jeton est présent ;
-- `EMAIL_RETENTION_DAYS` documenté mais lu nulle part ;
 - les journaux des commandes planifiées (`appendOutputTo`) ne tournent pas ;
 - `CHANGELOG.md` arrêté au 2025-01-06.
 

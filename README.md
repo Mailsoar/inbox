@@ -115,7 +115,6 @@ APP_URL=https://inbox.mailsoar.com
 RATE_LIMIT_PER_EMAIL=50        # Tests par jour par email
 RATE_LIMIT_PER_IP=100          # Tests par jour par IP
 TEST_RETENTION_DAYS=7          # Jours avant suppression des tests
-EMAIL_RETENTION_DAYS=30        # Jours avant suppression des emails
 EMAIL_CHECK_TIMEOUT_MINUTES=30 # Timeout pour la réception des emails
 
 # Connexion admin (Google OAuth) : compte Google Workspace (claim hd) d'un domaine admis, adresse vérifiée

@@ -179,4 +179,18 @@ class TestOwnershipTest extends TestCase
         $this->post('/my-tests/verify', ['email' => ['alice@example.com'], 'code' => '123456'])
             ->assertRedirect(route('test.request-access'));
     }
+
+    public function test_my_tests_announces_and_applies_the_real_retention(): void
+    {
+        config(['mailsoar.test_retention_days' => 7]);
+        $old = $this->makeTest();
+        $old->forceFill(['created_at' => now()->subDays(10)])->save();
+
+        $this->withSession($this->verifiedSession(now()->subHour()))
+            ->get(route('test.my-tests-authenticated'))
+            ->assertOk()
+            ->assertDontSee('MS-ABC123')
+            ->assertSee(__('messages.my_tests.no_tests_found', ['days' => 7]))
+            ->assertDontSee('30 derniers jours')->assertDontSee('last 30 days');
+    }
 }
