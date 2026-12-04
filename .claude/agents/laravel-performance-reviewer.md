@@ -191,7 +191,10 @@ go negative and be clamped to 0, so the cadence would stay at 10 s forever) and
 **Queue.** `QUEUE_CONNECTION=database` (table `jobs`), `CACHE_DRIVER=file` (so `Cache::lock` is a
 file lock, local to one host). No Horizon, no Supervisor config in the repo. Queues in use:
 `email-addresses` (`ProcessEmailAddressJob.php:50`), `domain-analysis`
-(`AnalyzeSendingDomainJob.php:30`), `alerts` (`SendSpamAlertJob.php:28`).
+(`AnalyzeSendingDomainJob`, `ShouldBeUnique` per test for 600 s), `alerts` (`SendSpamAlertJob`).
+One list, `WatchEmailsCommand::QUEUES`, for the daemon and the scheduler fallback.
+`retry_after` = `QUEUE_RETRY_AFTER` (180 s) on every connection, above the longest job timeout
+(`ProcessEmailAddressJob` 120 s, one try).
 Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `available_at`.
 
 **Who drains what.**
@@ -204,21 +207,17 @@ Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `
   `--max-memory=256` MB (`:76`).
 - The scheduler (`app/Console/Kernel.php:13-70`) is the safety net: `emails:process-optimized`
   every 5 min (`withoutOverlapping(10)`), `emails:process-addresses --timeout=50` every 5 min,
-  which runs `queue:work` **on `email-addresses` only** (`ProcessEmailAddresses.php:76-83`). So
-  if the daemon is down, `domain-analysis` and `alerts` are not drained by anything scheduled.
-- `routes/console.php` holds only `inspire`. `docs/CRON_SETUP.md` still says "every minute" and
-  `--timeout=55`: it is stale against `Kernel.php:19-32`.
+  which runs `queue:work --tries=1` on the same three queues (`WatchEmailsCommand::QUEUES`).
+- `routes/console.php` holds only `inspire`. `docs/CRON_SETUP.md` describes the daemon and the
+  scheduler as they are.
 - `emails:process` (`ProcessEmailsCommand` + `EmailProcessingOrchestrator`) is **not scheduled**;
   it is a manual / legacy path. Review it if touched, but do not assume it runs.
 
 **The live polling path.** `processPendingChecks()` (`OptimizedEmailCheckService.php:24`) marks
 timeouts, loads active tests with their active accounts (`:72-80`), then
 `dispatchAddressJobs()` dispatches one `ProcessEmailAddressJob` per account not yet
-received, under a global 30 s lock plus a 10 s per-account lock. Its duplicate check (the
-`DB::table('jobs')` block inside it) loads **every** row of the `email-addresses` queue and `unserialize()`s each payload
-- with `SerializesModels`, each unserialize re-queries the `EmailAccount`. That is
-O(accounts x queued jobs) SELECTs per cycle, on top of `ShouldBeUnique`
-(`ProcessEmailAddressJob.php:56-67`, `uniqueFor` 300 s), which already dedupes.
+received, under a global 30 s lock; duplicates are dropped by `ShouldBeUnique` (`uniqueId` per
+account, `uniqueFor` 300 s), with no scan of the `jobs` table.
 
 `ProcessEmailAddressJob::handle()` then: loads pending tests, gates each test by age
 (`shouldCheckTest`: 1 min / 2 min / 3 min, counted in seconds with a 15 s slack, one
@@ -299,7 +298,7 @@ the schema and the expected volume instead.
   daemon stops.
 - `ShouldBeUnique` + `uniqueFor` vs the cadence: a lock longer than the cadence silently drops
   dispatches; a hand-rolled duplicate check on top is cost without benefit.
-- `$tries`, `$timeout`, `retry_after` (90 s in `config/queue.php:41`) vs job duration: a job
+- `$tries`, `$timeout`, `retry_after` (`QUEUE_RETRY_AFTER`, 180 s) vs job duration: a job
   longer than `retry_after` can run twice on the `database` driver.
 - `SerializesModels` payloads re-query on unserialize - never unserialize payloads in a loop.
 

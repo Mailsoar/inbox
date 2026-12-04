@@ -38,7 +38,9 @@ return [
             'driver' => 'database',
             'table' => 'jobs',
             'queue' => 'default',
-            'retry_after' => 90,
+            // Au-dessus du plus long timeout de job (ProcessEmailAddressJob, 120 s) : un job encore en
+            // cours n'est pas repris par un second worker (T-050)
+            'retry_after' => (int) env('QUEUE_RETRY_AFTER', 180),
             'after_commit' => false,
         ],
 
@@ -46,7 +48,9 @@ return [
             'driver' => 'beanstalkd',
             'host' => 'localhost',
             'queue' => 'default',
-            'retry_after' => 90,
+            // Au-dessus du plus long timeout de job (ProcessEmailAddressJob, 120 s) : un job encore en
+            // cours n'est pas repris par un second worker (T-050)
+            'retry_after' => (int) env('QUEUE_RETRY_AFTER', 180),
             'block_for' => 0,
             'after_commit' => false,
         ],
@@ -66,7 +70,9 @@ return [
             'driver' => 'redis',
             'connection' => 'default',
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => 90,
+            // Au-dessus du plus long timeout de job (ProcessEmailAddressJob, 120 s) : un job encore en
+            // cours n'est pas repris par un second worker (T-050)
+            'retry_after' => (int) env('QUEUE_RETRY_AFTER', 180),
             'block_for' => null,
             'after_commit' => false,
         ],

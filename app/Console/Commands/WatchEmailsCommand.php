@@ -48,7 +48,8 @@ class WatchEmailsCommand extends Command
      * domaine d'envoi déclenché au premier email reçu, et les alertes Slack
      * de fin de test.
      */
-    private const QUEUES = ['email-addresses', 'domain-analysis', 'alerts'];
+    /** Files drainées par le démon ET par le planificateur de secours : une seule liste (T-021). */
+    public const QUEUES = ['email-addresses', 'domain-analysis', 'alerts'];
 
     private bool $shouldStop = false;
 

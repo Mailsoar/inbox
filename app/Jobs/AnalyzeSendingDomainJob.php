@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Test;
 use App\Services\SendingDomainAnalyzer;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  * récupérations HTTP (logo BIMI, certificat) ne doivent pas rallonger le
  * relevé des boîtes, qui est le chemin critique du démon.
  */
-class AnalyzeSendingDomainJob implements ShouldQueue
+class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -26,6 +27,14 @@ class AnalyzeSendingDomainJob implements ShouldQueue
 
     // Sous le retry_after de 90 s : marge pour les requêtes DNS réessayées une fois (revue r12)
     public int $timeout = 85;
+
+    /** Une analyse par test à la fois : chaque boîte qui reçoit l'email la demandait (T-050). */
+    public function uniqueId(): string
+    {
+        return 'analyze-domain-'.$this->testId;
+    }
+
+    public int $uniqueFor = 600;
 
     public function __construct(public int $testId)
     {

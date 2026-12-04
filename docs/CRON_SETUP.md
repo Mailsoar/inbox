@@ -15,7 +15,10 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 2. **Chemin** : `current/`, le lien que Forge fait pointer sur la release déployée
 
 3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
-   `app/Console/Kernel.php`), sauf la file `alerts`, qui ne journalise que dans `laravel-*.log`
+   `app/Console/Kernel.php`)
+4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
+   `current/`, redémarré par Forge à chaque déploiement. Il relève les boîtes et draine les files
+   `email-addresses`, `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
 
 ## Tâches Planifiées
 
@@ -26,10 +29,10 @@ son filet de sécurité s'il est arrêté.
 
 - **Toutes les 5 minutes** :
   - Traitement des emails (orchestrateur) : `emails:process-optimized`
-  - Traitement de la queue des jobs : `emails:process-addresses --timeout=50`
-- **Toutes les 10 minutes** : file `alerts` (alertes Slack, retraits de consentement HubSpot) :
-  `queue:work --queue=alerts --stop-when-empty --max-time=50 --tries=1`
-  
+  - Traitement des files du démon (`email-addresses`, `domain-analysis`, `alerts` : relevés,
+    analyses de domaine, alertes Slack, retraits de consentement HubSpot) :
+    `emails:process-addresses --timeout=50`
+
 - **Toutes les 30 minutes** : Rafraîchissement des tokens OAuth
   ```php
   $schedule->command('oauth:refresh-tokens')->everyThirtyMinutes();

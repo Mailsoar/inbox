@@ -38,15 +38,14 @@ class ProcessEmailAddresses extends Command
         while ((time() - $startTime) < $timeout) {
             $iterations++;
 
-            // Check if there are jobs in the email-addresses queue
+            // Mêmes files que le démon : démon arrêté, analyses de domaine et alertes passent quand même (T-021)
             $pendingJobs = \DB::table('jobs')
-                ->where('queue', 'email-addresses')
+                ->whereIn('queue', WatchEmailsCommand::QUEUES)
                 ->where('available_at', '<=', now()->timestamp)
                 ->count();
 
-            // Also check for delayed jobs
             $delayedJobs = \DB::table('jobs')
-                ->where('queue', 'email-addresses')
+                ->whereIn('queue', WatchEmailsCommand::QUEUES)
                 ->where('available_at', '>', now()->timestamp)
                 ->count();
 
@@ -68,12 +67,13 @@ class ProcessEmailAddresses extends Command
 
                 // Count jobs before processing
                 $beforeCount = \DB::table('jobs')
-                    ->where('queue', 'email-addresses')
+                    ->whereIn('queue', WatchEmailsCommand::QUEUES)
                     ->count();
 
                 // Get output to see what's happening
                 $exitCode = \Artisan::call('queue:work', [
-                    '--queue' => 'email-addresses',
+                    '--queue' => implode(',', WatchEmailsCommand::QUEUES),
+                    '--tries' => 1,
                     '--stop-when-empty' => true,
                     '--max-jobs' => 10,
                     '--timeout' => 120,
@@ -85,7 +85,7 @@ class ProcessEmailAddresses extends Command
 
                 // Count jobs after processing
                 $afterCount = \DB::table('jobs')
-                    ->where('queue', 'email-addresses')
+                    ->whereIn('queue', WatchEmailsCommand::QUEUES)
                     ->count();
 
                 $processedCount = $beforeCount - $afterCount;
@@ -141,7 +141,7 @@ class ProcessEmailAddresses extends Command
 
         // Check if there are still jobs in queue
         $remainingJobs = \DB::table('jobs')
-            ->where('queue', 'email-addresses')
+            ->whereIn('queue', WatchEmailsCommand::QUEUES)
             ->count();
 
         if ($remainingJobs > 0) {

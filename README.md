@@ -190,8 +190,8 @@ Ajouter au crontab :
 ```
 
 Le scheduler gère automatiquement :
-- **Toutes les 5 min** : relevé des emails et file `email-addresses` (secours du démon `emails:watch`)
-- **Toutes les 10 min** : file `alerts` (alertes Slack, retraits de consentement HubSpot), en secours
+- **Toutes les 5 min** : relevé des emails et files `email-addresses`, `domain-analysis` et `alerts`
+  (secours du démon `emails:watch`)
 - **Toutes les 20 min** : vérification des connexions
 - **Toutes les 30 min** : rafraîchissement des jetons OAuth
 - **Toutes les heures** : réparation des comptes Microsoft

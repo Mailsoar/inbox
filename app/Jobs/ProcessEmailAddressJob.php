@@ -28,14 +28,10 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
     public $emailAccountId; // Public property for easier search
 
     /**
-     * The number of times the job may be attempted
+     * Une tentative : le relevé suivant repasse de toute façon dans la minute, et une boîte en panne
+     * n'est pas relancée trois fois d'affilée (les workers passent --tries=1, que $tries écrasait, T-050)
      */
-    public $tries = 3;
-
-    /**
-     * The maximum number of unhandled exceptions to allow
-     */
-    public $maxExceptions = 2;
+    public $tries = 1;
 
     /**
      * The number of seconds the job can run before timing out

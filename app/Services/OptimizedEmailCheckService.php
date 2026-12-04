@@ -6,7 +6,6 @@ use App\Jobs\ProcessEmailAddressJob;
 use App\Models\EmailAccount;
 use App\Models\Test;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class OptimizedEmailCheckService
@@ -166,84 +165,19 @@ class OptimizedEmailCheckService
             $dispatched = 0;
             $errors = 0;
 
+            // ProcessEmailAddressJob est ShouldBeUnique (une par compte, verrou de 5 min) : le
+            // dispatch d'un doublon est ignoré par Laravel. L'ancien contrôle relisait et
+            // désérialisait tous les jobs de la file à chaque passage, avec un LIKE qui ne
+            // correspondait jamais (T-050).
             foreach ($emailAccounts as $account) {
                 try {
-                    // Use cache lock to prevent duplicate job dispatch
-                    $lockKey = 'job-dispatch:email-address:'.$account->id;
-                    $lock = Cache::lock($lockKey, 10); // 10 second lock
-
-                    if ($lock->get()) {
-                        try {
-                            // Double-check if job exists in queue
-                            // Search for the emailAccountId property in the serialized job (PHP serialization format)
-                            $existingJob = DB::table('jobs')
-                                ->where('queue', 'email-addresses')
-                                ->where('payload', 'like', '%emailAccountId";i:'.$account->id.';%')
-                                ->first();
-
-                            if (! $existingJob) {
-                                // Also check with a more robust method
-                                $existingJob = DB::table('jobs')
-                                    ->where('queue', 'email-addresses')
-                                    ->get()
-                                    ->filter(function ($job) use ($account) {
-                                        $payload = json_decode($job->payload, true);
-                                        if (! isset($payload['data']['command'])) {
-                                            return false;
-                                        }
-                                        try {
-                                            $command = unserialize($payload['data']['command']);
-                                            $reflection = new \ReflectionClass($command);
-                                            if ($reflection->hasProperty('emailAccount')) {
-                                                $property = $reflection->getProperty('emailAccount');
-                                                $property->setAccessible(true);
-                                                $emailAccount = $property->getValue($command);
-
-                                                return $emailAccount->id === $account->id;
-                                            }
-                                        } catch (\Exception $e) {
-                                            return false;
-                                        }
-
-                                        return false;
-                                    })
-                                    ->first();
-                            }
-
-                            if (! $existingJob) {
-                                ProcessEmailAddressJob::dispatch($account);
-                                $dispatched++;
-
-                                $this->output("  ✓ Job dispatched for {$account->email} ({$account->provider})", 'info');
-
-                                Log::info('[OptimizedEmailCheck] Address job dispatched', [
-                                    'account' => $account->email,
-                                    'provider' => $account->provider,
-                                ]);
-                            } else {
-                                $this->output("  ⏳ Job already queued for {$account->email}", 'comment');
-
-                                Log::debug('[OptimizedEmailCheck] Job already queued for address', [
-                                    'account' => $account->email,
-                                    'job_id' => $existingJob->id,
-                                ]);
-                            }
-                        } finally {
-                            $lock->release();
-                        }
-                    } else {
-                        $this->output("  ⏳ Could not acquire lock for {$account->email}, skipping", 'comment');
-                        Log::debug('[OptimizedEmailCheck] Could not acquire lock for address', [
-                            'account' => $account->email,
-                        ]);
-                    }
-
+                    ProcessEmailAddressJob::dispatch($account);
+                    $dispatched++;
                 } catch (\Exception $e) {
                     $errors++;
-                    $this->output("  ✗ Error dispatching job for {$account->email}: ".$e->getMessage(), 'error');
-
+                    $this->output("  ✗ Error dispatching job for account {$account->id}: ".$e->getMessage(), 'error');
                     Log::error('[OptimizedEmailCheck] Error dispatching address job', [
-                        'account' => $account->email,
+                        'account_id' => $account->id,
                         'error' => $e->getMessage(),
                     ]);
                 }

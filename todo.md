@@ -64,24 +64,6 @@ planificateur — qui suivrait la doc épuiserait le quota de connexions des fou
 
 - Verifier : `grep -c 'imap:idle-' docs/IMAP_IDLE_SETUP.md config/supervisor/imap-idle.conf | grep -vc ':0$'` (> 0 = ouvert ; l'ancienne preuve ne pouvait jamais lire « fermé »)
 
-## T-021 [NORMAL][exploitation] Files `domain-analysis` et `alerts` drainées par le seul démon `emails:watch`
-
-`WatchEmailsCommand.php:51` les draine ; le planificateur de secours (`ProcessEmailAddresses.php:77`)
-ne draine que `email-addresses`. Démon arrêté = ni analyse de domaine ni alerte. Aucune
-documentation Supervisor pour `emails:watch` (`docs/CRON_SETUP.md` obsolète). Rapporté par l'agent
-performance le 2026-12-04, non revérifié.
-
-- Verifier : `grep -c "domain-analysis" app/Console/Commands/ProcessEmailAddresses.php` (0 = ouvert)
-
-
-
-
-
-
-
-
-
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
@@ -113,17 +95,6 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
   `tests.created_at` (le `Cache::flush()` de `FilterRule` est remplacé par un oubli ciblé, lot 5).
 
 - Verifier : manuel : reprendre la liste
-
-## T-050 [NORMAL][perf] File de jobs : déduplication inopérante, réservation trop courte, analyses en double
-
-Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifié :
-- `OptimizedEmailCheckService::dispatchAddressJobs` : le `LIKE` de déduplication ne matche jamais (guillemets
-  échappés dans le payload JSON, prouvé par l'agent) → `unserialize` de tous les jobs, A(A-1)/2 par cycle ;
-  `ShouldBeUnique` fait déjà le travail ;
-- `retry_after=90` (`config/queue.php:41`) < `$timeout=120` du job (et `$tries=3` écrase `--tries=1`) ;
-- `AnalyzeSendingDomainJob` non unique : jusqu'à 8 analyses identiques par test ;
-
-- Verifier : `grep -c "'retry_after' => 90" config/queue.php` (> 0 = ouvert pour la 2e puce ; les autres : manuel)
 
 ## T-053 [NORMAL][code] Code mort qui a l'air vivant
 
