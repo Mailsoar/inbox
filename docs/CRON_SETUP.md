@@ -53,7 +53,8 @@ son filet de sécurité s'il est arrêté.
       refusés (« AUTHENTICATIONFAILED Too many login failures ») n'est pas une limitation : la
       vérification la compte comme un échec (une boîte à mot de passe est désactivée au 3e d'affilée,
       une boîte OAuth reste active et marquée en échec), le retest aussi ; les relevés mettent la
-      boîte en pause, comme pour tout refus d'identifiants.
+      boîte en pause, comme pour tout refus d'identifiants, sans empêcher la vérification de
+      compter le refus d'une boîte à mot de passe.
 
     Une boîte désactivée à la main n'est jamais retestée : une réactivation par l'admin efface le
     motif de la désactivation automatique et remet les compteurs du retest à zéro ; une

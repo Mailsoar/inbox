@@ -347,4 +347,24 @@ class MailboxLimitsTest extends TestCase
 
         $this->assertTrue(Carbon::parse($this->account->fresh()->backoff_until)->isFuture());
     }
+
+    public function test_a_box_paused_by_a_refused_fetch_is_still_disabled_by_the_check(): void
+    {
+        // La pause du relevé n'empêche pas la vérification de compter le refus (revue r35)
+        Mail::fake();
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->pendingTest();
+        // Comme FindsTestMessages : l'exception webklex passe par from()
+        $this->service(MailboxUnavailableException::from(new \Exception('NO [AUTHENTICATIONFAILED] Authentication failed.')),
+            ['success' => false, 'message' => 'NO [AUTHENTICATIONFAILED] Authentication failed.']);
+        $this->runJob();
+        $this->assertSame('failed', $this->account->fresh()->connection_status);
+
+        foreach (range(1, 3) as $run) {
+            $this->artisan('email:check-connections');
+            $this->travel(21)->minutes();
+        }
+
+        $this->assertFalse((bool) $this->account->fresh()->is_active);
+    }
 }

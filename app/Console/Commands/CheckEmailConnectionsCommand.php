@@ -57,6 +57,13 @@ class CheckEmailConnectionsCommand extends Command
             if ($deferral === 'interval' && in_array($account->connection_status, ['failed', 'error'], true)) {
                 $deferral = null;
             }
+            // Boîte à mot de passe en pause parce que ses identifiants sont refusés : la pause d'un
+            // relevé ne doit pas empêcher de compter le refus, sinon elle n'est jamais désactivée et
+            // renvoie un LOGIN refusé à chaque fin de pause (revue r35)
+            if ($deferral === 'backoff' && $account->auth_type !== 'oauth'
+                && MailboxConnectionGate::isAuthRefusal((string) $account->connection_error)) {
+                $deferral = null;
+            }
             if ($deferral) {
                 $this->info("Skipping account ({$deferral}): {$account->email}");
 

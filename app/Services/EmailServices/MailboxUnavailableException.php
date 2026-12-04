@@ -2,6 +2,7 @@
 
 namespace App\Services\EmailServices;
 
+use App\Services\MailboxConnectionGate;
 use RuntimeException;
 use Throwable;
 use Webklex\PHPIMAP\Exceptions\AuthFailedException;
@@ -23,7 +24,10 @@ class MailboxUnavailableException extends RuntimeException
             return $e;
         }
 
-        $auth = $e instanceof AuthFailedException || $e->getPrevious() instanceof AuthFailedException;
+        // Un refus IMAP (« NO [AUTHENTICATIONFAILED] … ») n'est pas rangé en AuthFailedException par
+        // webklex : reconnu au texte, il est marqué refus d'authentification partout (revue r35)
+        $auth = $e instanceof AuthFailedException || $e->getPrevious() instanceof AuthFailedException
+            || MailboxConnectionGate::isAuthRefusal($e->getMessage());
 
         return new self(($auth ? 'Authentification refusée : ' : 'Boîte injoignable : ').$e->getMessage(), $auth, $e);
     }
