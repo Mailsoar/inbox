@@ -8,6 +8,7 @@ use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\VerificationRateLimit;
 use App\Services\TestService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -205,5 +206,18 @@ class PublicTestCreationTest extends TestCase
 
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
             && ! str_contains(json_encode($context), 'alice@example.com'));
+    }
+
+    public function test_a_failed_insert_does_not_log_the_visitor_ip(): void
+    {
+        Log::spy();
+        $pdo = new \PDOException('SQLSTATE[23502]: Not null violation');
+        $pdo->errorInfo = ['23502', 7, "ERROR:  null value in column \"language\"\nDETAIL:  Failing row contains (1, MS-ABC123, 198.51.100.7)."];
+        $this->successfulCreation(new QueryException('pgsql', 'insert into tests values (?, ?)', ['MS-ABC123', '198.51.100.7'], $pdo));
+
+        $this->createTest()->assertJson(['success' => false]);
+
+        Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
+            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'null value'));
     }
 }

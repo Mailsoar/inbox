@@ -17,6 +17,7 @@ use App\Services\ComplianceScoreService;
 use App\Services\PublicTestPreview;
 use App\Services\TestService;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -258,10 +259,15 @@ class TestController extends Controller
                     'error_code' => 'NO_ACCOUNTS_AVAILABLE',
                 ], 200);
             } catch (\Exception $e) {
-                // Adresses masquées : un message SQL peut citer la valeur insérée (revue r13)
+                // Adresses masquées : un message peut citer la valeur insérée (revue r13). Une erreur SQL
+                // cite toutes les valeurs liées, IP comprise, et Postgres les répète dans DETAIL : seuls
+                // le SQLSTATE et la première ligne de l'erreur sont gardés (revue r14)
+                $error = $e instanceof QueryException
+                    ? $e->getCode().' '.strtok((string) ($e->errorInfo[2] ?? ''), "\n")
+                    : $e->getMessage();
                 Log::error('[TEST_CREATE] Test creation failed', [
                     'exception' => get_class($e),
-                    'error' => preg_replace('/[^\s"\'(),<>]+@[^\s"\'(),<>]+/', '[email]', $e->getMessage()),
+                    'error' => preg_replace('/[^\s"\'(),<>]+@[^\s"\'(),<>]+/', '[email]', $error),
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                 ]);
