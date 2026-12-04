@@ -286,11 +286,37 @@ class MailboxLimitsTest extends TestCase
         // Le relevé vient de passer : un contrôle prendrait sur le budget horaire et retarderait le
         // relevé suivant des résultats (revue r20)
         Mail::fake();
+        $this->account->forceFill(['connection_status' => 'success'])->save();
         $this->service();
         app(MailboxConnectionGate::class)->record($this->account);
 
         $this->artisan('email:check-connections');
 
         $this->assertSame(1, (int) DB::table('email_connection_tracking')->value('connections_count'));
+    }
+
+    public function test_a_throttle_reported_under_message_pauses_the_box(): void
+    {
+        // Gmail et Outlook rendent le motif sous 'message' : il était perdu (revue r21)
+        Mail::fake();
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->service(connection: ['success' => false, 'message' => 'Erreur de connexion: [LIMIT] too many connections']);
+
+        $this->artisan('email:check-connections');
+
+        $this->assertTrue(Carbon::parse($this->account->fresh()->backoff_until)->isFuture());
+    }
+
+    public function test_a_failing_box_read_just_now_is_still_checked(): void
+    {
+        // Une boîte en échec n'est pas laissée sur la cadence : son échec doit être compté (revue r21)
+        Mail::fake();
+        $this->account->forceFill(['connection_status' => 'error'])->save();
+        $this->service(connection: ['status' => false, 'error' => 'Connection reset']);
+        app(MailboxConnectionGate::class)->record($this->account);
+
+        $this->artisan('email:check-connections');
+
+        $this->assertSame(2, (int) DB::table('email_connection_tracking')->value('connections_count'));
     }
 }

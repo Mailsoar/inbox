@@ -28,7 +28,7 @@ class TestController extends Controller
 {
     protected $testService;
 
-    /** Codes faux tolérés par adresse et par quart d'heure (T-008). */
+    /** Codes faux tolérés par adresse et par IP, par quart d'heure (T-008, T-062). */
     private const MAX_CODE_ATTEMPTS = 5;
 
     /** Codes faux pour une adresse en 24 h, toutes IP confondues, avant annulation des codes (T-062). */
@@ -560,12 +560,10 @@ class TestController extends Controller
 
             // Incrémenter les compteurs avec l'email normalisé
             VerificationRateLimit::recordCodeRequest($normalizedEmail, $ip);
-            // Un nouveau code ouvre de nouveaux essais : le verrou ne bloque pas un code valide
-            // (l'envoi reste limité à 3 par jour) (revue de 3c309c6)
-            // Un nouveau code lève les verrous de l'adresse (la demande de code est elle-même limitée)
-            foreach (self::codeAttemptKeys($email, $request->ip()) as $key) {
-                RateLimiter::clear($key);
-            }
+            // Un nouveau code lève le verrou de celui qui le demande (adresse + son IP) ; le compteur
+            // de l'adresse sur 24 h n'est pas remis à zéro par une demande, faite par n'importe qui
+            // (revue de 3c309c6, revue r21)
+            RateLimiter::clear(self::codeAttemptKeys($email, $request->ip())[0]);
 
             // Envoyer l'email
             \Mail::to($email)->send(new VerificationCodeMail($code, $language));
@@ -602,12 +600,11 @@ class TestController extends Controller
             ]);
 
             // 5 codes faux par adresse ET par IP et par quart d'heure : un tiers ne tient plus la
-            // victime hors de « mes tests » depuis sa propre IP. Au-delà de 20 codes faux en 24 h
-            // pour l'adresse, toutes IP confondues, les codes en attente sont annulés : un code à 6
-            // chiffres ne se devine pas en multipliant les IP (T-008, T-062).
+            // victime hors de « mes tests » depuis sa propre IP. Au 20e code faux pour l'adresse,
+            // toutes IP confondues, le code en attente est annulé : un code à 6 chiffres ne se
+            // devine pas en multipliant les IP (T-008, T-062).
             [$attemptsKey, $addressKey] = self::codeAttemptKeys($email, $request->ip());
-            if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)
-                || RateLimiter::tooManyAttempts($addressKey, self::MAX_CODE_ATTEMPTS_PER_DAY)) {
+            if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
                 return back()->withErrors(['code' => __('messages.verification.code_locked')]);
             }
 
@@ -628,9 +625,13 @@ class TestController extends Controller
                 \Log::warning('Code verification failed', ['ip' => $request->ip()]);
 
                 if (RateLimiter::tooManyAttempts($addressKey, self::MAX_CODE_ATTEMPTS_PER_DAY)) {
+                    // Le code visé est annulé et le compteur repart : 20 essais au plus par code émis,
+                    // et la demande de code est limitée à 3 par jour et par adresse. Le propriétaire
+                    // n'est pas bloqué : un nouveau code le laisse entrer (revue r21)
                     EmailVerification::whereEmailIs($email)
                         ->whereNull('verified_at')
                         ->update(['expires_at' => now()]);
+                    RateLimiter::clear($addressKey);
 
                     return back()->withErrors(['code' => __('messages.verification.code_locked')]);
                 }

@@ -36,18 +36,29 @@ class OAuthTokenService
      * second échange du même refresh token Microsoft, rotatif, pouvait invalider le premier. Celui qui
      * attend reprend le jeton que l'autre vient d'obtenir au lieu d'en redemander un (T-046).
      */
-    private function underRefreshLock(EmailAccount $account, \Closure $refresh): bool
+    private function underRefreshLock(EmailAccount $account, \Closure $refresh, bool $force = false): bool
     {
         $this->lastError = null;
         $this->lastFailureTransient = false;
         $before = $account->last_token_refresh ? Carbon::parse($account->last_token_refresh) : null;
 
         try {
-            return Cache::lock('oauth-refresh:'.$account->id, 60)->block(20, function () use ($account, $refresh, $before) {
-                $account->refresh();
+            // Attente courte : elle peut se répéter deux fois dans un relevé (Outlook), borné à 120 s (revue r21)
+            return Cache::lock('oauth-refresh:'.$account->id, 60)->block(8, function () use ($account, $refresh, $before, $force) {
+                // Colonnes du jeton seules, relues en base : les autres attributs du modèle de
+                // l'appelant restent tels quels (revue r21)
+                $columns = ['oauth_token', 'oauth_refresh_token', 'oauth_expires_at', 'last_token_refresh'];
+                $current = EmailAccount::query()->whereKey($account->id)->first($columns);
+                if (! $current) {
+                    $this->lastError = 'Boîte supprimée';
+
+                    return false;
+                }
+                $account->forceFill($current->only($columns))->syncOriginal();
                 $refreshedMeanwhile = $account->last_token_refresh
                     && (! $before || Carbon::parse($account->last_token_refresh)->gt($before));
-                if ($refreshedMeanwhile && ! $this->needsRefresh($account)) {
+                // $force : l'appelant veut un autre jeton (conversion d'un JWT), pas seulement un jeton valide
+                if (! $force && $refreshedMeanwhile && ! $this->needsRefresh($account)) {
                     return true;
                 }
 
@@ -66,9 +77,9 @@ class OAuthTokenService
         return $this->underRefreshLock($account, fn () => $this->requestGmailToken($account));
     }
 
-    public function refreshMicrosoftToken(EmailAccount $account): bool
+    public function refreshMicrosoftToken(EmailAccount $account, bool $force = false): bool
     {
-        return $this->underRefreshLock($account, fn () => $this->requestMicrosoftToken($account));
+        return $this->underRefreshLock($account, fn () => $this->requestMicrosoftToken($account), $force);
     }
 
     /** Motif d'échec renvoyé par le fournisseur : description, sinon code. */
@@ -112,7 +123,7 @@ class OAuthTokenService
         }
 
         try {
-            $response = Http::asForm()->post('https://oauth2.googleapis.com/token', [
+            $response = Http::asForm()->connectTimeout(5)->timeout(15)->post('https://oauth2.googleapis.com/token', [
                 'client_id' => config('services.gmail.client_id'),
                 'client_secret' => config('services.gmail.client_secret'),
                 'refresh_token' => decrypt($account->oauth_refresh_token),
@@ -176,7 +187,7 @@ class OAuthTokenService
             // Use v2.0 endpoint which works with tokens from Socialite
             $tokenUrl = "https://login.microsoftonline.com/{$tenant}/oauth2/v2.0/token";
 
-            $response = Http::asForm()->post($tokenUrl, [
+            $response = Http::asForm()->connectTimeout(5)->timeout(15)->post($tokenUrl, [
                 'client_id' => config('services.microsoft.client_id'),
                 'client_secret' => config('services.microsoft.client_secret'),
                 'refresh_token' => decrypt($account->oauth_refresh_token),
@@ -291,7 +302,7 @@ class OAuthTokenService
                 'token_length' => strlen($token),
             ]);
 
-            return $this->refreshMicrosoftToken($account);
+            return $this->refreshMicrosoftToken($account, force: true);
         }
 
         return true;
@@ -324,7 +335,7 @@ class OAuthTokenService
                     ]);
 
                     // Force refresh to get opaque token
-                    if (! $this->refreshMicrosoftToken($account)) {
+                    if (! $this->refreshMicrosoftToken($account, force: true)) {
                         Log::error('Failed to convert JWT to opaque token', [
                             'email' => $account->email,
                         ]);
@@ -342,7 +353,7 @@ class OAuthTokenService
                 ]);
 
                 // If we can't decrypt, try to refresh anyway
-                if (! $this->refreshMicrosoftToken($account)) {
+                if (! $this->refreshMicrosoftToken($account, force: true)) {
                     Log::error('Failed to refresh token after decryption error', [
                         'email' => $account->email,
                     ]);
@@ -376,8 +387,8 @@ class OAuthTokenService
             'account_id' => $account->id,
         ]);
 
-        // Try refreshing the token
-        if ($this->refreshMicrosoftToken($account)) {
+        // Try refreshing the token : le jeton actuel vient d'être refusé, il en faut un autre
+        if ($this->refreshMicrosoftToken($account, force: true)) {
             // Test again after refresh
             $account->refresh();
 

@@ -49,7 +49,13 @@ class CheckEmailConnectionsCommand extends Command
             // Boîte en pause après une limitation, plafond horaire consommé, ou boîte relevée à
             // l'instant (le relevé réussi la marque déjà « success ») : la tester l'aggrave, consomme le
             // budget horaire et retarde le relevé suivant des résultats (revue r12, T-065, revue r20)
-            if ($deferral = $gate->deferral($account)) {
+            // Une boîte en échec n'est pas laissée sur 'interval' : son échec doit être compté et
+            // alerté même si le relevé la lit à chaque passage (revue r21)
+            $deferral = $gate->deferral($account);
+            if ($deferral === 'interval' && $account->connection_status !== 'success') {
+                $deferral = null;
+            }
+            if ($deferral) {
                 $this->info("Skipping account ({$deferral}): {$account->email}");
 
                 continue;
@@ -66,7 +72,8 @@ class CheckEmailConnectionsCommand extends Command
                 $result = $emailService->testConnection();
 
                 if (! (isset($result['success']) ? $result['success'] : ($result['status'] ?? false))) {
-                    throw new \Exception($result['error'] ?? 'Unknown connection error');
+                    // Gmail et Outlook rendent le motif sous 'message' (revue r21)
+                    throw new \Exception($result['error'] ?? $result['message'] ?? 'Unknown connection error');
                 }
 
                 // Update last checked timestamp
@@ -130,7 +137,12 @@ class CheckEmailConnectionsCommand extends Command
                         // Jeton renouvelé : un second essai, sinon la boîte restait « failed » alors
                         // qu'elle répond (T-046)
                         $gate->record($account);
-                        $retry = EmailServiceFactory::make($account->fresh())->testConnection();
+                        try {
+                            $retry = EmailServiceFactory::make($account->fresh())->testConnection();
+                        } catch (\Throwable $retryError) {
+                            // Une exception ici n'interrompt plus le contrôle des autres boîtes (revue r21)
+                            $retry = ['success' => false, 'error' => $retryError->getMessage()];
+                        }
                         if ($retry['success'] ?? $retry['status'] ?? false) {
                             $account->forceFill(['last_connection_check' => now(), 'connection_status' => 'success',
                                 'connection_error' => null])->save();
@@ -140,7 +152,7 @@ class CheckEmailConnectionsCommand extends Command
 
                             continue;
                         }
-                        $errorMessage = $retry['error'] ?? $errorMessage;
+                        $errorMessage = $retry['error'] ?? $retry['message'] ?? $errorMessage;
                     } elseif ($oauthService->lastError) {
                         $errorMessage = $oauthService->lastError;
                     }

@@ -169,4 +169,21 @@ class VerificationCodeTest extends TestCase
 
         $this->assertTrue($pending->fresh()->isExpired());
     }
+
+    public function test_the_owner_gets_in_with_a_new_code_after_the_address_cap(): void
+    {
+        // Le plafond par adresse annule le code visé sans bloquer le propriétaire (revue r21)
+        Mail::fake();
+        config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
+        $this->pendingCode('424242');
+        foreach (range(1, 20) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+
+        $this->post('/my-tests', ['email' => 'alice@example.com'])->assertSessionHasNoErrors();
+        $code = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->value('code');
+
+        $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
+    }
 }

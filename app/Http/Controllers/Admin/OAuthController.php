@@ -285,7 +285,7 @@ class OAuthController extends Controller
             ]);
 
             // Force refresh to get opaque token (v1.0 endpoint)
-            $refreshSuccess = $oauthService->refreshMicrosoftToken($emailAccount);
+            $refreshSuccess = $oauthService->refreshMicrosoftToken($emailAccount, force: true);
 
             if ($refreshSuccess) {
                 Log::info('Token refreshed to opaque format', [

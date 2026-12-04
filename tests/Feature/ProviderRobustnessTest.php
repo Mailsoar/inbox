@@ -120,4 +120,27 @@ class ProviderRobustnessTest extends TestCase
 
         Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'label:clients-newsletters-vip'));
     }
+
+    public function test_gmail_pseudo_folders_and_odd_names_do_not_leak_into_the_query(): void
+    {
+        // « INBOX (Primary) » vise l'onglet principal ; dossiers système ignorés ; un nom
+        // d'admin ne sort pas du groupe de libellés (revue r21)
+        Http::fake(['gmail.googleapis.com/*' => Http::response(['messages' => []])]);
+        $account = $this->gmailAccount(['oauth_token' => encrypt('token'), 'oauth_expires_at' => now()->addHour()]);
+        $provider = EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 1]);
+        foreach (['INBOX (Primary)' => 'inbox', 'TRASH' => 'additional_inbox', 'x)in:anywhere(' => 'additional_inbox'] as $folder => $type) {
+            $account->folderMappings()->create(['email_provider_id' => $provider->id, 'folder_name' => $folder, 'folder_type' => $type]);
+        }
+        $test = Test::create(['unique_id' => 'MS-RBS003', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+
+        (new GmailService($account->fresh()))->searchForTests([$test]);
+
+        Http::assertSent(function ($request) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $q = $query['q'] ?? '';
+
+            return str_contains($q, '(category:primary OR label:x-in-anywhere)') && ! str_contains($q, 'trash');
+        });
+    }
 }

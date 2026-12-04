@@ -75,6 +75,7 @@ class GmailService extends BaseEmailService
 
         foreach ($mappings as $mapping) {
             $folderName = $mapping->folder_name;
+            $label = $this->personalLabel($mapping);
 
             if (stripos($folderName, 'SPAM') !== false) {
                 $labels[] = 'in:spam';
@@ -86,16 +87,33 @@ class GmailService extends BaseEmailService
                 $labels[] = 'category:social';
             } elseif (stripos($folderName, 'Forums') !== false) {
                 $labels[] = 'category:forums';
+            } elseif (stripos($folderName, 'Primary') !== false) {
+                $labels[] = 'category:primary';
             } elseif (stripos($folderName, 'INBOX') !== false && ! str_contains($folderName, '(')) {
                 $labels[] = 'in:inbox';
-            } elseif (! str_starts_with($folderName, '[Gmail]')) {
-                // Libellé personnel (boîte additionnelle) : cherché par son nom, il n'était jamais
-                // cherché faute de mot-clé reconnu (T-046). Gmail écrit espaces et / en tirets.
-                $labels[] = 'label:'.preg_replace('/[\s\/]+/', '-', mb_strtolower(trim($folderName)));
+            } elseif ($label !== null) {
+                $labels[] = 'label:'.$label;
             }
         }
 
         return $labels === [] ? null : '('.implode(' OR ', array_unique($labels)).')';
+    }
+
+    /**
+     * Libellé personnel d'une boîte additionnelle, au format de la recherche Gmail (minuscules, tout
+     * caractère hors lettres et chiffres en tiret) ; null pour un dossier système (TRASH, SENT,
+     * [Gmail]/…) ou un autre type de dossier. Rien d'autre n'entre dans la requête (T-046, revue r21).
+     */
+    private function personalLabel($mapping): ?string
+    {
+        $name = trim((string) $mapping->folder_name);
+        if ($mapping->folder_type !== 'additional_inbox' || str_starts_with($name, '[Gmail]')
+            || in_array(strtoupper($name), ['INBOX', 'TRASH', 'SENT', 'DRAFT', 'IMPORTANT', 'STARRED', 'UNREAD', 'SPAM', 'CHAT'], true)) {
+            return null;
+        }
+        $label = trim((string) preg_replace('/[^\p{L}\p{N}_]+/u', '-', mb_strtolower($name)), '-');
+
+        return $label === '' ? null : $label;
     }
 
     private function placementFromLabels(array $labels): string
