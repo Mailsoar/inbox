@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -11,10 +10,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('false', function (Blueprint $table) {
-            $table->id();
-            $table->timestamps();
-        });
+        // Ne fait rien (T-052) : la migration créait une table nommée « false », sans usage. Déjà
+        // jouée partout ; le schéma de base (pgsql-schema.sql) ne contient pas cette table.
     }
 
     /**
@@ -22,6 +19,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('false');
+        // Rien à défaire
     }
 };

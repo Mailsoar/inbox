@@ -52,10 +52,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::table('email_providers')->where('name', 'proton')->delete();
-        DB::table('email_providers')->whereIn('name', ['gmx', 'webde'])->update(['instructions' => null]);
-        DB::table('email_providers')->where('name', 'gmx')->update([
-            'domains' => json_encode(['gmx.com', 'gmx.de', 'gmx.net']),
-        ]);
+        // Irréversible (T-052) : les anciennes instructions et le chiffrement de gmx et webde ne sont pas connus ; supprimer proton à la main si besoin
+        throw new RuntimeException('Migration irréversible : les anciennes instructions et le chiffrement de gmx et webde ne sont pas connus ; supprimer proton à la main si besoin');
     }
 };

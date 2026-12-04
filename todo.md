@@ -297,17 +297,6 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 
 - Verifier : `grep -c "'retry_after' => 90" config/queue.php` (> 0 = ouvert pour la 2e puce ; les autres : manuel)
 
-## T-052 [NORMAL][base] Migrations : table `false`, chaîne de rollback cassée, `env()` dans une migration
-
-Rapporté par laravel-best-practices (audit du 2026-12-04), non revérifié :
-`2025_08_05_170143_rename_unused_models.php:14` crée une table nommée `false` ;
-`2025_08_04_232411…:69` `down()` vise `received_emails` (renommée puis supprimée) ;
-`2025_08_04_170000…:48-60` `down()` ne peut rien restaurer (devrait lever) ;
-`2026_12_03…:56` `down()` met les instructions gmx/webde à NULL ;
-`2025_08_08_update_system_super_admins.php:14` lit `env()`.
-
-- Verifier : manuel : reprendre la liste
-
 ## T-053 [NORMAL][code] Code mort qui a l'air vivant
 
 Confirmé par quatre agents (audit du 2026-12-04, références comptées dans app, routes, config, vues,

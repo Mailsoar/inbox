@@ -52,27 +52,7 @@ return new class extends Migration
 
     public function down()
     {
-        // Retirer soft deletes
-        Schema::table('email_accounts', function (Blueprint $table) {
-            $table->dropSoftDeletes();
-        });
-
-        // Restaurer les anciennes contraintes CASCADE
-        Schema::table('test_email_accounts', function (Blueprint $table) {
-            $table->dropForeign(['email_account_id']);
-            $table->foreign('email_account_id')
-                ->references('id')
-                ->on('email_accounts')
-                ->onDelete('cascade');
-        });
-
-        Schema::table('received_emails', function (Blueprint $table) {
-            $table->dropForeign(['email_account_id']);
-            $table->unsignedBigInteger('email_account_id')->nullable(false)->change();
-            $table->foreign('email_account_id')
-                ->references('id')
-                ->on('email_accounts')
-                ->onDelete('cascade');
-        });
+        // Irréversible (T-052) : received_emails a été renommée puis supprimée, et des résultats sans boîte rendent impossible le retour à NOT NULL
+        throw new RuntimeException('Migration irréversible : received_emails a été renommée puis supprimée, et des résultats sans boîte rendent impossible le retour à NOT NULL');
     }
 };

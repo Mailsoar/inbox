@@ -47,17 +47,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        // Restaurer les colonnes supprimées
-        Schema::table('email_accounts', function (Blueprint $table) {
-            $table->string('last_connection_status')->nullable();
-            $table->timestamp('last_connection_test')->nullable();
-            $table->timestamp('last_connection_attempt')->nullable();
-            $table->timestamp('last_successful_sync')->nullable();
-            $table->timestamp('last_check_at')->nullable();
-            $table->text('last_error')->nullable();
-            $table->timestamp('last_error_at')->nullable();
-            $table->text('last_connection_error')->nullable();
-        });
+        // Irréversible (T-052) : les colonnes fusionnées sont supprimées, leurs valeurs ne peuvent pas être restaurées
+        throw new RuntimeException('Migration irréversible : les colonnes fusionnées sont supprimées, leurs valeurs ne peuvent pas être restaurées');
     }
 
     /**

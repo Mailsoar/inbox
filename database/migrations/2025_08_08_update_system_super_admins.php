@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 return new class extends Migration
 {
@@ -10,22 +11,22 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Get system-defined super admin emails from config
-        $superAdminEmails = explode(',', env('GOOGLE_ALLOWED_EMAILS', ''));
-        $superAdminEmails = array_map('trim', $superAdminEmails);
+        // Super-admins système lus dans la configuration : avec la config en cache, la variable
+        // d'environnement n'est plus lisible directement (T-052)
+        $superAdminEmails = array_values(array_filter(array_map('trim',
+            explode(',', (string) config('services.google.allowed_emails', '')))));
 
         // Update these users to super_admin role if they exist
         if (! empty($superAdminEmails)) {
-            DB::table('admin_users')
+            $updated = DB::table('admin_users')
                 ->whereIn('email', $superAdminEmails)
                 ->update([
                     'role' => 'super_admin',
                     'updated_at' => now(),
                 ]);
 
-            Log::info('System super admins updated', [
-                'emails' => $superAdminEmails,
-            ]);
+            // Le nombre, pas les adresses
+            Log::info('System super admins updated', ['count' => $updated]);
         }
     }
 
