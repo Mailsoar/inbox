@@ -2,10 +2,14 @@
 
 namespace App\Services\EmailServices;
 
+use App\Models\Test;
+use App\Services\EmailServices\Concerns\FindsTestMessages;
 use Webklex\PHPIMAP\ClientManager;
 
 class GenericImapService extends BaseEmailService
 {
+    use FindsTestMessages;
+
     private $client;
 
     /**
@@ -42,74 +46,36 @@ class GenericImapService extends BaseEmailService
     public function searchByUniqueId(string $uniqueId, $test = null): array
     {
         try {
-            $startTime = microtime(true);
-            \Log::debug("GenericImap: Starting search for {$uniqueId}");
+            // Sans mapping, pas de recherche à l'aveugle : la corbeille ou les envoyés seraient lus
+            // et l'inconnu classé en inbox
+            $folders = $this->mappedFolders();
+            if ($folders === []) {
+                \Log::warning('GenericImap: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
+
+                return [];
+            }
 
             $this->connect();
+            $since = $this->searchSince($test ?? Test::where('unique_id', $uniqueId)->first());
 
             $emails = [];
-
-            // First search in mapped folders only
-            $inboxFolder = $this->account->getInboxFolder();
-            $spamFolder = $this->account->getSpamFolder();
-
-            // Search in INBOX first if mapped
-            if ($inboxFolder) {
+            foreach ($folders as $folderName => $placement) {
                 try {
-                    $folder = $this->client->getFolder($inboxFolder);
-                    if ($folder) {
-                        $messages = $folder->messages()
-                            ->text($uniqueId)
-                            ->limit(30)
-                            ->get();
-
-                        foreach ($messages as $message) {
-                            $email = $this->parseMessage($message);
-                            $email['placement'] = 'inbox';
-                            $emails[] = $email;
-                        }
-
-                        if (! empty($emails)) {
-                            $this->disconnect();
-                            \Log::debug('GenericImap: Found in inbox, search took '.round(microtime(true) - $startTime, 2).'s');
-
-                            return $emails;
-                        }
+                    $folder = $this->client->getFolder($folderName);
+                    $message = $folder ? $this->findTestMessage($folder, $uniqueId, $since) : null;
+                    if ($message) {
+                        $email = $this->parseMessage($message);
+                        $email['placement'] = $placement;
+                        $email['folder'] = $folderName;
+                        $emails[] = $email;
+                        break;
                     }
                 } catch (\Exception $e) {
-                    \Log::debug('GenericImap: Could not search in inbox folder');
+                    \Log::debug("GenericImap: erreur de recherche dans {$folderName}: ".$e->getMessage());
                 }
-            }
-
-            // Search in spam folder if mapped and not found in inbox
-            if ($spamFolder && empty($emails)) {
-                try {
-                    $folder = $this->client->getFolder($spamFolder);
-                    if ($folder) {
-                        $messages = $folder->messages()
-                            ->text($uniqueId)
-                            ->limit(30)
-                            ->get();
-
-                        foreach ($messages as $message) {
-                            $email = $this->parseMessage($message);
-                            $email['placement'] = 'spam';
-                            $emails[] = $email;
-                        }
-                    }
-                } catch (\Exception $e) {
-                    \Log::debug('GenericImap: Could not search in spam folder');
-                }
-            }
-
-            // If still not found and no folders mapped, fall back to recursive search (limited)
-            if (empty($emails) && ! $inboxFolder && ! $spamFolder) {
-                \Log::debug('GenericImap: No folders mapped, falling back to limited recursive search');
-                $this->searchInFolderRecursively($this->client->getFolders(), $uniqueId, $emails, 20); // Limit to 20 messages per folder
             }
 
             $this->disconnect();
-            \Log::debug('GenericImap: Total search took '.round(microtime(true) - $startTime, 2).'s');
 
             return $emails;
         } catch (\Exception $e) {
@@ -117,146 +83,6 @@ class GenericImapService extends BaseEmailService
 
             return [];
         }
-    }
-
-    /**
-     * Search for emails in folders recursively
-     */
-    private function searchInFolderRecursively($folders, string $uniqueId, array &$emails, int $limit = 50): void
-    {
-        foreach ($folders as $folder) {
-            try {
-                $messages = $folder->messages()
-                    ->text($uniqueId)
-                    ->limit($limit)
-                    ->get();
-
-                foreach ($messages as $message) {
-                    $email = $this->parseMessage($message);
-
-                    // Determine placement based on folder name and full path
-                    $email['placement'] = $this->determinePlacement($folder);
-
-                    $emails[] = $email;
-                }
-            } catch (\Exception $e) {
-                // Skip folders that can't be accessed
-                \Log::debug('Could not search in folder', [
-                    'folder' => $folder->name,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-
-            // If folder has children, search them too
-            if ($folder->hasChildren()) {
-                try {
-                    $children = $folder->getChildren();
-                    $this->searchInFolderRecursively($children, $uniqueId, $emails, $limit);
-                } catch (\Exception $e) {
-                    \Log::debug('Could not get children of folder', [
-                        'folder' => $folder->name,
-                        'error' => $e->getMessage(),
-                    ]);
-                }
-            }
-        }
-    }
-
-    /**
-     * Determine email placement based on folder name
-     */
-    private function determinePlacement($folder): string
-    {
-        $folderName = $folder->name;
-        $fullName = $folder->full_name ?? $folder->name;
-
-        // First check against database folder mappings
-        try {
-            // Check if this is the mapped spam folder
-            $spamFolder = $this->account->getSpamFolder();
-            if ($spamFolder && ($folderName === $spamFolder || $fullName === $spamFolder)) {
-                \Log::debug('Folder identified as spam via database mapping', [
-                    'folder' => $folderName,
-                    'mapped_spam_folder' => $spamFolder,
-                ]);
-
-                return 'spam';
-            }
-
-            // Check if this is the mapped inbox folder
-            $inboxFolder = $this->account->getInboxFolder();
-            if ($inboxFolder && ($folderName === $inboxFolder || $fullName === $inboxFolder)) {
-                \Log::debug('Folder identified as inbox via database mapping', [
-                    'folder' => $folderName,
-                    'mapped_inbox_folder' => $inboxFolder,
-                ]);
-
-                return 'inbox';
-            }
-
-            // Check if this is an additional inbox folder
-            $additionalInboxes = $this->account->getAdditionalInboxes();
-            foreach ($additionalInboxes as $additionalInbox) {
-                if ($folderName === $additionalInbox->folder_name || $fullName === $additionalInbox->folder_name) {
-                    \Log::debug('Folder identified as additional inbox via database mapping', [
-                        'folder' => $folderName,
-                        'mapped_additional_inbox' => $additionalInbox->folder_name,
-                    ]);
-
-                    return 'inbox';
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::debug('Error checking database folder mappings, falling back to pattern matching', [
-                'error' => $e->getMessage(),
-                'folder' => $folderName,
-            ]);
-        }
-
-        // Fallback to pattern matching if no database mapping found
-        $folderNameLower = strtolower($folderName);
-        $fullNameLower = strtolower($fullName);
-
-        // Check for spam/junk patterns - including LaPoste's QUARANTAINE
-        $spamPatterns = [
-            'spam', 'junk', 'bulk', 'courrier indésirable',
-            'indésirable', 'quarantaine', 'pourriel',
-        ];
-
-        foreach ($spamPatterns as $pattern) {
-            if (strpos($folderNameLower, $pattern) !== false || strpos($fullNameLower, $pattern) !== false) {
-                \Log::debug('Folder identified as spam via pattern matching', [
-                    'folder' => $folderName,
-                    'pattern' => $pattern,
-                ]);
-
-                return 'spam';
-            }
-        }
-
-        // Check for promotions patterns
-        if (strpos($folderNameLower, 'promot') !== false || strpos($fullNameLower, 'promot') !== false) {
-            \Log::debug('Folder identified as promotions via pattern matching', [
-                'folder' => $folderName,
-            ]);
-
-            return 'promotions';
-        }
-
-        // Check for social/forums patterns
-        if (strpos($folderNameLower, 'social') !== false || strpos($folderNameLower, 'forum') !== false) {
-            \Log::debug('Folder identified as promotions (social/forum) via pattern matching', [
-                'folder' => $folderName,
-            ]);
-
-            return 'promotions';
-        }
-
-        \Log::debug('Folder defaulting to inbox placement', [
-            'folder' => $folderName,
-        ]);
-
-        return 'inbox';
     }
 
     /**

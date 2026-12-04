@@ -186,27 +186,6 @@ business-rules-scope-reviewer (audit du 2026-12-04), non revérifié.
 
 - Verifier : manuel : une seule règle de placement (dénominateur, catégories comptées inbox) utilisée par le score, les barres, le titre et l'alerte
 
-## T-042 [BLOQUANT][boîtes] Outlook et Yahoo ne lisent que les 200 / 50 messages les PLUS ANCIENS du jour
-
-`OutlookService.php:524-527` (`since()->limit(200)`) et `YahooService.php:521-529` (`limit(50)`), avec
-l'ordre par défaut de webklex `asc` (`vendor/webklex/php-imap/src/config/imap.php:182`) et un `SINCE` à
-la journée : au-delà de 200 (50) messages depuis minuit, l'email de test n'est jamais vu. Ces deux
-fournisseurs ne cherchent l'ID que dans le sujet et la partie texte, sensible à la casse
-(`OutlookService.php:537-551`) : un email HTML seul n'est pas trouvé. Rapporté par deux agents,
-revérifié le 2026-12-04 pour le `limit(200)` ; volume non mesuré (base de dev vide).
-
-- Verifier : `grep -c 'limit(200)' app/Services/EmailServices/OutlookService.php` (> 0 = ouvert)
-
-## T-043 [BLOQUANT][boîtes] Yahoo : une boîte additionnelle remplace l'Inbox dans la recherche
-
-`YahooService.php:72-75` : `$foldersToSearch['inbox'] = $additionalInbox->folder_name` écrase l'Inbox
-mappée (et seule la dernière boîte additionnelle survit). Un email arrivé en Inbox n'est plus trouvé.
-De même, `GenericImapService.php:50-105` ne cherche jamais les boîtes additionnelles mappées, et sans
-mapping cherche partout (corbeille comprise) en classant l'inconnu en inbox (PLAUSIBLE). Revérifié le
-2026-12-04 pour Yahoo.
-
-- Verifier : `grep -cF "\$foldersToSearch['inbox'] = \$additionalInbox" app/Services/EmailServices/YahooService.php` (> 0 = ouvert)
-
 ## T-044 [BLOQUANT][boîtes] Une panne du fournisseur se lit « email non reçu »
 
 `BaseEmailService.php:32` ignore le retour de `ensureValidToken` ; la recherche Gmail rend `[]` sur

@@ -3,11 +3,14 @@
 namespace App\Services\EmailServices;
 
 use App\Models\Test;
+use App\Services\EmailServices\Concerns\FindsTestMessages;
 use Webklex\PHPIMAP\Client;
 use Webklex\PHPIMAP\ClientManager;
 
 class OutlookService extends BaseEmailService
 {
+    use FindsTestMessages;
+
     protected Client $client;
 
     /**
@@ -439,154 +442,38 @@ class OutlookService extends BaseEmailService
         try {
             $this->connect();
 
-            $results = [];
-
-            // Determine search window based on test age
-            // Use passed test or fetch it from unique ID
             if (! $test) {
                 $test = Test::where('unique_id', $uniqueId)->first();
             }
-            if ($test) {
-                // For very recent tests (less than 60 minutes old), search last 2 hours
-                // This handles cases where email is sent shortly after test creation
-                if ($test->created_at->diffInMinutes(now()) < 60) {
-                    $searchFrom = now()->subHours(2);
-                    \Log::info('Outlook searchByUniqueId: Recent test, using 2 hour window', [
-                        'test_created' => $test->created_at->format('Y-m-d H:i:s'),
-                        'search_from' => $searchFrom->format('Y-m-d H:i:s'),
-                    ]);
-                } else {
-                    // Search from 1 hour before test creation, but not more than 7 days ago
-                    $searchFrom = max(
-                        $test->created_at->subHour(),
-                        now()->subDays(7)
-                    );
-                    \Log::info('Outlook searchByUniqueId: Using test-based search window', [
-                        'test_created' => $test->created_at->format('Y-m-d H:i:s'),
-                        'search_from' => $searchFrom->format('Y-m-d H:i:s'),
-                        'test_age_hours' => $test->created_at->diffInHours(now()),
-                    ]);
-                }
-            } else {
-                // Fallback to 3 days if test not found
-                $searchFrom = now()->subDays(3);
-                \Log::info('Outlook searchByUniqueId: Test not found, using default 3 days');
-            }
+            $since = $this->searchSince($test);
 
-            \Log::info('Outlook searchByUniqueId: Starting search', [
-                'account' => $this->account->email,
-                'uniqueId' => $uniqueId,
-                'search_from' => $searchFrom->format('Y-m-d H:i:s'),
-            ]);
-
-            // Build folders to search using ONLY database mappings (no fallbacks)
-            $foldersToSearch = [];
-
-            // Add mapped inbox folder
-            $mappedInbox = $this->account->getInboxFolder();
-            if ($mappedInbox) {
-                $foldersToSearch[] = $mappedInbox;
-            }
-
-            // Add mapped spam folder
-            $mappedSpam = $this->account->getSpamFolder();
-            if ($mappedSpam) {
-                $foldersToSearch[] = $mappedSpam;
-            }
-
-            // Add additional inbox folders
-            $additionalInboxes = $this->account->getAdditionalInboxes();
-            foreach ($additionalInboxes as $additionalInbox) {
-                $foldersToSearch[] = $additionalInbox->folder_name;
-            }
-
-            \Log::info('Outlook searchByUniqueId: Folders to search', [
-                'account' => $this->account->email,
-                'folders' => $foldersToSearch,
-            ]);
-
-            // If no mappings found, don't search
-            if (empty($foldersToSearch)) {
-                \Log::warning('No folder mappings found for account', [
-                    'account' => $this->account->email,
-                ]);
+            // Dossiers mappés seulement : sans mapping, on ne cherche pas
+            $folders = $this->mappedFolders();
+            if ($folders === []) {
+                \Log::warning('Outlook: aucun dossier mappé, recherche impossible', ['account_id' => $this->account->id]);
+                $this->disconnect();
 
                 return [];
             }
 
-            foreach ($foldersToSearch as $folderName) {
+            $results = [];
+            foreach (array_keys($folders) as $folderName) {
                 try {
                     $folder = $this->client->getFolder($folderName);
                     if (! $folder) {
-                        \Log::debug('Outlook: Folder not found', [
-                            'folder' => $folderName,
-                            'account' => $this->account->email,
-                        ]);
-
                         continue;
                     }
 
-                    \Log::debug('Outlook: Successfully accessed folder', [
-                        'folder' => $folderName,
-                        'account' => $this->account->email,
-                    ]);
-
-                    // For Outlook, skip IMAP search and go directly to optimized search
-                    // IMAP search is unreliable and slow for Outlook
-                    \Log::debug("Outlook: Using optimized search for {$folderName}");
-
-                    try {
-                        // Use the calculated search window
-                        $messages = $folder->messages()
-                            ->since($searchFrom)
-                            ->limit(200) // Increased limit to 200 for better coverage
-                            ->get();
-
-                        \Log::debug('Outlook: Got messages from folder', [
-                            'folder' => $folderName,
-                            'account' => $this->account->email,
-                            'message_count' => count($messages),
-                            'uniqueId' => $uniqueId,
-                        ]);
-
-                        foreach ($messages as $message) {
-                            try {
-                                // Quick check - subject first
-                                $subject = (string) $message->getSubject();
-
-                                if (strpos($subject, $uniqueId) !== false) {
-                                    $email = $this->parseImapMessage($message);
-                                    $email['placement'] = $this->determinePlacement($folderName);
-                                    $email['folder'] = $folderName;
-                                    $results[] = $email;
-
-                                    \Log::info("Outlook: Found email in {$folderName} - subject match");
-                                    break; // Found in this folder, move to next folder
-                                }
-
-                                // Check body only if not found in subject
-                                $body = $message->getTextBody() ?: '';
-                                if ($body && strpos($body, $uniqueId) !== false) {
-                                    $email = $this->parseImapMessage($message);
-                                    $email['placement'] = $this->determinePlacement($folderName);
-                                    $email['folder'] = $folderName;
-                                    $results[] = $email;
-
-                                    \Log::info("Outlook: Found email in {$folderName} - body match");
-                                    break; // Found in this folder, move to next folder
-                                }
-                            } catch (\Exception $e) {
-                                // Skip problematic messages
-                                continue;
-                            }
-                        }
-                    } catch (\Exception $e) {
-                        \Log::debug("Outlook: Error during optimized search in {$folderName}: ".$e->getMessage());
+                    $message = $this->findTestMessage($folder, $uniqueId, $since);
+                    if ($message) {
+                        $email = $this->parseImapMessage($message);
+                        $email['placement'] = $this->determinePlacement($folderName);
+                        $email['folder'] = $folderName;
+                        $results[] = $email;
+                        break;
                     }
                 } catch (\Exception $e) {
-                    \Log::debug("Error searching folder {$folderName}: ".$e->getMessage());
-
-                    continue;
+                    \Log::debug("Outlook: erreur de recherche dans {$folderName}: ".$e->getMessage());
                 }
             }
 

@@ -3,11 +3,14 @@
 namespace App\Services\EmailServices;
 
 use App\Models\Test;
+use App\Services\EmailServices\Concerns\FindsTestMessages;
 use Illuminate\Support\Facades\Log;
 use Webklex\PHPIMAP\ClientManager;
 
 class YahooService extends BaseEmailService
 {
+    use FindsTestMessages;
+
     private $client;
 
     /**
@@ -48,56 +51,18 @@ class YahooService extends BaseEmailService
 
             $results = [];
 
-            \Log::info('Yahoo searchByUniqueId: Starting search', [
-                'account' => $this->account->email,
-                'uniqueId' => $uniqueId,
-                'test_provided' => $test !== null,
-            ]);
-
-            // Build folders to search using database mappings
-            $foldersToSearch = [];
-
-            // Add mapped inbox folder
-            $mappedInbox = $this->account->getInboxFolder();
-            if ($mappedInbox) {
-                $foldersToSearch['inbox'] = $mappedInbox;
+            $folders = $this->mappedFolders();
+            if ($folders === []) {
+                // Noms standard de Yahoo quand le compte n'a pas encore de mapping
+                $folders = ['Inbox' => 'inbox', 'Bulk' => 'spam'];
             }
 
-            // Add mapped spam folder
-            $mappedSpam = $this->account->getSpamFolder();
-            if ($mappedSpam) {
-                $foldersToSearch['spam'] = $mappedSpam;
-            }
-
-            // Add additional inbox folders
-            $additionalInboxes = $this->account->getAdditionalInboxes();
-            foreach ($additionalInboxes as $additionalInbox) {
-                $foldersToSearch['inbox'] = $additionalInbox->folder_name;
-            }
-
-            \Log::info('Yahoo searchByUniqueId: Folders to search', [
-                'account' => $this->account->email,
-                'folders' => $foldersToSearch,
-            ]);
-
-            // If no mappings found, use default Yahoo folders
-            if (empty($foldersToSearch)) {
-                \Log::warning('No folder mappings found for Yahoo account, using defaults', [
-                    'account' => $this->account->email,
-                ]);
-                $foldersToSearch = [
-                    'inbox' => 'Inbox',
-                    'spam' => 'Bulk',
-                ];
-            }
-
-            // Search in each folder
-            foreach ($foldersToSearch as $placement => $folderName) {
-                // Pass the test to searchInFolder if available
-                $folderResults = $this->searchInFolder($folderName, $uniqueId, $placement, $test);
+            $since = $this->searchSince($test ?? Test::where('unique_id', $uniqueId)->first());
+            foreach ($folders as $folderName => $placement) {
+                $folderResults = $this->searchInFolder($folderName, $uniqueId, $placement, $since);
                 if (! empty($folderResults)) {
-                    $results = array_merge($results, $folderResults);
-                    break; // Stop on first match for performance
+                    $results = $folderResults;
+                    break;
                 }
             }
 
@@ -491,104 +456,28 @@ class YahooService extends BaseEmailService
     /**
      * Search for emails in a specific folder with optimized strategy
      */
-    private function searchInFolder(string $folderName, string $uniqueId, string $placement, $test = null): array
+    private function searchInFolder(string $folderName, string $uniqueId, string $placement, \DateTimeInterface $since): array
     {
-        $emails = [];
-
         try {
             $folder = $this->client->getFolder($folderName);
             if (! $folder) {
                 return [];
             }
 
-            \Log::info("Yahoo: Starting search in {$folderName} for {$uniqueId}", [
-                'folder_exists' => $folder !== null,
-            ]);
-
-            // Get test to determine search window (like Microsoft)
-            if (! $test) {
-                $test = Test::where('unique_id', $uniqueId)->first();
-            }
-            if ($test) {
-                // Search from 1 hour before test creation, but not more than 7 days ago
-                // This covers emails sent slightly before or after test creation
-                $searchFrom = max(
-                    $test->created_at->subHour(),
-                    now()->subDays(7)
-                );
-                \Log::info('Yahoo: Using test-based search window', [
-                    'test_created' => $test->created_at->format('Y-m-d H:i:s'),
-                    'search_from' => $searchFrom->format('Y-m-d H:i:s'),
-                ]);
-            } else {
-                // Fallback to 3 days if test not found
-                $searchFrom = now()->subDays(3);
-                \Log::info('Yahoo: Test not found, using default 3 days');
+            $message = $this->findTestMessage($folder, $uniqueId, $since);
+            if (! $message) {
+                return [];
             }
 
-            try {
-                // Use date filter like Microsoft
-                // But also check if we need to search ALL recent messages
-                if ($test && $test->created_at->diffInMinutes(now()) < 60) {
-                    // For very recent tests, get all messages from last 2 hours
-                    $messages = $folder->messages()
-                        ->since(now()->subHours(2))
-                        ->limit(50)
-                        ->get();
-                } else {
-                    $messages = $folder->messages()
-                        ->since($searchFrom)
-                        ->limit(50) // Increased from 10 to 50 for better coverage
-                        ->get();
-                }
+            $email = $this->parseMessage($message);
+            $email['placement'] = $placement;
+            $email['folder'] = $folderName;
 
-                \Log::info("Yahoo: Retrieved messages from {$folderName}", [
-                    'count' => count($messages),
-                    'search_from' => $searchFrom->format('Y-m-d H:i:s'),
-                ]);
-
-                foreach ($messages as $message) {
-                    // Quick check - only check subject first
-                    try {
-                        $subject = (string) $message->getSubject();
-
-                        // If found in subject, get full details
-                        if (strpos($subject, $uniqueId) !== false) {
-                            $email = $this->parseMessage($message);
-                            $email['placement'] = $placement;
-                            $email['folder'] = $folderName;
-                            $emails[] = $email;
-
-                            \Log::info("Yahoo: Found email in {$folderName} - subject match");
-
-                            return $emails; // Return immediately on first match
-                        }
-
-                        // Only check body if we have time (optional)
-                        $body = $message->getTextBody() ?: '';
-                        if ($body && strpos($body, $uniqueId) !== false) {
-                            $email = $this->parseMessage($message);
-                            $email['placement'] = $placement;
-                            $email['folder'] = $folderName;
-                            $emails[] = $email;
-
-                            \Log::info("Yahoo: Found email in {$folderName} - body match");
-
-                            return $emails; // Return immediately on first match
-                        }
-                    } catch (\Exception $e) {
-                        // Skip problematic messages
-                        continue;
-                    }
-                }
-            } catch (\Exception $e) {
-                \Log::error("Yahoo: Error during quick search in {$folderName}: ".$e->getMessage());
-            }
-
+            return [$email];
         } catch (\Exception $e) {
-            \Log::debug("Yahoo: Could not access folder {$folderName}: ".$e->getMessage());
-        }
+            \Log::debug("Yahoo: erreur de recherche dans {$folderName}: ".$e->getMessage());
 
-        return $emails;
+            return [];
+        }
     }
 }
