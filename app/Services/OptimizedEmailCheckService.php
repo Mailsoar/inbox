@@ -58,7 +58,8 @@ class OptimizedEmailCheckService
         $this->output('Dispatching address-based jobs...');
         $stats = $this->dispatchAddressJobs($activeTests);
 
-        $this->output("Process completed - Jobs dispatched: {$stats['dispatched']}, Addresses: {$stats['addresses']}", 'info');
+        // « demandés » : ShouldBeUnique écarte sans bruit ceux d'une boîte déjà en file (revue r14)
+        $this->output("Process completed - Jobs requested: {$stats['dispatched']}, Addresses: {$stats['addresses']}", 'info');
         $this->output('========================================');
 
         Log::info('[OptimizedEmailCheck] Address-based jobs dispatched', $stats);

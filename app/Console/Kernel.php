@@ -31,7 +31,7 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo(storage_path('logs/email-queue-processing.log'));
 
-        // emails:process-addresses draine aussi alerts et domain-analysis (WatchEmailsCommand::QUEUES) :
+        // emails:process-addresses draine aussi alerts (en premier) et domain-analysis (FALLBACK_QUEUES) :
         // démon arrêté, alertes Slack et retraits de consentement HubSpot passent toutes les 5 min (T-021)
 
         // Les trois tâches suivantes se connectent aux boîtes du panel : réservées à la production.

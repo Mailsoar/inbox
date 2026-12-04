@@ -72,7 +72,7 @@ class ProcessEmailAddresses extends Command
 
                 // Get output to see what's happening
                 $exitCode = \Artisan::call('queue:work', [
-                    '--queue' => implode(',', WatchEmailsCommand::QUEUES),
+                    '--queue' => implode(',', WatchEmailsCommand::FALLBACK_QUEUES),
                     '--tries' => 1,
                     '--stop-when-empty' => true,
                     '--max-jobs' => 10,

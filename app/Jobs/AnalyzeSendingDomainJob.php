@@ -25,7 +25,7 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 2;
 
-    // Sous le retry_after de 90 s : marge pour les requêtes DNS réessayées une fois (revue r12)
+    // Sous QUEUE_RETRY_AFTER (180 s) : marge pour les requêtes DNS réessayées une fois (revue r12)
     public int $timeout = 85;
 
     /** Une analyse par test à la fois : chaque boîte qui reçoit l'email la demandait (T-050). */
@@ -64,8 +64,15 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
             // Un diagnostic raté ne doit pas priver le visiteur de ses résultats.
             Log::warning('[AnalyzeSendingDomain] Analyse en échec', [
                 'test_id' => $test->unique_id,
+                'attempt' => $this->attempts(),
                 'error' => $e->getMessage(),
             ]);
+
+            // Unique, ce job écarte les demandes des autres boîtes : il se réessaie lui-même une fois,
+            // sans quoi l'analyse resterait « en cours » sur la page (revue r14). release() garde le verrou.
+            if ($this->attempts() < $this->tries) {
+                $this->release(60);
+            }
 
             return;
         }

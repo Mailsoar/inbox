@@ -51,6 +51,12 @@ class WatchEmailsCommand extends Command
     /** Files drainées par le démon ET par le planificateur de secours : une seule liste (T-021). */
     public const QUEUES = ['email-addresses', 'domain-analysis', 'alerts'];
 
+    /**
+     * Ordre du planificateur de secours : alertes d'abord. Par lots de 10 jobs, elles passeraient sinon
+     * après tout le relevé ; courtes (30 s au plus), elles coûtent peu (revue r14).
+     */
+    public const FALLBACK_QUEUES = ['alerts', 'email-addresses', 'domain-analysis'];
+
     private bool $shouldStop = false;
 
     public function __construct(private OptimizedEmailCheckService $emailService)
