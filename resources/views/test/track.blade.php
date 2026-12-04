@@ -313,6 +313,7 @@
         'updates' => __('messages.results.updates'),
         'social' => __('messages.results.social'),
         'forums' => __('messages.results.forums'),
+        'unavailable' => __('messages.results.box_unavailable'),
         'received' => __('messages.test.received_count'),
         'waitingEmails' => __('messages.test.waiting_emails'),
         'ringWaiting' => __('messages.test.ring_waiting'),
@@ -482,7 +483,7 @@
         feedPending.classList.toggle('hidden', !arrived.length || !waiting.length);
         feedPending.textContent = fill(T.pendingCount, {
             count: waiting.length,
-            list: waiting.map(function (a) { return a.provider; }).join(', '),
+            list: waiting.map(function (a) { return a.unavailable ? a.provider + ' (' + T.unavailable + ')' : a.provider; }).join(', '),
         });
 
         feedDot.className = 'w-2 h-2 rounded-full ' +

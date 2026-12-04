@@ -201,6 +201,11 @@ class ComplianceScoreService
                     continue;
                 }
 
+                // Boîte injoignable au dernier relevé : on ne sait pas, ce n'est pas un échec (T-044)
+                if (self::isUnavailable($account)) {
+                    continue;
+                }
+
                 // Tant que le test tourne, une boîte muette n'est pas un échec.
                 if ($finished) {
                     $credits[] = 0;
@@ -363,7 +368,10 @@ class ComplianceScoreService
                 $inbox = $rows->whereIn('placement', Test::INBOX_PLACEMENTS)->count();
                 $spam = $rows->where('placement', 'spam')->count();
                 $other = $rows->count() - $inbox - $spam;
-                $total = $accounts->count();
+                $unavailable = $accounts->filter(fn ($account) => self::isUnavailable($account)
+                    && ! $rows->contains('email_account_id', $account->id))->count();
+                // Une boîte injoignable n'entre pas dans le taux (T-044)
+                $total = $accounts->count() - $unavailable;
 
                 // Le taux se rapporte à toutes les boîtes du fournisseur : une
                 // adresse restée muette compte comme un échec de placement.
@@ -373,12 +381,14 @@ class ComplianceScoreService
                     'provider' => $provider,
                     'audience' => $audience,
                     'total' => $total,
+                    'unavailable' => $unavailable,
                     'received' => $rows->count(),
                     'inbox' => $inbox,
                     'spam' => $spam,
                     'other' => $other,
                     'rate' => $rate,
                     'placement' => match (true) {
+                        $rows->isEmpty() && $total === 0 => 'unavailable',
                         $rows->isEmpty() => 'missing',
                         $inbox >= max($spam, $other) => 'inbox',
                         $spam >= $other => 'spam',
@@ -400,7 +410,22 @@ class ComplianceScoreService
     /** Répartition du placement, et décompte des boîtes ayant reçu. */
     private function placement(Collection $results, Test $test): array
     {
-        return self::placementCounts($results, $test->emailAccounts->count());
+        return self::placementCounts($results, $test->emailAccounts->count(), self::unavailableCount($test));
+    }
+
+    /**
+     * Boîte dont le dernier relevé a échoué (pivot `check_error`) et qui n'a rien reçu : on ignore
+     * où l'email a atterri, elle sort des dénominateurs au lieu de compter comme non délivrée (T-044).
+     */
+    public static function isUnavailable($account): bool
+    {
+        return ! empty($account->pivot?->check_error) && ! $account->pivot?->email_received;
+    }
+
+    public static function unavailableCount(Test $test): int
+    {
+        return $test->emailAccounts->filter(fn ($account) => self::isUnavailable($account)
+            && ! $test->results->contains('email_account_id', $account->id))->count();
     }
 
     /**
@@ -408,10 +433,13 @@ class ComplianceScoreService
      * (Test::INBOX_PLACEMENTS), `tabs` la part des onglets, `spam_rate` rapporte le spam à toutes les
      * boîtes du test, comme la page publique, et non aux seuls emails reçus.
      *
-     * @return array{inbox:int, tabs:int, spam:int, other:int, received:int, total:int, missing:int, spam_rate:float}
+     * `total` exclut les boîtes injoignables (`unavailable`), comptées à part (T-044).
+     *
+     * @return array{inbox:int, tabs:int, spam:int, other:int, received:int, total:int, unavailable:int, missing:int, spam_rate:float}
      */
-    public static function placementCounts(Collection $results, int $total): array
+    public static function placementCounts(Collection $results, int $boxes, int $unavailable = 0): array
     {
+        $total = max(0, $boxes - $unavailable);
         $received = $results->count();
         $inbox = $results->whereIn('placement', Test::INBOX_PLACEMENTS)->count();
         $spam = $results->where('placement', 'spam')->count();
@@ -423,6 +451,7 @@ class ComplianceScoreService
             'other' => max(0, $received - $inbox - $spam),
             'received' => $received,
             'total' => $total,
+            'unavailable' => $unavailable,
             'missing' => max(0, $total - $received),
             'spam_rate' => $total > 0 ? $spam / $total * 100 : 0.0,
         ];

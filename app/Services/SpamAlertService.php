@@ -47,7 +47,7 @@ class SpamAlertService
 
         $test->load(['results', 'emailAccounts.emailProvider']);
 
-        $counts = ComplianceScoreService::placementCounts($test->results, $test->emailAccounts->count());
+        $counts = ComplianceScoreService::placementCounts($test->results, $test->emailAccounts->count(), ComplianceScoreService::unavailableCount($test));
         $received = $counts['received'];
         $spam = $counts['spam'];
         $rate = $counts['spam_rate'];
@@ -225,7 +225,8 @@ class SpamAlertService
     {
         $domain = $this->domainOf($test);
         $total = $test->emailAccounts->count();
-        $counts = ComplianceScoreService::placementCounts($test->results, $total);
+        $counts = ComplianceScoreService::placementCounts($test->results, $total, ComplianceScoreService::unavailableCount($test));
+        $total = $counts['total'];
         $inbox = $counts['inbox'];
         $other = $counts['other'];
         $missing = $counts['missing'];
@@ -236,7 +237,8 @@ class SpamAlertService
             : "🚨 {$pct}% in spam — {$domain}";
 
         $placement = "*{$spam} spam* / {$total} inboxes ({$received} received)\n"
-            ."{$inbox} inbox (incl. {$counts['tabs']} in tabs) · {$other} other folders · {$missing} never arrived";
+            ."{$inbox} inbox (incl. {$counts['tabs']} in tabs) · {$other} other folders · {$missing} never arrived"
+            .($counts['unavailable'] ? " · {$counts['unavailable']} inboxes unreachable (not counted)" : '');
 
         $score = $analysis['score'] !== null
             ? "{$analysis['score']}/100 ({$analysis['grade']})"

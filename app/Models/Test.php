@@ -68,7 +68,7 @@ class Test extends Model
     public function emailAccounts(): BelongsToMany
     {
         return $this->belongsToMany(EmailAccount::class, 'test_email_accounts')
-            ->withPivot('email_received', 'received_at')
+            ->withPivot('email_received', 'received_at', 'check_error')
             ->withTimestamps();
     }
 

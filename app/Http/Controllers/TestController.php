@@ -383,6 +383,8 @@ class TestController extends Controller
                 'email' => $account->email,
                 'provider' => $account->getRealProvider(),
                 'received' => $result !== null,
+                // Relevé en échec : affichée « injoignable », sans le détail technique (T-044)
+                'unavailable' => $result === null && ComplianceScoreService::isUnavailable($account),
                 'placement' => $result?->placement,
                 'folder' => $result?->folder_name,
             ];

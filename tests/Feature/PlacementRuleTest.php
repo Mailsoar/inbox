@@ -33,7 +33,7 @@ class PlacementRuleTest extends TestCase
         Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '111.222'])]);
     }
 
-    /** @param array<int, string|null> $placements une entrée par boîte, null = rien reçu */
+    /** @param array<int, string|null> $placements une entrée par boîte, null = rien reçu, unreachable = relevé en échec */
     private function scenario(array $placements, string $uid = 'MS-PLC001', ?string $sendingDomain = 'brand.example'): Test
     {
         $test = Test::create([
@@ -44,7 +44,12 @@ class PlacementRuleTest extends TestCase
 
         foreach ($placements as $i => $placement) {
             $account = EmailAccount::create(['email' => "box{$i}-{$uid}@example.com", 'provider' => 'gmail', 'is_active' => true]);
-            $test->emailAccounts()->attach($account->id, ['email_received' => $placement !== null]);
+            // « unreachable » : relevé en échec, rien reçu
+            $unreachable = $placement === 'unreachable';
+            $placement = $unreachable ? null : $placement;
+            $test->emailAccounts()->attach($account->id, [
+                'email_received' => $placement !== null, 'check_error' => $unreachable ? 'IMAP login refused' : null,
+            ]);
             if ($placement !== null) {
                 DB::table('test_results')->insert([
                     'test_id' => $test->id, 'email_account_id' => $account->id, 'placement' => $placement,
@@ -108,5 +113,21 @@ class PlacementRuleTest extends TestCase
         }
 
         $this->assertNull($test->fresh()->spam_alert_sent_at);
+    }
+
+    public function test_an_unreachable_box_is_left_out_instead_of_counted_as_not_delivered(): void
+    {
+        $test = $this->scenario(['inbox', 'unreachable', 'unreachable', null]);
+
+        $analysis = app(ComplianceScoreService::class)->analyze($test);
+        $row = app(ComplianceScoreService::class)->byProvider($test)[0];
+
+        $this->assertSame(2, $analysis['placement']['total']);
+        $this->assertSame(2, $analysis['placement']['unavailable']);
+        $this->assertSame(2, $row['unavailable']);
+        $this->assertSame(50, $row['rate']);
+        $this->assertSame(['not_received' => 1, 'unavailable' => 2], collect($this->getJson("/test/{$test->unique_id}/status")->json('accounts'))
+            ->reject(fn ($a) => $a['received'])
+            ->countBy(fn ($a) => $a['unavailable'] ? 'unavailable' : 'not_received')->sortKeys()->all());
     }
 }

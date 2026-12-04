@@ -289,6 +289,7 @@ return [
         'spam_placement' => 'Placement en spam',
         'not_received' => 'Non reçus',
         'not_yet_received' => 'Pas encore reçu',
+        'box_unavailable' => 'Boîte injoignable',
         'authentication_results' => 'Résultats d\'authentification',
         'passed' => 'Réussi',
         'failed' => 'Échoué',

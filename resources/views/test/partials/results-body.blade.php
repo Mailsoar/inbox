@@ -264,6 +264,8 @@
                             'inbox' => ['text-emerald-600', 'bg-emerald-50', 'bg-emerald-500', __('messages.results.inbox')],
                             'spam' => ['text-amber-600', 'bg-amber-50', 'bg-amber-500', __('messages.results.spam')],
                             'other' => ['text-blue-600', 'bg-blue-50', 'bg-blue-500', __('messages.results.promotions')],
+                            // Relevé en échec : ni reçu ni perdu, la boîte sort du taux (T-044)
+                            'unavailable' => ['text-muted-foreground', 'bg-muted', 'bg-muted-foreground/40', __('messages.results.box_unavailable')],
                             // Tant que le test court, une boîte muette n'est qu'en retard :
                             // elle ne devient « non reçue » qu'à l'expiration.
                             default => ['text-muted-foreground', 'bg-muted', 'bg-muted-foreground/40',

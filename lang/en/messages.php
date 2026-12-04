@@ -289,6 +289,7 @@ return [
         'spam_placement' => 'Spam Placement',
         'not_received' => 'Not Received',
         'not_yet_received' => 'Not received yet',
+        'box_unavailable' => 'Inbox unreachable',
         'authentication_results' => 'Authentication Results',
         'passed' => 'Passed',
         'failed' => 'Failed',

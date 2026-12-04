@@ -126,16 +126,6 @@ config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `ch
 
 - Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
 
-## T-044 [NORMAL][boîtes] Une boîte injoignable s'affiche encore « non reçue » et compte dans le score
-
-Depuis le lot 4, le relevé lève `MailboxUnavailableException` et le job l'enregistre (pivot
-`test_email_accounts.check_error`, `connection_status` du compte). Reste l'affichage : la page de
-résultats et `TestController::status` montrent toujours « non reçu » pour une boîte dont le dernier
-relevé a échoué, et le score la compte comme non délivrée. À traiter avec le service de placement unique
-(T-040).
-
-- Verifier : `grep -rc check_error app/Http resources/views | grep -v ':0' | wc -l` (0 = ouvert)
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
