@@ -342,7 +342,7 @@ class TestController extends Controller
     private function renderTrack(Request $request, string $trackingId, bool $standalone)
     {
         $test = Test::where('unique_id', $trackingId)
-            ->with(['emailAccounts.emailProvider', 'results'])
+            ->with(['emailAccounts.emailProvider', 'results' => fn ($q) => $q->publicColumns()])
             ->firstOrFail();
 
         $isFinished = $test->isFinished();
@@ -377,7 +377,7 @@ class TestController extends Controller
     public function status($uniqueId)
     {
         $test = Test::where('unique_id', $uniqueId)
-            ->with(['emailAccounts.emailProvider', 'results'])
+            ->with(['emailAccounts.emailProvider', 'results' => fn ($q) => $q->publicColumns()])
             ->firstOrFail();
 
         $isFinished = $test->isFinished();

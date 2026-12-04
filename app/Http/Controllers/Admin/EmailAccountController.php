@@ -20,7 +20,9 @@ class EmailAccountController extends Controller
 {
     public function index(Request $request)
     {
-        $query = EmailAccount::with(['receivedEmails' => function ($q) {
+        // Un COUNT par sous-requête sur 30 jours : la colonne « reçus (30 j) » affichait le total de
+        // tous les temps, après avoir chargé 30 jours de résultats bruts inutilisés (T-049)
+        $query = EmailAccount::withCount(['receivedEmails as emails_last_30_days' => function ($q) {
             $q->where('created_at', '>=', now()->subDays(30));
         }]);
 
@@ -55,11 +57,6 @@ class EmailAccountController extends Controller
         $accounts = $query->orderBy('created_at', 'desc')
             ->paginate(20)
             ->withQueryString();
-
-        // Calculate emails received in last 30 days for each account
-        foreach ($accounts as $account) {
-            $account->emails_last_30_days = $account->receivedEmails()->count();
-        }
 
         // Statistiques pour les filtres
         $providers = EmailAccount::select('provider')

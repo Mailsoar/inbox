@@ -29,8 +29,19 @@ class LogsController extends Controller
         return null;
     }
 
-    /** Les lignes de la fin du fichier, au plus MAX_BYTES ; la première, coupée, est écartée. */
+    /** @var array<string, array<int, string>> fins de fichier déjà lues pendant la requête */
+    private array $tails = [];
+
+    /**
+     * Les lignes de la fin du fichier, au plus MAX_BYTES ; la première, coupée, est écartée. Lues une
+     * fois par requête : la liste et les statistiques relisaient le même fichier du jour (T-049).
+     */
     private function tailLines(string $file): array
+    {
+        return $this->tails[$file] ??= $this->readTail($file);
+    }
+
+    private function readTail(string $file): array
     {
         $size = filesize($file) ?: 0;
         $handle = @fopen($file, 'rb');
@@ -79,8 +90,10 @@ class LogsController extends Controller
                         $logs[] = $currentLog;
                     }
 
+                    // Horodatage gardé en chaîne « AAAA-MM-JJ HH:MM:SS » (triable) : seules les entrées
+                    // affichées sont converties en dates
                     $currentLog = [
-                        'timestamp' => Carbon::parse($matches[1]),
+                        'timestamp' => $matches[1],
                         'level' => strtolower(explode('.', $matches[2])[1]),
                         'message' => $matches[3],
                         'stack_trace' => [],
@@ -104,12 +117,13 @@ class LogsController extends Controller
                 }
 
                 // Filtre par date
-                if ($filters['date'] && $log['timestamp']->format('Y-m-d') !== $filters['date']) {
+                if ($filters['date'] && ! str_starts_with($log['timestamp'], $filters['date'])) {
                     return false;
                 }
 
                 return true;
-            })->sortByDesc('timestamp')->take(100); // Limiter à 100 entrées pour la performance
+            })->sortByDesc('timestamp')->take(100) // Limiter à 100 entrées pour la performance
+                ->map(fn ($log) => ['timestamp' => Carbon::parse($log['timestamp'])] + $log);
         }
 
         // Statistiques des logs

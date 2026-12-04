@@ -79,22 +79,16 @@ Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifi�
 
 - Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
 
-## T-049 [NORMAL][perf] Requêtes lourdes sur les pages admin et le poll public
+## T-049 [NORMAL][perf] Index unique de user_preferences.email sensible à la casse
 
-Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifié :
-- le poll public et la page de résultats chargent `raw_headers`/`raw_email` (`TestController.php:336,369`) ;
-- la liste des comptes charge 30 jours de résultats inutilisés et affiche un total sous « 30 derniers
-  jours » (`EmailAccountController.php:21-23,58-59`) ;
-- ~75 requêtes par page de la liste des tests (`TestAdminController.php:74,103,249-290`) ;
-- `period` non borné, une requête par jour, enregistré comme défaut (`DashboardController.php:21-32,401`) ;
-- page Logs : le fichier du jour (5 Mo au plus) lu et analysé deux fois, liste et statistiques ;
-- `whereEmailIs` (`LOWER(col) = ?`) n'utilise plus les index simples sur `tests.visitor_email`,
-  `trusted_devices.email`, `email_verifications`, `user_preferences.email` : index fonctionnels
-  `LOWER(...)` à ajouter ; l'index unique de `user_preferences.email` tolère deux casses ;
-- déjà connus et confirmés : N+1 `DashboardController.php:196`, `:283-285`, index manquants sur
-  `tests.created_at` (le `Cache::flush()` de `FilterRule` est remplacé par un oubli ciblé, lot 5).
+Reste de l'item « requêtes lourdes » (le reste est corrigé) : l'index unique
+`user_preferences_user_preferences_email_unique` porte sur `email` brut, deux casses de la même
+adresse passent. Un index unique `LOWER(email)` ferait échouer la migration s'il existe déjà des
+doublons : aucun sur dev (2026-12-04), production non vérifiée. Vérifier la production (lecture
+seule), fusionner les doublons éventuels, puis remplacer l'index.
 
-- Verifier : manuel : reprendre la liste
+- Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
+  en production, puis index unique `LOWER(email)` présent
 
 ## T-053 [NORMAL][code] Code mort qui a l'air vivant
 

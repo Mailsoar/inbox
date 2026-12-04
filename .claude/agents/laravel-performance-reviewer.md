@@ -252,10 +252,15 @@ duplicate rows; `email_folder_mappings` has no index on `email_account_id` altho
 search. `ReceivedEmail` is a second model on `test_results` (`ReceivedEmail.php:16`).
 
 **Admin dashboard** (`app/Http/Controllers/Admin/DashboardController.php`):
-`getEmailAccountsHealth()` eager-loads 7 days of results then runs
-`$account->receivedEmails()->latest()->first()` per account (`:187-196`, N+1);
-`getSpamFiltersHealth()` loads every `TestResult` of 7 days with all columns, `raw_headers`
-included (`:283-285`), to count keys in PHP. `QueueStatusController.php:29-45` decodes the 20
+`getEmailAccountsHealth()` eager-loads 7 days of results (three columns) and the last email date
+by `withMax`; `getSpamFiltersHealth()` loads only `spam_scores` of 7 days. The trend chart runs one
+grouped `to_char` query (`statusCountsBy`), not one per hour or day; `period` is bounded to the
+menu values by `AdminUser::resolvePeriod` (dashboard and test list). Test list: results eager-loaded
+with six columns, auth score computed in PHP, top-visitor stats in one aggregated query. Public
+track/status load `TestResult::PUBLIC_COLUMNS` (no `raw_headers`/`raw_email`). Indexes
+`LOWER(email)` on `tests.visitor_email`, `trusted_devices`, `email_verifications`,
+`user_preferences`, and `tests.created_at` (migration `2026_12_04_180000`); guard:
+`tests/Feature/AdminPagesLoadTest.php`. `QueueStatusController.php:29-45` decodes the 20
 latest job payloads - bounded, fine.
 
 **Database.** `inbox` is the LIVE dev database and you connect as a superuser: SELECT only,

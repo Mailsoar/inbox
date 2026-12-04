@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminUser;
 use App\Models\Test;
 use App\Models\TestResult;
 use Carbon\Carbon;
@@ -17,19 +18,8 @@ class TestAdminController extends Controller
         $user = auth('admin')->user();
 
         // Priorité : 1. Requête, 2. Session, 3. Préférence utilisateur, 4. Défaut
-        if ($request->has('period')) {
-            $period = $request->get('period');
-            // Sauvegarder dans la session pour synchronisation entre pages
-            session(['admin_period' => $period]);
-        } else {
-            $period = session('admin_period', $user->dashboard_period ?? '7');
-        }
-
-        // Sauvegarder la préférence utilisateur si elle a changé
-        if ($period !== $user->dashboard_period) {
-            $user->dashboard_period = $period;
-            $user->save();
-        }
+        // Même période que le tableau de bord, bornée aux valeurs du menu (T-049)
+        $period = AdminUser::resolvePeriod($request, $user);
 
         $period = (int) $period;
         $periodStart = now()->subDays($period)->startOfDay();
@@ -37,7 +27,9 @@ class TestAdminController extends Controller
         // Vérifier si on doit afficher l'historique
         $showHistory = $request->get('history', false);
 
-        $query = Test::with(['receivedEmails', 'emailAccounts']);
+        // Colonnes utiles seulement, boîtes comptées sans être chargées (T-049)
+        $query = Test::with(['receivedEmails' => fn ($q) => $q->select(['id', 'test_id', 'placement', 'spf_result', 'dkim_result', 'dmarc_result'])])
+            ->withCount('emailAccounts');
 
         // Appliquer le filtre de période global
         $query->where('created_at', '>=', $periodStart);
@@ -69,25 +61,15 @@ class TestAdminController extends Controller
         // Enrichir les données pour l'affichage
         $tests->getCollection()->transform(function ($test) {
             $receivedEmails = $test->receivedEmails;
-            $totalAccounts = $test->emailAccounts->count();
+            $totalAccounts = $test->email_accounts_count;
 
-            // Récupérer les stats d'authentification depuis ReceivedEmail
-            $authStats = TestResult::where('test_id', $test->id)
-                ->select(
-                    DB::raw("SUM(CASE WHEN spf_result = 'pass' THEN 1 ELSE 0 END) as spf_pass"),
-                    DB::raw("SUM(CASE WHEN dkim_result = 'pass' THEN 1 ELSE 0 END) as dkim_pass"),
-                    DB::raw("SUM(CASE WHEN dmarc_result = 'pass' THEN 1 ELSE 0 END) as dmarc_pass"),
-                    DB::raw('COUNT(*) as total')
-                )
-                ->first();
-
+            // Stats d'authentification tirées des résultats déjà chargés, pas d'une requête par test
             $authScore = null; // null = pas de données
-            if ($authStats && $authStats->total > 0) {
-                $authScore = round((
-                    ($authStats->spf_pass ?? 0) +
-                    ($authStats->dkim_pass ?? 0) +
-                    ($authStats->dmarc_pass ?? 0)
-                ) / ($authStats->total * 3) * 100);
+            if ($receivedEmails->isNotEmpty()) {
+                $passes = $receivedEmails->where('spf_result', 'pass')->count()
+                    + $receivedEmails->where('dkim_result', 'pass')->count()
+                    + $receivedEmails->where('dmarc_result', 'pass')->count();
+                $authScore = round($passes / ($receivedEmails->count() * 3) * 100);
             }
 
             return (object) [
@@ -248,36 +230,36 @@ class TestAdminController extends Controller
             ->groupBy('visitor_email')
             ->orderByDesc('test_count')
             ->limit(10)
+            ->get();
+
+        // Spam et authentification des tests terminés de ces visiteurs : une requête agrégée au lieu
+        // de trois par visiteur (T-049)
+        $visitorStats = TestResult::join('tests', 'tests.id', '=', 'test_results.test_id')
+            ->whereIn('tests.visitor_email', $topVisitors->pluck('visitor_email'))
+            ->where('tests.created_at', '>=', $periodStart)
+            ->where('tests.status', 'completed')
+            ->groupBy('tests.visitor_email')
+            ->select(
+                'tests.visitor_email',
+                DB::raw('COUNT(*) as total'),
+                DB::raw("SUM(CASE WHEN test_results.placement = 'spam' THEN 1 ELSE 0 END) as spam_count"),
+                DB::raw("AVG(CASE WHEN test_results.spf_result = 'pass' THEN 100 ELSE 0 END) as spf_score"),
+                DB::raw("AVG(CASE WHEN test_results.dkim_result = 'pass' THEN 100 ELSE 0 END) as dkim_score"),
+                DB::raw("AVG(CASE WHEN test_results.dmarc_result = 'pass' THEN 100 ELSE 0 END) as dmarc_score")
+            )
             ->get()
-            ->map(function ($visitor) use ($periodStart) {
-                // Calculer le taux de spam moyen pour ce visiteur
-                $visitorTests = Test::where('visitor_email', $visitor->visitor_email)
-                    ->where('created_at', '>=', $periodStart)
-                    ->where('status', 'completed')
-                    ->pluck('id');
+            ->keyBy('visitor_email');
 
-                $spamStats = TestResult::whereIn('test_id', $visitorTests)
-                    ->select(
-                        DB::raw('COUNT(*) as total'),
-                        DB::raw("SUM(CASE WHEN placement = 'spam' THEN 1 ELSE 0 END) as spam_count")
-                    )
-                    ->first();
+        $topVisitors = $topVisitors
+            ->map(function ($visitor) use ($visitorStats) {
+                $stats = $visitorStats->get($visitor->visitor_email);
 
-                $spamRate = $spamStats && $spamStats->total > 0
-                    ? round(($spamStats->spam_count / $spamStats->total) * 100)
+                $spamRate = $stats && $stats->total > 0
+                    ? round(($stats->spam_count / $stats->total) * 100)
                     : 0;
 
-                // Vérifier les problèmes d'authentification depuis ReceivedEmail
-                $authStats = TestResult::whereIn('test_id', $visitorTests)
-                    ->select(
-                        DB::raw("AVG(CASE WHEN spf_result = 'pass' THEN 100 ELSE 0 END) as spf_score"),
-                        DB::raw("AVG(CASE WHEN dkim_result = 'pass' THEN 100 ELSE 0 END) as dkim_score"),
-                        DB::raw("AVG(CASE WHEN dmarc_result = 'pass' THEN 100 ELSE 0 END) as dmarc_score")
-                    )
-                    ->first();
-
-                $authScore = $authStats && $authStats->spf_score !== null
-                    ? round(($authStats->spf_score + $authStats->dkim_score + $authStats->dmarc_score) / 3)
+                $authScore = $stats && $stats->spf_score !== null
+                    ? round(($stats->spf_score + $stats->dkim_score + $stats->dmarc_score) / 3)
                     : null;
 
                 return [

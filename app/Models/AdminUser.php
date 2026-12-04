@@ -4,9 +4,35 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Http\Request;
 
 class AdminUser extends Authenticatable
 {
+    /** Périodes proposées par le menu de l'admin, en jours (T-049). */
+    public const DASHBOARD_PERIODS = ['1', '7', '14', '30', '60', '90'];
+
+    /**
+     * Période de l'admin : requête, puis session, puis préférence enregistrée ; une valeur hors du
+     * menu retombe sur 7 jours (une période libre lançait une requête par jour demandé et était
+     * enregistrée comme préférence).
+     */
+    public static function resolvePeriod(Request $request, ?self $user): string
+    {
+        $period = $request->has('period')
+            ? (string) $request->get('period')
+            : (string) session('admin_period', $user?->dashboard_period ?? '7');
+        if (! in_array($period, self::DASHBOARD_PERIODS, true)) {
+            $period = '7';
+        }
+
+        session(['admin_period' => $period]);
+        if ($user && $period !== (string) $user->dashboard_period) {
+            $user->forceFill(['dashboard_period' => $period])->save();
+        }
+
+        return $period;
+    }
+
     use HasFactory;
 
     protected $fillable = [

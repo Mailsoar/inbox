@@ -1941,6 +1941,41 @@ CREATE UNIQUE INDEX test_results_test_results_unique ON public.test_results USIN
 
 
 --
+-- Name: tests_created_at_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tests_created_at_index ON public.tests USING btree (created_at);
+
+
+--
+-- Name: tests_visitor_email_lower_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX tests_visitor_email_lower_index ON public.tests USING btree (lower((visitor_email)::text));
+
+
+--
+-- Name: trusted_devices_email_lower_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trusted_devices_email_lower_index ON public.trusted_devices USING btree (lower((email)::text));
+
+
+--
+-- Name: email_verifications_email_lower_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX email_verifications_email_lower_index ON public.email_verifications USING btree (lower((email)::text));
+
+
+--
+-- Name: user_preferences_email_lower_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX user_preferences_email_lower_index ON public.user_preferences USING btree (lower((email)::text));
+
+
+--
 -- Name: tests_sending_domain_index; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2175,6 +2210,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 53	2026_12_04_150000_create_missing_personal_access_tokens_table	27
 54	2026_12_04_160000_allow_social_placement_on_test_results	28
 55	2026_12_04_170000_add_check_error_to_test_email_accounts	29
+56	2026_12_04_180000_add_lower_email_and_created_at_indexes	30
 \.
 
 
@@ -2182,7 +2218,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 55, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 56, true);
 
 
 --

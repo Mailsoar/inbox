@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AdminUser;
+use App\Models\EmailAccount;
+use App\Models\Test;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Pages admin et poll public sans requête par ligne, période bornée, index des recherches
+ * d'adresse (T-049).
+ */
+class AdminPagesLoadTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): AdminUser
+    {
+        return AdminUser::create(['name' => 'S', 'email' => 's@example.com', 'role' => 'super_admin', 'is_active' => true]);
+    }
+
+    private function seedTests(int $count): void
+    {
+        $account = EmailAccount::create(['email' => 'box@example.com', 'provider' => 'gmail', 'is_active' => true]);
+        foreach (range(1, $count) as $i) {
+            $test = Test::create([
+                'unique_id' => sprintf('MS-ADM%03d', $i), 'visitor_email' => "v{$i}@example.com", 'visitor_ip' => '203.0.113.1',
+                'status' => 'completed', 'timeout_at' => now(), 'expires_at' => now()->addDays(7),
+            ]);
+            $test->emailAccounts()->attach($account->id, ['email_received' => true]);
+            DB::table('test_results')->insert([
+                'test_id' => $test->id, 'email_account_id' => $account->id, 'placement' => 'spam', 'spf_result' => 'pass',
+                'subject' => 'S', 'from_email' => 'a@b.example', 'folder_name' => 'Spam', 'size_bytes' => 1,
+                'raw_headers' => str_repeat('X-Header: y', 10), 'email_date' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
+    private function queriesFor(callable $request): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $request();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
+    }
+
+    public function test_the_test_list_does_not_grow_with_the_number_of_tests(): void
+    {
+        $admin = $this->admin();
+        $this->seedTests(2);
+        // Premier appel : enregistre la préférence de période, hors mesure
+        $this->actingAs($admin, 'admin')->get(route('admin.tests.index', ['period' => 7]))->assertOk();
+        $few = $this->queriesFor(fn () => $this->actingAs($admin, 'admin')->get(route('admin.tests.index', ['period' => 7]))->assertOk());
+
+        $this->seedTestsMore(8);
+        $many = $this->queriesFor(fn () => $this->actingAs($admin, 'admin')->get(route('admin.tests.index', ['period' => 7]))->assertOk());
+
+        $this->assertSame($few, $many);
+    }
+
+    private function seedTestsMore(int $count): void
+    {
+        $account = EmailAccount::first();
+        foreach (range(100, 99 + $count) as $i) {
+            $test = Test::create([
+                'unique_id' => sprintf('MS-ADM%03d', $i), 'visitor_email' => "v{$i}@example.com", 'visitor_ip' => '203.0.113.1',
+                'status' => 'completed', 'timeout_at' => now(), 'expires_at' => now()->addDays(7),
+            ]);
+            $test->emailAccounts()->attach($account->id, ['email_received' => true]);
+        }
+    }
+
+    public function test_an_unknown_period_falls_back_to_seven_days(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin, 'admin')->get(route('admin.dashboard', ['period' => '100000']))->assertOk();
+
+        $this->assertSame('7', (string) $admin->fresh()->dashboard_period);
+        $this->assertSame('7', session('admin_period'));
+    }
+
+    public function test_the_public_status_does_not_load_raw_headers(): void
+    {
+        $this->seedTests(1);
+
+        DB::enableQueryLog();
+        $this->getJson('/test/MS-ADM001/status')->assertOk();
+        $selects = collect(DB::getQueryLog())->pluck('query')->filter(fn ($q) => str_contains($q, 'from "test_results"'));
+
+        $this->assertNotEmpty($selects);
+        $this->assertTrue($selects->every(fn ($q) => ! str_contains($q, '*') && ! str_contains($q, 'raw_headers')));
+    }
+
+    public function test_case_insensitive_address_lookups_are_indexed(): void
+    {
+        $indexes = DB::table('pg_indexes')->where('schemaname', 'public')->pluck('indexname');
+
+        foreach (['tests_visitor_email_lower_index', 'trusted_devices_email_lower_index', 'email_verifications_email_lower_index',
+            'user_preferences_email_lower_index', 'tests_created_at_index'] as $index) {
+            $this->assertContains($index, $indexes);
+        }
+    }
+}

@@ -110,6 +110,23 @@ class TestResult extends Model
     /**
      * Scope by placement
      */
+    /**
+     * Colonnes lues par les pages publiques (suivi, statut, résultats) : sans les en-têtes bruts, le
+     * message entier ni les rapports, qui pèsent jusqu'à des centaines de Ko par boîte et repassaient
+     * à chaque poll de 4 s (T-049).
+     */
+    public const PUBLIC_COLUMNS = [
+        'id', 'test_id', 'email_account_id', 'from_email', 'from_name', 'subject', 'placement',
+        'folder_name', 'spf_result', 'dkim_result', 'dmarc_result', 'bimi_present', 'sending_ip',
+        'sending_hostname', 'reverse_dns_valid', 'has_attachments', 'size_bytes', 'email_date',
+        'created_at', 'updated_at',
+    ];
+
+    public function scopePublicColumns($query)
+    {
+        return $query->select(self::PUBLIC_COLUMNS);
+    }
+
     public function scopeByPlacement($query, string $placement)
     {
         return $query->where('placement', $placement);

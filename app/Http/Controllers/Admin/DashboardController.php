@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AdminUser;
 use App\Models\AntispamSystem;
 use App\Models\EmailAccount;
 use App\Models\Test;
@@ -18,20 +19,8 @@ class DashboardController extends Controller
         // Récupérer la période depuis la requête, la session ou la préférence utilisateur
         $user = auth('admin')->user();
 
-        // Priorité : 1. Requête, 2. Session, 3. Préférence utilisateur, 4. Défaut
-        if ($request->has('period')) {
-            $period = $request->get('period');
-            // Sauvegarder dans la session pour synchronisation entre pages
-            session(['admin_period' => $period]);
-        } else {
-            $period = session('admin_period', $user->dashboard_period ?? '7');
-        }
-
-        // Sauvegarder la préférence utilisateur si elle a changé
-        if ($period !== $user->dashboard_period) {
-            $user->dashboard_period = $period;
-            $user->save();
-        }
+        // Requête, session, préférence ; bornée aux valeurs du menu (T-049)
+        $period = AdminUser::resolvePeriod($request, $user);
 
         // Calculer les dates selon la période
         $periodDays = (int) $period;
@@ -188,13 +177,14 @@ class DashboardController extends Controller
         $accounts = EmailAccount::with(['receivedEmails' => function ($query) {
             $query->where('created_at', '>=', now()->subDays(7))
                 ->select('email_account_id', 'placement', 'created_at');
-        }])->get();
+        }])->withMax('receivedEmails as last_email_at', 'created_at')->get();
 
         $health = [];
 
         foreach ($accounts as $account) {
             $recentEmails = $account->receivedEmails;
-            $lastEmail = $account->receivedEmails()->latest()->first();
+            // Date du dernier email lue dans le même chargement, pas une requête par compte (T-049)
+            $lastEmailAt = $account->last_email_at ? Carbon::parse($account->last_email_at) : null;
 
             // Calculer le statut de santé
             $status = 'healthy';
@@ -204,8 +194,8 @@ class DashboardController extends Controller
             $accountAge = $account->created_at->diffInDays(now());
 
             // Vérifier la dernière activité
-            $daysSinceLastEmail = $lastEmail
-                ? $lastEmail->created_at->diffInDays(now())
+            $daysSinceLastEmail = $lastEmailAt
+                ? $lastEmailAt->diffInDays(now())
                 : null;
 
             if (! $account->is_active) {
@@ -256,7 +246,7 @@ class DashboardController extends Controller
                     'total_recent' => $recentEmails->count(),
                     'spam_rate' => round($spamRate, 1),
                     'days_since_last_email' => $daysSinceLastEmail ?? $accountAge,
-                    'last_activity' => $lastEmail ? $lastEmail->created_at : null,
+                    'last_activity' => $lastEmailAt,
                 ],
             ];
         }
@@ -281,9 +271,11 @@ class DashboardController extends Controller
         $activeAccountIds = EmailAccount::where('is_active', true)->pluck('id');
 
         // Récupérer les emails récents pour analyser l'utilisation
+        // Seule spam_scores sert au comptage : pas d'en-têtes ni de message entier par résultat (T-049)
         $recentEmails = TestResult::where('created_at', '>=', now()->subDays(7))
             ->whereIn('email_account_id', $activeAccountIds)
-            ->get();
+            ->whereNotNull('spam_scores')
+            ->get(['id', 'spam_scores']);
 
         // Construire le rapport de santé basé sur les systèmes configurés
         $health = [];
@@ -413,17 +405,12 @@ class DashboardController extends Controller
 
         // Si la période est de 24h ou moins, afficher par heure (données live uniquement)
         if ($hours <= 24) {
+            $live = $this->statusCountsBy('YYYY-MM-DD HH24', now()->subHours($hours)->startOfHour());
             for ($i = $hours; $i >= 0; $i--) {
                 $hour = now()->subHours($i);
-                $startOfHour = $hour->copy()->startOfHour();
-                $endOfHour = $hour->copy()->endOfHour();
 
-                // Récupérer les statistiques par statut pour l'heure
-                $stats = Test::whereBetween('created_at', [$startOfHour, $endOfHour])
-                    ->select('status', DB::raw('count(*) as count'))
-                    ->groupBy('status')
-                    ->pluck('count', 'status')
-                    ->toArray();
+                // Statistiques par statut pour l'heure, tirées d'une seule requête groupée (T-049)
+                $stats = $live[$hour->format('Y-m-d H')] ?? [];
 
                 $total = array_sum($stats);
                 $cancelled = $stats['cancelled'] ?? 0;
@@ -483,7 +470,8 @@ class DashboardController extends Controller
                 $historicalData = collect();
             }
 
-            // 2. Récupérer les données live pour chaque jour récent
+            // 2. Données live de tous les jours en une requête groupée, pas une par jour (T-049)
+            $live = $this->statusCountsBy('YYYY-MM-DD', $since->copy()->startOfDay());
             foreach ($allDates as $dateStr => $date) {
                 $dateObj = Carbon::parse($dateStr);
 
@@ -499,14 +487,7 @@ class DashboardController extends Controller
                     $inProgress = $histData->in_progress_tests;
                 } else {
                     // Utiliser les données live
-                    $startOfDay = $dateObj->copy()->startOfDay();
-                    $endOfDay = $dateObj->copy()->endOfDay();
-
-                    $stats = Test::whereBetween('created_at', [$startOfDay, $endOfDay])
-                        ->select('status', DB::raw('count(*) as count'))
-                        ->groupBy('status')
-                        ->pluck('count', 'status')
-                        ->toArray();
+                    $stats = $live[$dateStr] ?? [];
 
                     $total = array_sum($stats);
                     $cancelled = $stats['cancelled'] ?? 0;
@@ -553,5 +534,24 @@ class DashboardController extends Controller
             ->groupBy('status')
             ->pluck('count', 'status')
             ->toArray();
+    }
+
+    /**
+     * Nombre de tests par période (format to_char PostgreSQL) et par statut depuis $since.
+     *
+     * @return array<string, array<string, int>>
+     */
+    private function statusCountsBy(string $format, Carbon $since): array
+    {
+        $counts = [];
+        Test::where('created_at', '>=', $since)
+            ->selectRaw('to_char(created_at, ?) as bucket, status, count(*) as count', [$format])
+            ->groupBy('bucket', 'status')
+            ->get()
+            ->each(function ($row) use (&$counts) {
+                $counts[$row->bucket][$row->status] = (int) $row->count;
+            });
+
+        return $counts;
     }
 }
