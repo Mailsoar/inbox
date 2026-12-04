@@ -123,6 +123,23 @@ class MailboxLimitsTest extends TestCase
         $this->assertStringContainsString('plafond horaire', (string) DB::table('test_email_accounts')->value('check_error'));
     }
 
+    public function test_a_box_already_read_is_not_marked_unreachable_by_the_cap(): void
+    {
+        $this->travelTo(now()->startOfHour()->addMinutes(50));
+        $this->pendingTest();
+        DB::table('test_email_accounts')->update(['last_checked_at' => now()->subMinutes(30)]);
+        $this->service();
+        DB::table('email_connection_tracking')->insert([
+            'email_account_id' => $this->account->id, 'hour_started_at' => now()->startOfHour(),
+            'connections_count' => 3, 'last_connection_at' => now()->subMinutes(30), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->runJob();
+
+        $this->assertSame(0, $this->searches);
+        $this->assertNull(DB::table('test_email_accounts')->value('check_error'));
+    }
+
     public function test_a_gmail_daily_quota_pauses_the_box(): void
     {
         $this->pendingTest();

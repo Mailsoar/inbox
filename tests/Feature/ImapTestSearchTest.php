@@ -227,4 +227,30 @@ class ImapTestSearchTest extends TestCase
         $this->assertSame([], $first);
         $this->assertCount(1, $second);
     }
+
+    public function test_a_missing_folder_does_not_end_the_session(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $this->map('Bulk', 'spam');
+
+        $results = $this->yahoo([
+            'Inbox' => 'missing',
+            'Bulk' => [new FakeImapMessage('Test MS-IMAP01')],
+        ])->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertSame('spam', $results[0]['placement']);
+    }
+
+    public function test_a_failed_body_read_is_retried_on_the_next_pass(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $messages = [new FakeImapMessage('Notre newsletter', text: 'Code MS-IMAP01')];
+        FakeImapQuery::$bodyFailures = 1;
+
+        $first = $this->yahoo(['Inbox' => $messages], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+        $second = $this->yahoo(['Inbox' => $messages], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertSame([], $first);
+        $this->assertCount(1, $second);
+    }
 }

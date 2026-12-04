@@ -154,7 +154,7 @@ function updateFormFields() {
             valueHelp.textContent = 'Exemples: 192.168.1.1, 192.168.*.*, 10.0.0.0/24';
             break;
         case 'domain':
-            valueHelp.textContent = 'Exemples: gmail.com, *.company.com';
+            valueHelp.textContent = 'Exemples: gmail.com (et ses sous-domaines), *.company.com';
             break;
         case 'mx':
             valueHelp.textContent = 'Exemple: mx.google.com';

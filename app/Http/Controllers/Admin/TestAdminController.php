@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminUser;
 use App\Models\Test;
 use App\Models\TestResult;
+use App\Services\ComplianceScoreService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -88,9 +89,8 @@ class TestAdminController extends Controller
                 'completion_rate' => $totalAccounts > 0 ? round(($receivedEmails->count() / $totalAccounts) * 100, 1) : 0,
                 'auth_score' => $authScore,
                 'has_auth_issues' => $authScore !== null && $authScore < 70,
-                'spam_rate' => $receivedEmails->count() > 0
-                    ? round(($receivedEmails->where('placement', 'spam')->count() / $receivedEmails->count()) * 100)
-                    : 0,
+                // Même règle que la page publique et l'alerte Slack : spam sur toutes les boîtes (revue r13)
+                'spam_rate' => (int) round(ComplianceScoreService::placementCounts($receivedEmails, $totalAccounts)['spam_rate']),
             ];
         });
 

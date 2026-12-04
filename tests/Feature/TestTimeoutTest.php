@@ -54,4 +54,24 @@ class TestTimeoutTest extends TestCase
         $this->assertFalse($test->markTimedOut());
         $this->assertSame('completed', $test->fresh()->status);
     }
+
+    public function test_the_repair_command_leaves_a_cancelled_test_alone(): void
+    {
+        $cancelled = Test::create([
+            'unique_id' => 'MS-FIX001', 'visitor_email' => 'alice@example.com', 'visitor_ip' => '203.0.113.1',
+            'status' => 'cancelled', 'expected_emails' => 3,
+            'timeout_at' => now()->subHour(), 'expires_at' => now()->addDays(7),
+        ]);
+        $open = Test::create([
+            'unique_id' => 'MS-FIX002', 'visitor_email' => 'bob@example.com', 'visitor_ip' => '203.0.113.1',
+            'status' => 'pending', 'expected_emails' => 3,
+            'timeout_at' => now()->subHour(), 'expires_at' => now()->addDays(7),
+        ]);
+
+        $this->artisan('test:fix-status', ['--test-id' => 'MS-FIX001'])->assertSuccessful();
+        $this->artisan('test:fix-status', ['--test-id' => 'MS-FIX002'])->assertSuccessful();
+
+        $this->assertSame('cancelled', $cancelled->fresh()->status);
+        $this->assertSame('timeout', $open->fresh()->status);
+    }
 }

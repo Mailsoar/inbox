@@ -129,12 +129,14 @@
                     <ul class="small">
                         <li>IP simple : <code>192.168.1.1</code></li>
                         <li>IP avec wildcard : <code>192.168.*.*</code></li>
-                        <li>Domaine : <code>example.com</code></li>
-                        <li>Sous-domaines : <code>*.example.com</code></li>
+                        <li>Plage CIDR : <code>203.0.113.0/24</code>, <code>2001:db8::/32</code></li>
+                        <li>Domaine et ses sous-domaines : <code>example.com</code> (couvre <code>eu.example.com</code>, pas <code>myexample.com</code>)</li>
+                        <li>Sous-domaines : <code>*.example.com</code> (couvre aussi <code>example.com</code>)</li>
                     </ul>
 
                     <h6 class="mt-3">Priorité des règles</h6>
-                    <p class="small">Les règles "Autoriser" ont priorité sur les règles "Bloquer" pour la même valeur.</p>
+                    <p class="small">Une règle "Autoriser" qui couvre la valeur l'emporte sur toute règle "Bloquer" : <code>test.example.com</code> autorisé reste accepté même si <code>example.com</code> est bloqué.</p>
+                    <p class="small text-muted">Seules les règles IP et Domaine sont appliquées aujourd'hui ; les règles MX et Pattern Email sont enregistrées sans effet.</p>
                 </div>
             </div>
         </div>

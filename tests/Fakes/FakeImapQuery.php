@@ -10,6 +10,9 @@ class FakeImapQuery
     /** Messages rendus avec leur corps depuis le dernier remise à zéro. */
     public static int $bodiesFetched = 0;
 
+    /** Lectures de corps qui échouent encore (échec passager du serveur). */
+    public static int $bodyFailures = 0;
+
     private ?string $text = null;
 
     private bool $desc = false;
@@ -62,6 +65,10 @@ class FakeImapQuery
 
     public function getMessageByUid($uid): FakeImapMessage
     {
+        if (self::$bodyFailures > 0) {
+            self::$bodyFailures--;
+            throw new \RuntimeException('FETCH failed, try again');
+        }
         foreach ($this->messages as $message) {
             if ($message->getUid() === $uid) {
                 self::$bodiesFetched++;

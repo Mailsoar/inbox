@@ -432,6 +432,28 @@ class ComplianceScoreService
     }
 
     /**
+     * Clé du constat sous la note : il désigne ce qui la tire vers le bas. Tout reçu mais une part en
+     * onglets (comptés 70 % par la note) a son propre constat, au lieu d'un « seules N sur N »
+     * contradictoire (revue r13).
+     */
+    public static function verdictKey(array $analysis, array $placement): string
+    {
+        $auth = $analysis['auth_score'] ?? null;
+        $place = $analysis['placement_score'] ?? null;
+        $good = 75;
+
+        return match (true) {
+            ($analysis['score'] ?? null) === null => 'verdict_no_data',
+            $auth === null || $place === null => 'verdict_partial',
+            $auth >= $good && $place >= $good => 'verdict_all_good',
+            $auth >= $good && $placement['inbox'] >= $placement['total'] && ($placement['tabs'] ?? 0) > 0 => 'verdict_placement_tabs',
+            $auth >= $good => 'verdict_placement_weak',
+            $place >= $good => 'verdict_auth_weak',
+            default => 'verdict_both_weak',
+        };
+    }
+
+    /**
      * Décompte unique du placement (T-040) : `inbox` compte la boîte principale et les onglets
      * (Test::INBOX_PLACEMENTS), `tabs` la part des onglets, `spam_rate` rapporte le spam à toutes les
      * boîtes du test, comme la page publique, et non aux seuls emails reçus.

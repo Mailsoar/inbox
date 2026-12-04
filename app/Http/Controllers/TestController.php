@@ -258,9 +258,10 @@ class TestController extends Controller
                     'error_code' => 'NO_ACCOUNTS_AVAILABLE',
                 ], 200);
             } catch (\Exception $e) {
+                // Adresses masquées : un message SQL peut citer la valeur insérée (revue r13)
                 Log::error('[TEST_CREATE] Test creation failed', [
-                    'error' => $e->getMessage(),
-                    'trace' => $e->getTraceAsString(),
+                    'exception' => get_class($e),
+                    'error' => preg_replace('/[^\s"\'(),<>]+@[^\s"\'(),<>]+/', '[email]', $e->getMessage()),
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                 ]);

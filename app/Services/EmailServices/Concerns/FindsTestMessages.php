@@ -165,15 +165,23 @@ trait FindsTestMessages
         }
     }
 
+    /** Messages de la RuntimeException webklex qui disent la connexion tombée. */
+    private const LOST_SESSION_MESSAGES = ['empty response', 'failed to write', 'failed to send', 'connection closed', 'connection lost', 'broken pipe'];
+
     /**
      * Connexion coupée ou authentification refusée : la session entière est perdue. webklex signale
-     * une connexion tombée par sa propre RuntimeException (« empty response », « failed to write »),
-     * pas par ConnectionFailedException (revue r12).
+     * une connexion tombée par sa propre RuntimeException (« empty response », « failed to write »,
+     * revue r12), mais la lève aussi pour un dossier absent : seuls ses messages de connexion, ou un
+     * client déconnecté, perdent la session (revue r13).
      */
     private function rethrowIfSessionLost(\Throwable $e): void
     {
         if ($e instanceof ConnectionFailedException || $e instanceof AuthFailedException
-            || $e instanceof MailboxUnavailableException || $e instanceof ImapRuntimeException) {
+            || $e instanceof MailboxUnavailableException) {
+            throw $e;
+        }
+        if ($e instanceof ImapRuntimeException
+            && collect(self::LOST_SESSION_MESSAGES)->contains(fn ($m) => str_contains(strtolower($e->getMessage()), $m))) {
             throw $e;
         }
         if ($this->client && method_exists($this->client, 'isConnected') && ! $this->client->isConnected()) {
@@ -290,15 +298,17 @@ trait FindsTestMessages
 
         $scan['fetched'] = ($scan['fetched'] ?? 0) + 1;
         $full = $this->fullMessage($folder, $message, $scan);
-        $ids = [];
-        if ($full) {
-            try {
-                $text = $full->getSubject().' '.$full->getTextBody().' '.$full->getHTMLBody();
-                preg_match_all('/MS-[A-Z0-9]{6}/i', (string) $text, $m);
-                $ids = array_values(array_unique(array_map('strtoupper', $m[0])));
-            } catch (\Throwable) {
-                // Message illisible : aucun ID
-            }
+        if (! $full) {
+            // Lecture échouée : rien en cache, le passage suivant réessaie (revue r13)
+            return $scan['ids'][$uid] = [];
+        }
+        try {
+            $text = $full->getSubject().' '.$full->getTextBody().' '.$full->getHTMLBody();
+            preg_match_all('/MS-[A-Z0-9]{6}/i', (string) $text, $m);
+            $ids = array_values(array_unique(array_map('strtoupper', $m[0])));
+        } catch (\Throwable) {
+            // Corps illisible : pas d'ID pour ce passage, rien en cache
+            return $scan['ids'][$uid] = [];
         }
         Cache::put($key, $ids, $this->bodyIdsTtl);
 

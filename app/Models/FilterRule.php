@@ -121,7 +121,8 @@ class FilterRule extends Model
             return (bool) preg_match($pattern, $ip);
         }
 
-        return $ip === $rule;
+        // Comparaison binaire : une adresse IPv6 écrite sous une autre forme reste la même (revue r13)
+        return filter_var($rule, FILTER_VALIDATE_IP) ? IpUtils::checkIp($ip, $rule) : false;
     }
 
     /**

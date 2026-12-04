@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Helpers\EmailHelper;
+use App\Http\Controllers\Admin\FilterRuleController;
 use App\Models\FilterRule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -66,5 +68,27 @@ class FilterRuleMatchingTest extends TestCase
 
         $this->assertSame('kept', Cache::get('unrelated'));
         $this->assertTrue(FilterRule::isDomainBlocked('example.org'));
+    }
+
+    public function test_a_quoted_local_part_does_not_hide_a_blocked_domain(): void
+    {
+        $this->rule('domain', 'yopmail.com');
+
+        $this->assertTrue(EmailHelper::isBlocked('"a@gmail.com"@yopmail.com'));
+    }
+
+    public function test_an_exact_ipv6_rule_matches_any_spelling_of_the_address(): void
+    {
+        $this->rule('ip', '2001:db8:0:0:0:0:0:1');
+
+        $this->assertTrue(FilterRule::isIpBlocked('2001:db8::1'));
+    }
+
+    public function test_a_wildcard_ip_rule_with_an_impossible_octet_is_refused(): void
+    {
+        $valid = new \ReflectionMethod(FilterRuleController::class, 'validIpRule');
+
+        $this->assertTrue($valid->invoke(null, '10.*.*.*'));
+        $this->assertFalse($valid->invoke(null, '999.*.*.*'));
     }
 }

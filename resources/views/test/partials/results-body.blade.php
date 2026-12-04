@@ -49,24 +49,14 @@
             // Le constat doit désigner ce qui tire la note vers le bas :
             // dire « l'authentification a échoué » quand elle est parfaite
             // et que c'est le placement qui pèche décrédibilise le reste.
-            $authScore = $analysis['auth_score'] ?? null;
-            $placementScore = $analysis['placement_score'] ?? null;
-            $good = 75;
-
-            $verdictKey = match (true) {
-                $analysis['score'] === null => 'verdict_no_data',
-                $authScore === null || $placementScore === null => 'verdict_partial',
-                $authScore >= $good && $placementScore >= $good => 'verdict_all_good',
-                $authScore >= $good => 'verdict_placement_weak',
-                $placementScore >= $good => 'verdict_auth_weak',
-                default => 'verdict_both_weak',
-            };
+            $verdictKey = \App\Services\ComplianceScoreService::verdictKey($analysis, $placement);
         @endphp
 
         <p class="text-sm text-muted-foreground mt-2">
             {{ __("messages.results.{$verdictKey}", [
                 'inbox' => $placement['inbox'],
                 'total' => $placement['total'],
+                'tabs' => $placement['tabs'] ?? 0,
             ]) }}
         </p>
 
@@ -263,7 +253,7 @@
                         @php($tone = match ($row['placement']) {
                             'inbox' => ['text-emerald-600', 'bg-emerald-50', 'bg-emerald-500', __('messages.results.inbox')],
                             'spam' => ['text-amber-600', 'bg-amber-50', 'bg-amber-500', __('messages.results.spam')],
-                            'other' => ['text-blue-600', 'bg-blue-50', 'bg-blue-500', __('messages.results.promotions')],
+                            'other' => ['text-slate-600', 'bg-slate-50', 'bg-slate-400', __('messages.results.other_folder')],
                             // Relevé en échec : ni reçu ni perdu, la boîte sort du taux (T-044)
                             'unavailable' => ['text-muted-foreground', 'bg-muted', 'bg-muted-foreground/40', __('messages.results.box_unavailable')],
                             // Tant que le test court, une boîte muette n'est qu'en retard :

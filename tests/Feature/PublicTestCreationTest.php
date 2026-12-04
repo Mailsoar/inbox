@@ -10,6 +10,7 @@ use App\Models\VerificationRateLimit;
 use App\Services\TestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /**
@@ -193,5 +194,16 @@ class PublicTestCreationTest extends TestCase
         $this->assertTrue($this->capturedOwnerFlag(['_token' => 'csrf-before']));
         $this->assertSame('csrf-before', session('_token'));
         $this->assertFalse(session()->has('verified_email'));
+    }
+
+    public function test_the_failure_log_does_not_carry_the_visitor_address(): void
+    {
+        Log::spy();
+        $this->successfulCreation(new \RuntimeException('SQLSTATE[23505] Key (visitor_email)=(alice@example.com) already exists'));
+
+        $this->createTest()->assertJson(['success' => false]);
+
+        Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
+            && ! str_contains(json_encode($context), 'alice@example.com'));
     }
 }

@@ -313,6 +313,7 @@
         'updates' => __('messages.results.updates'),
         'social' => __('messages.results.social'),
         'forums' => __('messages.results.forums'),
+        'otherFolder' => __('messages.results.other_folder'),
         'unavailable' => __('messages.results.box_unavailable'),
         'received' => __('messages.test.received_count'),
         'waitingEmails' => __('messages.test.waiting_emails'),
@@ -334,6 +335,7 @@
     ];
 
     $jsConfig = [
+        'inboxPlacements' => \App\Models\Test::INBOX_PLACEMENTS,
         'statusUrl' => route('test.status', $test->unique_id),
         'knownResults' => $test->results->count(),
         // Secondes avant l'expiration du test, qui clôt la surveillance des boîtes
@@ -468,7 +470,8 @@
             case 'updates':    return [T.updates, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             case 'social':     return [T.social, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             case 'forums':     return [T.forums, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
-            case 'other':      return [T.promotions, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
+            // Ni boîte ni onglet ni spam : son propre libellé, pas « Promotions » (revue r13)
+            case 'other':      return [T.otherFolder, 'text-slate-500', 'bg-slate-50', 'text-slate-600'];
             default:           return [T.spam, 'text-amber-500', 'bg-amber-50', 'text-amber-600'];
         }
     }
@@ -499,7 +502,8 @@
         }
 
         feed.innerHTML = arrived.map(function (a) {
-            const isInbox = a.placement === 'inbox';
+            // Onglets comptés en boîte, comme le titre et la note (revue r13)
+            const isInbox = CFG.inboxPlacements.indexOf(a.placement) !== -1;
             const tone = placementLabel(a.placement);
             const icon = isInbox
                 ? '<path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>'

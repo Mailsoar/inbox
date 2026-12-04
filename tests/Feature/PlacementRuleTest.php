@@ -130,4 +130,24 @@ class PlacementRuleTest extends TestCase
             ->reject(fn ($a) => $a['received'])
             ->countBy(fn ($a) => $a['unavailable'] ? 'unavailable' : 'not_received')->sortKeys()->all());
     }
+
+    public function test_all_received_in_tabs_does_not_read_as_only_n_of_n(): void
+    {
+        $test = $this->scenario(['promotions', 'promotions', 'updates', 'inbox']);
+        $counts = ComplianceScoreService::placementCounts($test->results, 4);
+        $analysis = ['score' => 70, 'auth_score' => 100, 'placement_score' => 70];
+
+        $this->assertSame('verdict_placement_tabs', ComplianceScoreService::verdictKey($analysis, $counts));
+        $this->assertSame('verdict_placement_weak', ComplianceScoreService::verdictKey($analysis, ['inbox' => 2, 'total' => 4, 'tabs' => 1]));
+    }
+
+    public function test_the_live_feed_treats_tabs_as_inbox_and_labels_other_folders(): void
+    {
+        $this->scenario(['promotions', 'other']);
+
+        $page = $this->get('/MS-PLC001')->assertOk();
+
+        $page->assertSee('"inboxPlacements":["inbox","promotions","updates","forums","social"]', false);
+        $page->assertSee(json_encode(__('messages.results.other_folder')), false);
+    }
 }

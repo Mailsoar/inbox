@@ -117,9 +117,10 @@ class TestService
     }
 
     /**
-     * Select email accounts for the test based on audience type
+     * Boîtes du test, au hasard : b2c ou b2b strict selon `account_type`, mixte = ceil(limit/2) b2c
+     * puis complété ; limit = test_size (T-036).
      */
-    private function selectAccountsForTest(string $audienceType, int $limit = 10): Collection
+    private function selectAccountsForTest(string $audienceType, int $limit): Collection
     {
         $accounts = collect();
 

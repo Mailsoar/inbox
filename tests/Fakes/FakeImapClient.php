@@ -13,6 +13,10 @@ class FakeImapClient
         if (($this->folders[$name] ?? null) === 'broken') {
             throw new \RuntimeException("SELECT {$name} refused");
         }
+        if (($this->folders[$name] ?? null) === 'missing') {
+            // Dossier absent, tel que webklex 6 le signale : sa RuntimeException, session intacte
+            throw new \Webklex\PHPIMAP\Exceptions\RuntimeException("folder {$name} not found");
+        }
 
         return isset($this->folders[$name]) ? new FakeImapFolder($this->folders[$name], $this->search) : null;
     }

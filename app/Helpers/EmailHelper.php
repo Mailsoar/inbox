@@ -50,7 +50,9 @@ class EmailHelper
      */
     public static function isBlocked(string $email): bool
     {
-        $domain = substr($email, strpos($email, '@') + 1);
+        // Domaine après le DERNIER @ : une partie locale entre guillemets peut contenir un @
+        // (« "a@b"@yopmail.com »), revue r13
+        $domain = substr((string) strrchr($email, '@'), 1);
 
         return FilterRule::isDomainBlocked($domain);
     }

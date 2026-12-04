@@ -59,25 +59,37 @@ class FixTestStatus extends Command
                 $needsFix = true;
             }
 
+            // Statut corrigé seulement pour un test encore ouvert : un test annulé ou terminé reste
+            // tel quel (revue r13)
+            $open = in_array($test->status, Test::OPEN_STATUSES, true);
+            $timedOut = false;
+
             // Fix status if all emails received
-            if ($actualReceived >= $test->expected_emails && $test->status !== 'completed') {
+            if ($open && $actualReceived >= $test->expected_emails) {
                 $this->warn("  ⚠️ Status should be 'completed'!");
                 $updates['status'] = 'completed';
                 $needsFix = true;
             }
 
             // Fix status to timeout if timeout has passed and not all emails received
-            if ($test->timeout_at < now() && $actualReceived < $test->expected_emails && $test->status !== 'timeout') {
+            if ($open && $test->timeout_at < now() && $actualReceived < $test->expected_emails) {
                 $this->warn("  ⚠️ Status should be 'timeout'!");
-                $updates['status'] = 'timeout';
+                // Passage par le modèle, seul propriétaire de la transition (T-017)
+                $timedOut = true;
                 $needsFix = true;
             }
 
             if ($needsFix) {
                 if ($dryRun) {
-                    $this->info('  🔧 Would update: '.json_encode($updates));
+                    $this->info('  🔧 Would update: '.json_encode($updates + ($timedOut ? ['status' => 'timeout'] : [])));
                 } else {
-                    $test->update($updates);
+                    if ($updates !== []) {
+                        $test->update($updates);
+                    }
+                    if ($timedOut) {
+                        $test->markTimedOut();
+                        $updates['status'] = 'timeout';
+                    }
                     $this->info('  ✅ Fixed!');
 
                     Log::info('[FixTestStatus] Test status corrected', [

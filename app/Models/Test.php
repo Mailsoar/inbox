@@ -247,7 +247,7 @@ class Test extends Model
     }
 
     /**
-     * Get inbox count for this test using dynamic mappings
+     * Emails comptés en boîte de réception (Test::INBOX_PLACEMENTS : boîte principale et onglets)
      */
     public function getInboxCount(): int
     {

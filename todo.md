@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-063
+> Prochain ID : T-067
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -192,3 +192,52 @@ du 2026-12-04 :
   refuser à tort le statut de propriétaire vérifié, jamais l'accorder).
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
+
+## T-063 [NORMAL][métier] Boîtes affichées avant le test ≠ boîtes rattachées au test
+
+Revue r13 (2026-12-04), PLAUSIBLE : `PublicTestPreview::seedList` montre toutes les boîtes actives,
+`TestService::selectAccountsForTest` en rattache min(test_size, actives) au hasard, filtrées par
+type d'audience et par fournisseur. Au-delà de 25 boîtes actives, ou dès qu'une boîte active n'est
+pas du bon type, le visiteur envoie à des boîtes jamais suivies. Piste : choisir la sélection à
+l'aperçu, la réserver en session à côté de `reserved_test_id`, et rattacher exactement celle-là.
+Dev n'a aucune boîte active (2026-12-04) : à vérifier en production (lecture seule).
+
+- Verifier : manuel : la liste de l'aperçu et `test_email_accounts` du test créé sont identiques
+
+## T-064 [NORMAL][métier] Règles MX et Pattern Email sans effet ; repli SPF non affiché
+
+Revue r13 (2026-12-04) : les règles de filtrage `mx` et `email_pattern` actives (dont deux du seed)
+ne sont lues par rien ; l'aide admin le dit désormais. Les appliquer (MX du domaine du visiteur) ou
+retirer le type du formulaire et désactiver les lignes. `spf_domain_guessed` (SPF vérifié sur le
+domaine From faute d'expéditeur d'enveloppe) est enregistré mais jamais montré.
+
+- Verifier : `grep -rn "TYPE_MX\|'mx'" app/Http/Controllers/TestController.php app/Helpers app/Services | wc -l` (0 = ouvert)
+
+## T-065 [NORMAL][boîtes] Connexions comptées hors de la porte, cache des corps, garde de test
+
+Revue r13 (2026-12-04) :
+- `email:check-connections` se connecte sans `MailboxConnectionGate::record` ni pause sur une
+  limitation : la cadence et le plafond sous-comptent les connexions réelles ;
+- l'intervalle 3600/plafond − 5 s laisse passer plafond + 1 relevés dans une heure (le report
+  « cap » n'écrit plus d'erreur sur une boîte déjà lue, revue r13) ;
+- cache `imap-body-ids:*` : une entrée par message, 6 h, jamais supprimée physiquement avec le
+  driver `file` (PLAUSIBLE) ;
+- la garde « aucune connexion IMAP réelle en test » ne couvre que `ImapConnections` : les
+  `new ClientManager` d'`OAuthTokenService` et du test fournisseur admin y échappent ;
+- `SpamAlertService` cherche le fil sur `LOWER(sending_domain)`, sans index fonctionnel.
+
+- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
+
+## T-066 [NORMAL][ui] Textes de durée et d'indisponibilité ; doublons mineurs
+
+Revue r13 (2026-12-04) :
+- une partie des boîtes d'un fournisseur injoignable : rien ne le dit au visiteur (seul le cas
+  « toutes » est affiché), le titre X/Y rétrécit en silence ;
+- « 30 minutes » encore en dur dans des textes affichés (fr et en) au lieu de
+  `email_check_timeout_minutes` ;
+- refus de code « mes tests » : heure sans date ni fuseau (fenêtre glissante de 24 h, heure de Paris) ;
+- `NO_ACCOUNTS_AVAILABLE` construit à deux endroits de `TestController::store` ;
+  `Test::INBOX_PLACEMENTS` et `getInboxPlacements()` coexistent.
+
+- Verifier : `grep -rn "30 minutes" lang | wc -l` (> 0 = ouvert)
+

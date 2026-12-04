@@ -107,4 +107,18 @@ class AdminPagesLoadTest extends TestCase
             $this->assertContains($index, $indexes);
         }
     }
+
+    public function test_the_admin_spam_rate_divides_by_every_box_like_the_public_page(): void
+    {
+        $this->seedTests(1);
+        $test = Test::first();
+        foreach (range(1, 3) as $i) {
+            $test->emailAccounts()->attach(EmailAccount::create(['email' => "other{$i}@example.com", 'provider' => 'gmail', 'is_active' => true])->id);
+        }
+
+        $rows = $this->actingAs($this->admin(), 'admin')->get(route('admin.tests.index', ['period' => 7]))->viewData('tests');
+
+        // 1 spam sur 4 boîtes : 25 %, pas 100 % des emails reçus
+        $this->assertSame(25, $rows->first()->spam_rate);
+    }
 }

@@ -256,12 +256,12 @@ connected) aborts the whole search. Tests cannot open a real IMAP session: `test
 points `ImapConnections::resolveUsing` at a closure that throws.
 
 **Connection health.** `email:check-connections` every 20 min
-(`CheckEmailConnectionsCommand.php`): only `is_active` accounts (`:34`). On failure, an OAuth
-account is marked `failed` but stays active; a **password account is deactivated on its first
-failure** (`is_active = false`, `disabled_at`, `disabled_reason`, `:121-131`). Slack alerting
-needs two consecutive failures (`recordFailure`, `:170-191`, cache counter), which a deactivated
-account can never reach because it is no longer checked; an email alert goes out per run
-(`sendAlertEmail`, `:143-145`). The `email_account_failures` table exists but nothing writes it (its model was deleted, T-053).
+(`CheckEmailConnectionsCommand.php`): only `is_active` accounts; a box in backoff
+(`backoff_until`) is skipped. Each failure is counted first (`recordFailure`); an OAuth account is
+marked `failed` but never deactivated; a password account is deactivated after
+`DISABLE_AFTER_FAILURES` (3) consecutive failures, never on a provider throttle
+(`MailboxConnectionGate::isThrottle`). An email alert goes out per run (`sendAlertEmail`). Its
+logins are not recorded by the gate (open item in `todo.md`). The `email_account_failures` table exists but nothing writes it (its model was deleted, T-053).
 
 **Folders.** `email_folder_mappings` (`folder_type` in inbox/spam/promotions/updates/social/
 forums/additional_inbox/other; `email_provider_id NOT NULL`). Searches read

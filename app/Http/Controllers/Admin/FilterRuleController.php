@@ -205,6 +205,10 @@ class FilterRuleController extends Controller
             return (int) $m[2] <= (filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 32 : 128);
         }
 
-        return (bool) preg_match('/^(\d{1,3}|\*)(\.(\d{1,3}|\*)){3}$/', $value) && str_contains($value, '*');
+        // Joker IPv4 : chaque octet chiffré entre 0 et 255 (revue r13)
+        $octets = explode('.', $value);
+
+        return count($octets) === 4 && str_contains($value, '*')
+            && collect($octets)->every(fn ($o) => $o === '*' || (ctype_digit($o) && strlen($o) <= 3 && (int) $o <= 255));
     }
 }

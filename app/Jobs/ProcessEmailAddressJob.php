@@ -214,9 +214,11 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             Log::debug('[ProcessEmailAddress] Relevé reporté', ['account_id' => $this->emailAccount->id, 'reason' => $deferral]);
 
             // Pause ou plafond : la boîte n'est pas relevée, ses tests le savent (revue r12) ; la
-            // simple cadence n'est pas une erreur
+            // simple cadence n'est pas une erreur. Seulement pour un test dont la boîte n'a encore
+            // jamais été lue : une boîte relevée sans erreur reste comptée, l'email n'y est
+            // simplement pas encore (revue r13)
             if ($deferral !== 'interval') {
-                $pivot->whereNull('check_error')->update(['check_error' => $deferral === 'backoff'
+                $pivot->whereNull('check_error')->whereNull('last_checked_at')->update(['check_error' => $deferral === 'backoff'
                     ? 'Relevé suspendu : boîte en pause après une limitation ou un refus du fournisseur'
                     : 'Relevé suspendu : plafond horaire de connexions du fournisseur atteint']);
             }

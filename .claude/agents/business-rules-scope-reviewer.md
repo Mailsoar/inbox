@@ -227,9 +227,12 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `FixTestStatus` repair command.
 - Results shown at `ceil(seeds × results_reveal_ratio)` (0.8) or `results_reveal_delay_seconds`
   (120) after launch (`app/Models/Test.php:134-165`).
-- Seed count: `selectAccountsForTest(..., int $limit = 10)` (`app/Services/TestService.php:101`),
-  B2C/B2B/mixed provider lists hardcoded there; `mixed` = `ceil(limit/2)` B2C + rest B2B. The
-  `test_size` from `default_test_size` (25) passed by `TestController.php:229` is never read.
+- Seed count: `TestService::createTest` reads `test_size` (`default_test_size`, env
+  `DEFAULT_TEST_SIZE`, 25) and `selectAccountsForTest` picks min(size, active boxes) at random:
+  strict b2c / b2b by `account_type`, `mixed` = `ceil(n/2)` b2c then fill; provider lists hardcoded
+  there. An empty selection throws `NoAccountsAvailableException` → `NO_ACCOUNTS_AVAILABLE`. The
+  seed list shown before the test (`PublicTestPreview::seedList`) is every active box, not the
+  selection: they differ above the size or across types (open item in `todo.md`).
 - Purge: `tests:clean --force` daily 02:00 Europe/Paris, cutoff `test_retention_days`
   (`app/Console/Commands/CleanOldTestsCommand.php:25-26`).
 
@@ -238,15 +241,16 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `database/schema/pgsql-schema.sql`); a missing placement is stored as `inbox`
   (`app/Jobs/ProcessEmailAddressJob.php:295`) — an unknown folder silently counts as inbox.
   "Counts as inbox" = `Test::INBOX_PLACEMENTS` (inbox + the four tabs, user decision 2026-12-04);
-  every reader goes through `ComplianceScoreService::placementCounts` (`inbox` includes tabs,
-  `tabs`, `spam_rate` = spam / all boxes of the test). The score alone weights tabs at 70 %. Spam = exactly `'spam'` (`Test::getSpamCount`). `ReceivedEmail`/`receivedEmails()` are
+  the public page, provider bars, Slack alert and admin test list go through
+  `ComplianceScoreService::placementCounts` (`inbox` includes tabs, `tabs`, `spam_rate` = spam /
+  all boxes of the test); the admin dashboard and box health pages still compute their own rates. The score alone weights tabs at 70 %. Spam = exactly `'spam'` (`Test::getSpamCount`). `ReceivedEmail`/`receivedEmails()` are
   aliases of `TestResult`/`results()` (`app/Models/ReceivedEmail.php:10-16`, `Test.php:79`). Folder placement comes from the mapping
   (`FindsTestMessages::mappedFolders`, and `placementOfFolder` outside the relève); there is no
   other copy (T-015).
 
 **Compliance score** (`app/Services/ComplianceScoreService.php:21-58`)
 - Global = 60 % placement + 40 % authentication; auth weights SPF 35 / DKIM 35 / DMARC 30;
-  bonus reverse DNS 1.5, BIMI 1.5; placement credit inbox 100, promotions/updates/forums 70,
+  bonus reverse DNS 1.5, BIMI 1.5; placement credit inbox 100, promotions/updates/forums/social 70,
   other/spam 20; DMARC `p=none` factor 0.70; SPF `softfail|neutral` partial. None documented
   outside the file.
 
@@ -269,9 +273,12 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
 **Antispam systems & filter rules**
 - `AntispamSystem` header/MX patterns (`app/Models/AntispamSystem.php:43`, `:101`), applied via
   `HeaderAnalyzer` and `MxDetectionService`. `FilterRule` types `ip|domain|mx|email_pattern`,
-  actions `block|allow` (`app/Models/FilterRule.php:27-36`), lookups cached 300 s, normalization
-  options 3600 s; any save/delete calls `Cache::flush()` on the whole store
-  (`FilterRule.php:128-137`, `CACHE_DRIVER=file`).
+  actions `block|allow`. Matching in PHP (`FilterRule::decide`, `domainMatches`, `ipMatches`):
+  `x.com` covers its subdomains on a dot boundary, `*.x.com` covers the apex too, IP rules accept
+  exact addresses (binary compare), CIDR (`IpUtils`) and IPv4 `*` octets; an allow rule covering
+  the value wins over any block. Active rules cached per type 300 s (`filter_rules_{type}`), a save
+  or delete forgets only that key. Only `domain` and `ip` rules have a reader: `mx` and
+  `email_pattern` rules apply nowhere (open item in `todo.md`).
 
 **Public rate limits**
 - Test creation: `VerificationRateLimit::getRemaining` (check) then `record` (after success), per
