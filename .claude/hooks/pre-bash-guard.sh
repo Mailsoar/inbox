@@ -253,7 +253,18 @@ while IFS=$'\t' read -r bypass dir c; do
     # database inbox. No bypass: `php artisan config:clear` is the fix, and it costs nothing.
     # Cache de config cherché aussi dans le répertoire où la commande s'exécute (session en
     # worktree, tests lancés dans un autre checkout), pas seulement dans $INBOX_ROOT (T-060)
-    if (( test_run )) && { [[ -f "$INBOX_ROOT/bootstrap/cache/config.php" ]] || [[ -f "$cwd/bootstrap/cache/config.php" ]]; }; then
+    # Et dans le répertoire de la commande elle-même ($dir, après un `cd`) ou celui de son artisan
+    # (`php /autre/artisan test`) : la session seule laissait passer les deux (revue r15).
+    cached_config=0
+    config_roots=("$INBOX_ROOT" "$cwd" "$dir")
+    for tok in $c; do
+        [[ "$tok" == */artisan ]] || continue
+        [[ "$tok" == /* ]] && config_roots+=("${tok%/artisan}") || config_roots+=("$dir/${tok%/artisan}")
+    done
+    for root in "${config_roots[@]}"; do
+        [[ -n "$root" && -f "$root/bootstrap/cache/config.php" ]] && cached_config=1
+    done
+    if (( test_run && cached_config )); then
         hard+="  - test suite with bootstrap/cache/config.php present: the cached config ignores phpunit.xml, the tests would run (and RefreshDatabase wipe) the live database inbox. Run « php artisan config:clear » first"$'\n'
         hook_log "refused (no bypass): test run with a cached config — ${cmd:0:200}"
     fi

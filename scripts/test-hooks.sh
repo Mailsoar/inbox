@@ -78,6 +78,8 @@ rm -f "$REPO/bootstrap/cache/config.php"
 # Cache de config dans le répertoire où la commande s'exécute, pas dans le dépôt (T-060)
 OTHER="$SB/other-checkout"; mkdir -p "$OTHER/bootstrap/cache"; touch "$OTHER/bootstrap/cache/config.php"
 expect "guard refuses a test run where the cwd has a cached config" 2 "$(jq -n --arg d "$OTHER" '{tool_input:{command:"php artisan test"},cwd:$d,session_id:"s1",tool_use_id:"u1"}' | bash "$REPO/.claude/hooks/pre-bash-guard.sh" >/dev/null 2>&1; echo $?)"
+expect "guard refuses a test run after a cd into a cached checkout" 2 "$(guard "cd $OTHER && php artisan test")"
+expect "guard refuses a test run of another checkout's artisan" 2 "$(guard "php $OTHER/artisan test")"
 expect "no bypass for a command nested too deep" 2 "$(guard "INBOX_GUARD_BYPASS=x bash -c \"bash -c \\\"bash -c 'bash -c ls'\\\"\"")"
 
 # ── 2. Routing ───────────────────────────────────────────────────────────────────────────────────
