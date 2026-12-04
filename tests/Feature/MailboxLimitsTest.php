@@ -335,4 +335,16 @@ class MailboxLimitsTest extends TestCase
 
         $this->assertFalse((bool) $this->account->fresh()->is_active);
     }
+
+    public function test_a_login_refusal_on_a_fetch_pauses_the_box(): void
+    {
+        // webklex rend le refus IMAP sans authFailure : reconnu au texte, la boîte se met en pause
+        // au lieu de renvoyer un LOGIN refusé à chaque relevé (revue r34)
+        $test = $this->pendingTest();
+        $this->service(new MailboxUnavailableException('Boîte injoignable : NO [AUTHENTICATIONFAILED] Too many login failures'));
+
+        (new ProcessEmailAddressJob($this->account->fresh()))->handle();
+
+        $this->assertTrue(Carbon::parse($this->account->fresh()->backoff_until)->isFuture());
+    }
 }

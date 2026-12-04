@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Limites de connexion d'une boîte du panel, appliquées sur le chemin réel des relevés (T-019) :
- * pause (`backoff_until`) après une limitation du fournisseur ou un refus d'authentification,
+ * pause (`backoff_until`) après une limitation du fournisseur ou un refus d'authentification
+ * (exception marquée authFailure, ou réponse reconnue par isAuthRefusal),
  * cadence tirée du plafond `max_connections_per_hour` du fournisseur (un relevé au plus toutes les
  * 3600/plafond secondes, réparti sur l'heure au lieu d'un arrêt net une fois le plafond consommé en
  * quelques minutes, revue r12), suivi dans `email_connection_tracking`.
@@ -20,10 +21,14 @@ class MailboxConnectionGate
 {
     private const DEFAULT_BACKOFF_MINUTES = 30;
 
-    /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
-    /** Identifiants refusés : jamais une limitation, même avec « too many » dans la réponse. */
+    /**
+     * Identifiants refusés : jamais une limitation, même avec « too many » dans la réponse. Aucun
+     * n'est contenu dans « Temporary authentication failure » (Dovecot, annuaire indisponible), qui
+     * reste une limitation par « [unavailable] ».
+     */
     private const AUTH_MARKERS = ['authenticationfailed', 'authentication failed', 'login fail', 'invalid credentials', 'logindisabled'];
 
+    /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
     private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota', 'try again later'];
 
     /**
@@ -128,7 +133,9 @@ class MailboxConnectionGate
      */
     public function backOffAfterFailure(EmailAccount $account, MailboxUnavailableException $e): bool
     {
-        if (! $e->authFailure && ! self::isThrottle($e->getMessage())) {
+        // Un refus IMAP (« NO [AUTHENTICATIONFAILED] … ») arrive sans authFailure : webklex ne le
+        // range pas en AuthFailedException ; reconnu au texte, il met la boîte en pause (revue r34)
+        if (! $e->authFailure && ! self::isAuthRefusal($e->getMessage()) && ! self::isThrottle($e->getMessage())) {
             return false;
         }
 
@@ -137,7 +144,7 @@ class MailboxConnectionGate
 
         Log::warning('[MailboxConnectionGate] Boîte limitée ou refusée par le fournisseur, pause', [
             'account_id' => $account->id,
-            'auth_failure' => $e->authFailure,
+            'auth_failure' => $e->authFailure || self::isAuthRefusal($e->getMessage()),
             'minutes' => $minutes,
         ]);
 
@@ -147,22 +154,31 @@ class MailboxConnectionGate
     /**
      * Le message d'erreur dit-il que le fournisseur limite la boîte (passager, pas une panne) ?
      * Une réponse qui parle aussi d'identifiants refusés (« AUTHENTICATIONFAILED Too many login
-     * failures ») n'en est pas une : la boîte serait mise en pause et retentée sans fin au lieu
-     * d'être désactivée. « Temporary authentication failure » (Dovecot, annuaire indisponible) reste
-     * passager. Une seule règle pour la vérification, le retest et les relevés (revues r32, r33).
+     * failures ») n'en est pas une : la vérification et le retest la comptent comme un échec. Les
+     * relevés la mettent tout de même en pause, comme tout refus (backOffAfterFailure). Une seule
+     * règle partout (revues r32 à r34).
      */
     public static function isThrottle(string $message): bool
     {
-        $message = strtolower($message);
-        if (! str_contains($message, 'temporary authentication failure')) {
-            foreach (self::AUTH_MARKERS as $marker) {
-                if (str_contains($message, $marker)) {
-                    return false;
-                }
-            }
+        if (self::isAuthRefusal($message)) {
+            return false;
         }
+        $message = strtolower($message);
         foreach (self::THROTTLE_PATTERNS as $pattern) {
             if (str_contains($message, $pattern)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Le message dit-il que le fournisseur refuse les identifiants ? */
+    public static function isAuthRefusal(string $message): bool
+    {
+        $message = strtolower($message);
+        foreach (self::AUTH_MARKERS as $marker) {
+            if (str_contains($message, $marker)) {
                 return true;
             }
         }

@@ -50,8 +50,10 @@ son filet de sécurité s'il est arrêté.
       nouvelle coupure en moins de 7 jours ;
     - une limitation du fournisseur met la boîte en pause sans compter comme un retest raté ;
       abandon après 30 limitations d'affilée. Une réponse qui parle d'identifiants
-      refusés (« AUTHENTICATIONFAILED Too many login failures ») n'est une limitation nulle part :
-      la vérification désactive la boîte et le retest compte un échec.
+      refusés (« AUTHENTICATIONFAILED Too many login failures ») n'est pas une limitation : la
+      vérification la compte comme un échec (une boîte à mot de passe est désactivée au 3e d'affilée,
+      une boîte OAuth reste active et marquée en échec), le retest aussi ; les relevés mettent la
+      boîte en pause, comme pour tout refus d'identifiants.
 
     Une boîte désactivée à la main n'est jamais retestée : une réactivation par l'admin efface le
     motif de la désactivation automatique et remet les compteurs du retest à zéro ; une
