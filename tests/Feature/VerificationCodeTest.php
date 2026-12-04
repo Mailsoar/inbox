@@ -226,4 +226,20 @@ class VerificationCodeTest extends TestCase
 
         $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
     }
+
+    public function test_the_attempt_reaching_the_address_cap_moves_the_ip_lock_like_any_wrong_code(): void
+    {
+        // L'IP qui en est à 4 échecs est verrouillée au 5e, que ce 5e annule un code ou non (revue r26)
+        $this->pendingCode('424242');
+        foreach (range(1, 16) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+        foreach (range(17, 21) as $i) {
+            $response = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.200'])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+
+        $response->assertSessionHasErrors(['code' => __('messages.verification.code_locked')]);
+    }
 }

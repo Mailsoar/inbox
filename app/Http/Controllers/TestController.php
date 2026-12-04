@@ -628,8 +628,12 @@ class TestController extends Controller
                     ->whereNull('verified_at')
                     ->update(['expires_at' => now()]);
                 RateLimiter::clear($addressKey);
+                // Même effet qu'un code faux ordinaire, verrou par IP compris : rien ne distingue
+                // l'essai qui annule un code en attente (revue r26)
+                RateLimiter::hit($attemptsKey, 15 * 60);
 
-                return back()->withErrors(['code' => __('messages.verification.invalid_code')]);
+                return back()->withErrors(['code' => __(RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)
+                    ? 'messages.verification.code_locked' : 'messages.verification.invalid_code')]);
             }
 
             // Jamais le code dans le journal (T-012)
