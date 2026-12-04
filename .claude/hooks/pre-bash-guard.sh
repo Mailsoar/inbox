@@ -26,23 +26,20 @@ HOOK_NAME=bash-guard
 DIR="$(dirname "$0")"
 source "$DIR/lib/common.sh"
 HOOK_INPUT=$(cat)
-require_tools jq python3 || exit 0
-cmd=$(payload .tool_input.command)
-[[ -z "$cmd" ]] && exit 0
-cwd=$(payload .cwd); [[ -z "$cwd" ]] && cwd="$INBOX_ROOT"
-root=$(realpath -m "$INBOX_ROOT")
 
-parsed=$(python3 "$DIR/lib/cmdsplit.py" "$cwd" <<<"$cmd" 2>/dev/null) || {
-    # The parser failing must not switch the guard off: fall back to a crude match on the whole
-    # text (false positives possible, never a silent pass), and say why.
-    hook_log "cmdsplit failed — crude fallback: ${cmd:0:120}"
+# crude_check <why>: the parser cannot run (a tool is missing) or crashed. That must not switch the
+# guard off: fall back to a crude match on the whole text (false positives possible, never a silent
+# pass), and say why. Before the audit of 2026-12-04 a missing jq/python3 let everything through.
+crude_check() {
+    local why=$1
+    hook_log "$why — crude fallback: ${cmd:0:120}"
     # What switches the git hooks off is refused even with the bypass prefix (AEDA T-289). Anchored `-…n…` so
     # `git commit --amend --no-edit` does not match through `-amen`; `no-veri` also catches
     # --no-verify-signatures here, an accepted cost of a parser crash only.
     if grep -qiE 'no-veri|hookspath' <<<"$cmd" \
        || grep -qE 'git[[:space:]].*commit.*(^|[[:space:]])-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)' <<<"$cmd"; then
-        hook_log "refused (no bypass): git hooks off, parser crashed — ${cmd:0:200}"
-        echo "bash-guard: REFUSED — the command parser failed and the text looks like it switches the git hooks off (--no-verify, commit -n, core.hooksPath). There is no bypass for that: fix the trailer, the review status or the gate; split the command if this is a false match." >&2
+        hook_log "refused (no bypass): git hooks off, $why — ${cmd:0:200}"
+        echo "bash-guard: REFUSED — $why and the text looks like it switches the git hooks off (--no-verify, commit -n, core.hooksPath). There is no bypass for that: fix the trailer, the review status or the gate; split the command if this is a false match." >&2
         exit 2
     fi
     # Any `artisan` at all: the rules match Symfony abbreviations (`db:w`) and global options, which a
@@ -50,11 +47,23 @@ parsed=$(python3 "$DIR/lib/cmdsplit.py" "$cwd" <<<"$cmd" 2>/dev/null) || {
     # e6745a973, LOW). Only a pathological input (1200 nested `$(`) has been seen to crash the parser.
     if grep -qE 'artisan|git[[:space:]].*(checkout|switch|restore|reset[[:space:]].*--hard|clean[[:space:]].*-[a-zA-Z]*f)' <<<"$cmd" \
        && ! grep -qE '^[[:space:]]*INBOX_GUARD_BYPASS=[^[:space:]]' <<<"$cmd"; then
-        echo "bash-guard: REFUSED — the command parser failed and the text contains an artisan call or a guarded git command; split the command, or prefix INBOX_GUARD_BYPASS=\"<reason>\"." >&2
+        echo "bash-guard: REFUSED — $why and the text contains an artisan call or a guarded git command; split the command, or prefix INBOX_GUARD_BYPASS=\"<reason>\"." >&2
         exit 2
     fi
     exit 0
 }
+
+if ! require_tools jq python3; then
+    # Without jq the payload cannot be read: match the raw JSON (an escaped quote stays a quote).
+    if command -v jq >/dev/null 2>&1; then cmd=$(payload .tool_input.command); else cmd=$HOOK_INPUT; fi
+    crude_check "a required tool (jq or python3) is missing"
+fi
+cmd=$(payload .tool_input.command)
+[[ -z "$cmd" ]] && exit 0
+cwd=$(payload .cwd); [[ -z "$cwd" ]] && cwd="$INBOX_ROOT"
+root=$(realpath -m "$INBOX_ROOT")
+
+parsed=$(python3 "$DIR/lib/cmdsplit.py" "$cwd" <<<"$cmd" 2>/dev/null) || crude_check "the command parser failed"
 
 raw=${cmd//$'\\\n'/}   # the raw text with its line continuations joined (the --env check below)
 refused=""; waived=""; warned=""; hard=""

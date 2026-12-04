@@ -112,7 +112,9 @@ MSG
 fi
 
 # ── contract in sync ─────────────────────────────────────────────────────────────────────────────
-if command -v node >/dev/null && ! node "$TOOLS/scripts/sync-review-contract.mjs" --check >&2; then
+if ! command -v node >/dev/null; then
+    echo "pre-push: REFUSED — node is missing, the review contract sync cannot be checked" >&2; fail=1
+elif ! node "$TOOLS/scripts/sync-review-contract.mjs" --check >&2; then
     echo "pre-push: REFUSED — review contract out of sync (node scripts/sync-review-contract.mjs)" >&2; fail=1
 fi
 
@@ -126,7 +128,7 @@ for c in "${!NEW[@]}"; do
 done
 if [[ -n "$tooling" ]]; then
     ( unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
-      "$TOOLS/scripts/test-hooks.sh" ) >&2 || { echo "pre-push: REFUSED — scripts/test-hooks.sh failed" >&2; fail=1; }
+      bash "$TOOLS/scripts/test-hooks.sh" ) >&2 || { echo "pre-push: REFUSED — scripts/test-hooks.sh failed" >&2; fail=1; }
 fi
 
 # ── dependency audit, when a lock file changed ──────────────────────────────────────────────────

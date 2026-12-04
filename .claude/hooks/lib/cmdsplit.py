@@ -20,7 +20,9 @@ import sys
 
 OPERATORS = {';', '&&', '||', '|', '&', '(', ')', '|&', ';;', '\n'}
 WRAPPERS = {'env', 'sudo', 'time', 'timeout', 'nohup', 'nice', 'command', 'exec', 'xargs',
-            'builtin', 'stdbuf', 'ionice', 'chronic', 'flock'}
+            'builtin', 'stdbuf', 'ionice', 'chronic', 'flock', 'watch'}
+# `find … -exec CMD … ;` runs CMD: the tokens after these actions are a command (audit 2026-12-04).
+FIND_EXEC = {'-exec', '-execdir', '-ok', '-okdir'}
 KEYWORDS = {'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', '!', '{', '}'}
 SHELLS = {'bash', 'sh', 'zsh', 'dash'}
 ASSIGN = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
@@ -97,6 +99,12 @@ def _scan(text, i, in_subst):
                 q = None
             continue
         # unquoted
+        if c in '<>' and text.startswith('(', i + 1):
+            # process substitution `<(…)` / `>(…)` runs its body like `$(…)` (audit 2026-12-04:
+            # `cat <(php artisan db:wipe)` went through)
+            body, bsubs, j = _scan(text, i + 2, True)
+            subs.append(body); subs.extend(bsubs); out.append(' '); i = j
+            continue
         if in_subst:
             if c == '(':
                 depth += 1
@@ -182,6 +190,15 @@ def unwrap(seg):
             i += 1
             continue
         base = os.path.basename(t)
+        if base == 'find':
+            k = next((j for j in range(i + 1, len(seg)) if seg[j] in FIND_EXEC), None)
+            if k is None:
+                break
+            # the command ends at `;` (an operator, already split off) or `+`
+            rest = seg[k + 1:]
+            end = rest.index('+') if '+' in rest else len(rest)
+            seg, i = rest[:end], 0
+            continue
         if base in WRAPPERS:
             i += 1
             # options of the wrapper (and their values for the common ones)
@@ -195,6 +212,8 @@ def unwrap(seg):
                 elif base == 'flock' and opt in ('-w', '-E'):
                     i += 1
                 elif base == 'timeout' and opt in ('-k', '-s', '--kill-after', '--signal'):
+                    i += 1
+                elif base == 'watch' and opt in ('-n', '--interval'):
                     i += 1
             if base == 'timeout' and i < len(seg) and re.match(r'^\d', seg[i]):
                 i += 1

@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
 
@@ -12,19 +13,26 @@ use RuntimeException;
  * RefreshDatabase, which wipes the database it runs on. A cached configuration
  * (bootstrap/cache/config.php) makes Laravel ignore the values phpunit.xml sets, so the check
  * reads the connection actually resolved, not phpunit.xml.
+ *
+ * The check runs in createApplication(), right after the kernel boots: Laravel creates the
+ * application BEFORE setUpTraits() runs RefreshDatabase. A check in setUp() after parent::setUp()
+ * came too late — the database was already wiped when it threw (audit 2026-12-04, CRITICAL).
  */
 abstract class TestCase extends BaseTestCase
 {
-    use CreatesApplication;
+    use CreatesApplication {
+        createApplication as bootApplication;
+    }
 
     /** The only database a test may touch. */
     private const TEST_DATABASE = 'inbox_testing';
 
-    protected function setUp(): void
+    public function createApplication(): Application
     {
-        parent::setUp();
+        $app = $this->bootApplication();
 
-        $database = config('database.connections.'.config('database.default').'.database');
+        $config = $app['config'];
+        $database = $config->get('database.connections.'.$config->get('database.default').'.database');
         if ($database !== self::TEST_DATABASE) {
             throw new RuntimeException(sprintf(
                 'Tests refused: the default connection points at "%s", not "%s". '
@@ -33,5 +41,7 @@ abstract class TestCase extends BaseTestCase
                 self::TEST_DATABASE,
             ));
         }
+
+        return $app;
     }
 }
