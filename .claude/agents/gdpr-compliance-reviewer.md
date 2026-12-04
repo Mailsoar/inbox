@@ -269,8 +269,7 @@ masked; prefer the test's `unique_id` as the correlation key.
 
 ## Checklist — received email contents
 
-- `raw_email` and `raw_headers` are stored in full; `body_preview` is cut to 500 chars in
-  `EmailProcessingOrchestrator` but NOT in `TestResultProcessor`. A new consumer
+- `raw_email` and `raw_headers` are stored in full by `ProcessEmailAddressJob`. A new consumer
   of these columns (view, export, HubSpot, Slack, AI, log) is a new processing purpose.
 - Public pages show results to anyone holding the test id: check that a change does not expose
   contents (`subject`, `from_email`, body) on `/MS-…`, `/standalone/MS-…` or

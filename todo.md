@@ -43,27 +43,6 @@ Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolète
 
 
 
-## T-015 [NORMAL][architecture] Copies mortes de `determinePlacement`
-
-`EmailProcessingOrchestrator`, `ImapRealtimeService`, `ImapIdleService` et les méthodes hors
-relevé d'`OutlookService` (lecture d'un email, d'un dossier) gardent chacun leur
-`determinePlacement` ; le relevé n'en a plus (les services lisent le mapping des dossiers,
-lot 4) et les verdicts d'authentification passent tous par `EmailAuthenticationParser::verdicts`
-(f8e06cb). Rapporté par l'agent architecture-steward le 2026-12-04, mis à jour le 2026-12-04.
-
-- Verifier : `grep -rl 'function determinePlacement' app | wc -l` (> 1 = ouvert)
-
-## T-018 [NORMAL][docs] Docs obsolètes : commandes IMAP IDLE inexistantes, orchestrateur non planifié
-
-`docs/IMAP_IDLE_SETUP.md:20-30` et `config/supervisor/imap-idle.conf:2` citent `imap:idle-listener` /
-`imap:idle-manager`, qui n'existent pas ; `docs/ORCHESTRATOR.md` présente `emails:process` comme
-chemin principal alors que `app/Console/Kernel.php` planifie `emails:process-optimized`. Rapporté par
-les agents de revue le 2026-12-04, non revérifié. Audit du 2026-12-04 : `docs/ORCHESTRATOR.md:96-97`
-conseille même une 2e ligne de crontab lançant `emails:process` chaque minute, en plus du démon et du
-planificateur — qui suivrait la doc épuiserait le quota de connexions des fournisseurs.
-
-- Verifier : `grep -c 'imap:idle-' docs/IMAP_IDLE_SETUP.md config/supervisor/imap-idle.conf | grep -vc ':0$'` (> 0 = ouvert ; l'ancienne preuve ne pouvait jamais lire « fermé »)
-
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
@@ -89,23 +68,6 @@ seule), fusionner les doublons éventuels, puis remplacer l'index.
 
 - Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
   en production, puis index unique `LOWER(email)` présent
-
-## T-053 [NORMAL][code] Code mort qui a l'air vivant
-
-Confirmé par quatre agents (audit du 2026-12-04, références comptées dans app, routes, config, vues,
-database, bootstrap) : `OptimizedEmailCheckService.php:86-608,662-758` (~650 lignes, dont un écrivain de
-`completed` et la 2e copie de `parseEmailAuthentication`) ; `EmailProcessingOrchestrator` et
-`emails:process` (non planifiés) ; `ImapIdleService`, `ImapRealtimeService`, `TestResultProcessor`,
-`GmailApiStub` (importent des modèles inexistants) ; `Admin\ImapProviderController` et
-`Admin\EmailProviderController` (821 lignes, 17 noms de route inexistants) ; `Admin\LoginController` ;
-`Middleware\HandleErrors` ; `TestJob`, `ProcessingMetric` (table absente), `EmailAccountFailure`,
-`RateLimit` ; vues `home.blade.php`, `test/create.blade.php` ; `Test::updateProgress` ; le balayage de
-timeout du job. Aussi : colonnes fantômes dans `$fillable`/`$casts` (`EmailAccount` `folder_mapping`,
-`detected_antispam`…) et routes vers des méthodes absentes (`admin.emails.show`, `show` des ressources
-antispam-systems/providers/filter-rules → 500). À supprimer en un commit dédié (le chemin mort
-d'`OptimizedEmailCheckService` est déjà retiré, lot 4). Voir T-015.
-
-- Verifier : `ls app/Services/ImapIdleService.php app/Services/ImapRealtimeService.php app/Services/TestResultProcessor.php app/Services/GmailApiStub.php app/Http/Controllers/Admin/ImapProviderController.php app/Http/Controllers/Admin/EmailProviderController.php 2>/dev/null | wc -l` (> 0 = ouvert)
 
 ## T-054 [NORMAL][archi] Un seul propriétaire des statuts et un seul enregistreur des résultats
 

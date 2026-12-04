@@ -197,10 +197,10 @@ Also flag:
 
 These are the places where "add it next to the existing code" silently creates a third copy.
 
-1. **Placement detection (folder → inbox/spam/promotions/other)** — at least four private
-   `determinePlacement` methods with different fallbacks:
-   `app/Services/EmailProcessingOrchestrator.php:305`, `app/Services/EmailServices/GenericImapService.php:166`,
-   `app/Services/ImapRealtimeService.php:318`, `app/Services/ImapIdleService.php:408`; plus
+1. **Placement detection (folder → inbox/spam/promotions/other)** — the relève takes the placement
+   from the folder mapping (`FindsTestMessages::mappedFolders`); reads outside the relève (admin
+   folder analysis) use `FindsTestMessages::placementOfFolder`, the same table plus known junk
+   names. Gmail labels its own results. The private `determinePlacement` copies are gone (T-015). Also
    `Test::INBOX_PLACEMENTS` (the one "counts as inbox" list) and
    `ComplianceScoreService::placementCounts` (the one count, used by score, bars, title and Slack
    alert), `app/Services/FolderRoleDetector.php` (admin folder mapping) and the
@@ -214,10 +214,9 @@ These are the places where "add it next to the existing code" silently creates a
    `verdicts`, not in a copy.
 3. **Test status transitions.** The model owns them (T-017): `Test::OPEN_STATUSES` (pending,
    in_progress), `scopeTimedOut`/`isTimedOut` (open and `timeout_at` past), `markTimedOut` and
-   `markOverdueAsTimedOut` (status re-read under lock; used by the scheduler sweep and
-   `ProcessEmailsCommand`), `syncReceivedAndComplete` for `completed` on the live path. Remaining
-   writers outside the model are manual or dead: `FixTestStatus` (repair command),
-   `Test::updateProgress`, `EmailProcessingOrchestrator`, `TestResultProcessor` (lot 7). A new
+   `markOverdueAsTimedOut` (status re-read under lock; used by the scheduler sweep),
+   `syncReceivedAndComplete` for `completed` on the live path. Remaining writer outside the model:
+   `FixTestStatus` (manual repair command). A new
    transition is a model method, not an inline `update(['status' => …])`. Side effects hang on the transition via
    `app/Observers/TestObserver.php` — a new side effect belongs there, not in one of the writers.
 4. **Test deadlines.** `timeout_at`/`expires_at` are computed in `Test::boot` (`app/Models/Test.php:56-62`)
@@ -229,20 +228,20 @@ These are the places where "add it next to the existing code" silently creates a
    (`codeRequestRefusal|recordCodeRequest`, constants 3/5, rolling 24 h, types `email`/`ip`,
    `TestController::requestAccess`). A new limit goes in that class after the plan says which.
 6. **Antispam detection from headers/MX.** `app/Services/HeaderAnalyzer.php` and
-   `AntispamSystem::matchesHeaders|matchesMxRecord` are the shared core; private copies sit in
-   `EmailProcessingOrchestrator::detectSpamFilters` (`:338`) and
-   `Admin\EmailAccountController::detectAntispam|analyzeHeaders` (`:792`, `:883`).
+   `AntispamSystem::matchesHeaders|matchesMxRecord` are the shared core; a private copy sits in
+   `Admin\EmailAccountController::detectAntispam|analyzeHeaders`.
 
 ## Live vs dead paths (true on 2026-12-04, re-check)
 
 - Live mailbox relève: `emails:watch` (daemon) and the scheduled `emails:process-optimized` /
   `emails:process-addresses` (`app/Console/Kernel.php`) → `OptimizedEmailCheckService` →
   `ProcessEmailAddressJob` → `App\Services\EmailServices\*Service` via `EmailServiceFactory`.
-- `emails:process` → `EmailProcessingOrchestrator` is not scheduled, though `docs/ORCHESTRATOR.md`
-  documents it as the main path.
-- No caller in `app/`, `routes/`, `config/`: `ImapIdleService`, `ImapRealtimeService`,
-  `TestResultProcessor` (only called by those two), `GmailApiStub`. Verify with
-  `grep -rn '\bClassName\b' app routes config`. A plan that extends a dead class gets REFACTOR-FIRST
+- Deleted on 2026-12-04 (T-053): `emails:process` and `EmailProcessingOrchestrator`,
+  `ImapIdleService`, `ImapRealtimeService`, `TestResultProcessor`, `GmailApiStub`, the old
+  `Admin\ImapProviderController`/`EmailProviderController` and their views, `HandleErrors`,
+  `TestJob`, `ProcessingMetric`, `EmailAccountFailure` (its table stays), `RateLimit`,
+  `Test::updateProgress`. Before reviving one from git history, check with
+  `grep -rn '\bClassName\b' app routes config` that nothing replaced it. A plan that extends a dead class gets REFACTOR-FIRST
   (delete or revive it explicitly) — not FEATURE-OK.
 
 ## Placement rules for inbox

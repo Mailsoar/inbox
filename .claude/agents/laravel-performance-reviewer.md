@@ -210,8 +210,7 @@ Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `
   which runs `queue:work --tries=1` on the same three queues (`WatchEmailsCommand::QUEUES`).
 - `routes/console.php` holds only `inspire`. `docs/CRON_SETUP.md` describes the daemon and the
   scheduler as they are.
-- `emails:process` (`ProcessEmailsCommand` + `EmailProcessingOrchestrator`) is **not scheduled**;
-  it is a manual / legacy path. Review it if touched, but do not assume it runs.
+- `emails:process` and `EmailProcessingOrchestrator` were deleted (T-053).
 
 **The live polling path.** `processPendingChecks()` (`OptimizedEmailCheckService.php:24`) marks
 timeouts, loads active tests with their active accounts (`:72-80`), then
@@ -327,10 +326,9 @@ the schema and the expected volume instead.
   chunked or set-based, never `->get()->each->delete()` on a large table.
 
 ### 6. Dead code that still costs
-Unreferenced on 2026-12-04 (re-check with `grep -rn`): `ImapIdleService`,
-`ImapRealtimeService`, `GmailApiStub`, `EmailAccountFailure` (the dead batch path of
-`OptimizedEmailCheckService` was removed in lot 4). A diff
-that "optimizes" one of them optimizes nothing; a diff that wires one back in brings its
+The unreferenced classes listed by the 2026-12-04 audit were deleted (T-053; list in
+architecture-steward). Re-check with `grep -rn` before optimizing a class: a diff that optimizes
+unreferenced code optimizes nothing, and one that revives deleted code from history brings its
 untested assumptions with it.
 
 ## How to measure here

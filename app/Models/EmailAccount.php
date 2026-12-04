@@ -37,8 +37,6 @@ class EmailAccount extends Model
         'imap_encryption',
         'imap_username',
         'imap_password',
-        'detected_antispam',
-        'folder_mapping',
         'is_active',
         'is_authenticated',
         'disabled_at',
@@ -46,8 +44,6 @@ class EmailAccount extends Model
     ];
 
     protected $casts = [
-        'detected_antispam' => 'array',
-        'folder_mapping' => 'array',
         'imap_settings' => 'array',
         'is_active' => 'boolean',
         'is_authenticated' => 'boolean',
@@ -106,11 +102,6 @@ class EmailAccount extends Model
         }
 
         return $this->token_expires_at->subMinutes(5)->isPast();
-    }
-
-    public function hasAntispamFilter(string $filter): bool
-    {
-        return in_array($filter, $this->detected_antispam ?? []);
     }
 
     /**

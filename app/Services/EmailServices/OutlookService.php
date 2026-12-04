@@ -221,7 +221,7 @@ class OutlookService extends BaseEmailService
                     if (count($messages) > 0) {
                         $message = $messages->first();
                         $result = $this->parseImapMessage($message);
-                        $result['placement'] = $this->determinePlacement($folderName);
+                        $result['placement'] = $this->placementOfFolder($folderName);
 
                         $this->disconnect();
 
@@ -375,72 +375,6 @@ class OutlookService extends BaseEmailService
     }
 
     /**
-     * Determine placement based on folder
-     */
-    private function determinePlacement(string $folder): string
-    {
-        // First check against database folder mappings
-        try {
-            // Check if this is the mapped spam folder
-            $spamFolder = $this->account->getSpamFolder();
-            if ($spamFolder && $folder === $spamFolder) {
-                \Log::debug('Outlook: Folder identified as spam via database mapping', [
-                    'folder' => $folder,
-                    'mapped_spam_folder' => $spamFolder,
-                ]);
-
-                return 'spam';
-            }
-
-            // Check if this is the mapped inbox folder
-            $inboxFolder = $this->account->getInboxFolder();
-            if ($inboxFolder && $folder === $inboxFolder) {
-                \Log::debug('Outlook: Folder identified as inbox via database mapping', [
-                    'folder' => $folder,
-                    'mapped_inbox_folder' => $inboxFolder,
-                ]);
-
-                return 'inbox';
-            }
-
-            // Check if this is an additional inbox folder
-            $additionalInboxes = $this->account->getAdditionalInboxes();
-            foreach ($additionalInboxes as $additionalInbox) {
-                if ($folder === $additionalInbox->folder_name) {
-                    \Log::debug('Outlook: Folder identified as additional inbox via database mapping', [
-                        'folder' => $folder,
-                        'mapped_additional_inbox' => $additionalInbox->folder_name,
-                    ]);
-
-                    return 'inbox';
-                }
-            }
-        } catch (\Exception $e) {
-            \Log::debug('Outlook: Error checking database folder mappings, falling back to pattern matching', [
-                'error' => $e->getMessage(),
-                'folder' => $folder,
-            ]);
-        }
-
-        // Fallback to pattern matching if no database mapping found
-        $folderLower = strtolower($folder);
-
-        if (in_array($folderLower, ['junk', 'junk email', 'spam', 'bulk'])) {
-            \Log::debug('Outlook: Folder identified as spam via pattern matching', [
-                'folder' => $folder,
-            ]);
-
-            return 'spam';
-        }
-
-        \Log::debug('Outlook: Folder defaulting to inbox placement', [
-            'folder' => $folder,
-        ]);
-
-        return 'inbox';
-    }
-
-    /**
      * Get email details by message ID
      */
     public function getEmail(string $messageId): ?array
@@ -501,7 +435,7 @@ class OutlookService extends BaseEmailService
                         if ($message->getMessageId() === $messageId ||
                             $message->getUid() === $messageId) {
                             $result = $this->parseImapMessage($message);
-                            $result['placement'] = $this->determinePlacement($folderName);
+                            $result['placement'] = $this->placementOfFolder($folderName);
 
                             $this->disconnect();
 
@@ -587,7 +521,7 @@ class OutlookService extends BaseEmailService
                         try {
                             $email = $this->parseImapMessage($message);
                             $email['id'] = $email['uid']; // Ensure 'id' field exists
-                            $email['placement'] = $this->determinePlacement($folderName);
+                            $email['placement'] = $this->placementOfFolder($folderName);
                             $email['folder'] = $folderName;
                             $emails[] = $email;
 
@@ -639,7 +573,7 @@ class OutlookService extends BaseEmailService
                                     try {
                                         $email = $this->parseImapMessage($message);
                                         $email['id'] = $email['uid'];
-                                        $email['placement'] = $this->determinePlacement($altFolder);
+                                        $email['placement'] = $this->placementOfFolder($altFolder);
                                         $email['folder'] = $folderName;
                                         $emails[] = $email;
 
@@ -706,7 +640,7 @@ class OutlookService extends BaseEmailService
                         strpos($htmlBody, $uniqueId) !== false) {
 
                         $email = $this->parseImapMessage($message);
-                        $email['placement'] = $this->determinePlacement($folderName);
+                        $email['placement'] = $this->placementOfFolder($folderName);
                         $email['folder'] = $folderName;
                         $results[] = $email;
                         $foundCount++;

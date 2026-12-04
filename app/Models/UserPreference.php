@@ -13,10 +13,8 @@ class UserPreference extends Model
     protected $fillable = [
         'email',
         'language',
-        'preferences',
     ];
 
     protected $casts = [
-        'preferences' => 'array',
     ];
 }

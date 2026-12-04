@@ -32,8 +32,6 @@ class TestResult extends Model
         'spam_scores',
         'spam_report',
         'has_attachments',
-        'has_tracking_pixels',
-        'has_suspicious_links',
         'size_bytes',
         'raw_headers',
         'raw_email',
@@ -47,8 +45,6 @@ class TestResult extends Model
         'bimi_present' => 'boolean',
         'reverse_dns_valid' => 'boolean',
         'has_attachments' => 'boolean',
-        'has_tracking_pixels' => 'boolean',
-        'has_suspicious_links' => 'boolean',
         'size_bytes' => 'integer',
         'email_date' => 'datetime',
     ];

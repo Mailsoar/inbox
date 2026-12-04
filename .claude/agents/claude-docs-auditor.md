@@ -220,11 +220,10 @@ In rough order of what they cost:
    document that contradicts `composer.lock` is the finding). Database names from `.env` (`DB_DATABASE` key only —
    never print other `.env` values), `phpunit.xml` and `tests/TestCase.php`.
 5. **A count or list presented as exhaustive.** "the N agents", "the only commands that write",
-   "the scheduled tasks are A, B, C". Count the real thing. Known trap: `docs/ORCHESTRATOR.md`
-   presents `emails:process` as the main path while `app/Console/Kernel.php` schedules
-   `emails:process-optimized` and `emails:process-addresses`, and the `emails:watch` daemon does the
-   real-time work; `config/supervisor/imap-idle.conf:2` starts `imap:idle-manager`, which no command
-   defines, under another user's path.
+   "the scheduled tasks are A, B, C". Count the real thing. Known trap (fixed 2026-12-04, T-018): docs once
+   presented a deleted `emails:process` as the main path and a Supervisor file started a command
+   that never existed; the real work is the `emails:watch` daemon plus `emails:process-optimized` and
+   `emails:process-addresses` in `app/Console/Kernel.php`.
 6. **A backlog or plan that lies.** `todo.md` items (when the file exists) must carry a command that
    proves them still open; run it read-only. When it contradicts the item, report the
    CONTRADICTION with the three readings in order — the command is wrong (check first), the item is

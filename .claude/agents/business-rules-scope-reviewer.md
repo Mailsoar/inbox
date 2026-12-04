@@ -223,8 +223,8 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   the sweep (`Test::markOverdueAsTimedOut`) never overwrites a test completed or cancelled meanwhile.
 - `completed` on the live path when no ACTIVE box is still awaited and at least one email arrived
   (`Test::syncReceivedAndComplete`, called by the job and by each scheduler pass; status re-read
-  under lock so a cancelled test stays cancelled). Dead writers still use received ≥ expected
-  (`Test::updateProgress` and others, see architecture-steward's list).
+  under lock so a cancelled test stays cancelled). The only other writer is the manual
+  `FixTestStatus` repair command.
 - Results shown at `ceil(seeds × results_reveal_ratio)` (0.8) or `results_reveal_delay_seconds`
   (120) after launch (`app/Models/Test.php:134-165`).
 - Seed count: `selectAccountsForTest(..., int $limit = 10)` (`app/Services/TestService.php:101`),
@@ -240,9 +240,9 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   "Counts as inbox" = `Test::INBOX_PLACEMENTS` (inbox + the four tabs, user decision 2026-12-04);
   every reader goes through `ComplianceScoreService::placementCounts` (`inbox` includes tabs,
   `tabs`, `spam_rate` = spam / all boxes of the test). The score alone weights tabs at 70 %. Spam = exactly `'spam'` (`Test::getSpamCount`). `ReceivedEmail`/`receivedEmails()` are
-  aliases of `TestResult`/`results()` (`app/Models/ReceivedEmail.php:10-16`, `Test.php:79`). Several `determinePlacement` copies disagree on fallbacks (e.g. the
-  orchestrator maps unknown mapped types to `other` and unknown names to `inbox`,
-  `app/Services/EmailProcessingOrchestrator.php:305-333`). A placement rule must state which.
+  aliases of `TestResult`/`results()` (`app/Models/ReceivedEmail.php:10-16`, `Test.php:79`). Folder placement comes from the mapping
+  (`FindsTestMessages::mappedFolders`, and `placementOfFolder` outside the relève); there is no
+  other copy (T-015).
 
 **Compliance score** (`app/Services/ComplianceScoreService.php:21-58`)
 - Global = 60 % placement + 40 % authentication; auth weights SPF 35 / DKIM 35 / DMARC 30;

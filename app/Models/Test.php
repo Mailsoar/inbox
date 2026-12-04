@@ -234,23 +234,6 @@ class Test extends Model
             || $this->results->count() >= $this->revealThreshold();
     }
 
-    public function updateProgress(): void
-    {
-        $receivedCount = $this->emailAccounts()
-            ->wherePivot('email_received', true)
-            ->count();
-
-        $this->received_emails = $receivedCount;
-
-        if ($receivedCount >= $this->expected_emails) {
-            $this->status = 'completed';
-        } elseif ($receivedCount > 0 && $this->status === 'pending') {
-            $this->status = 'in_progress';
-        }
-
-        $this->save();
-    }
-
     /**
      * Placements comptés « en boîte de réception » partout (score, barres, titre, alerte) : la boîte
      * principale et les onglets, que le destinataire voit sans chercher (décision du 2026-12-04, T-040).

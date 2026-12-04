@@ -214,8 +214,6 @@ You only check that what is written matches what the code does.
 | File | Describes | Known drift |
 |---|---|---|
 | `docs/CRON_SETUP.md` | crontab line and schedule | crontab path `/home/pipi9999/inbox.mailsoar.com` (`:8`) is another host; compare every cadence it lists with `app/Console/Kernel.php::schedule()` |
-| `docs/IMAP_IDLE_SETUP.md` | IMAP IDLE listeners | documents `php artisan imap:idle-listener` and `imap:idle-manager` (`:20-30`), which no command in `app/Console/Commands` defines; the live daemon is `emails:watch` (`WatchEmailsCommand.php:26`) |
-| `docs/ORCHESTRATOR.md` | `ProcessEmailsCommand` + `EmailProcessingOrchestrator` | check options and retry/disable rule ("désactivation automatique après 3 échecs") against the code before citing it |
 
 When a diff touches the subsystem one of these describes, re-read the whole relevant section, not
 only the lines near the change. A new subsystem with operational steps (daemon, cron, OAuth app

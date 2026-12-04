@@ -283,7 +283,6 @@ analyzers (`app/Services/DomainAuthentication/*`, `SendingDomainAnalyzer`) resol
 `BimiAnalyzer::fetch()` (`:279-300`) GETs the `l=`/`a=` URLs with 3 redirects allowed, after a
 `https://` prefix check only (`:98,158`). A change there must keep: timeouts, size caps, no fetch of
 private/loopback/link-local addresses (including after redirect), no response body echoed back.
-`EmailProcessingOrchestrator.php:226` calls `gethostbyaddr()` on the sending IP.
 
 ## Checklist — tooling (HIGH by default)
 

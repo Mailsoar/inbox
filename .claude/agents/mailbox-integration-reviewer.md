@@ -261,8 +261,7 @@ account is marked `failed` but stays active; a **password account is deactivated
 failure** (`is_active = false`, `disabled_at`, `disabled_reason`, `:121-131`). Slack alerting
 needs two consecutive failures (`recordFailure`, `:170-191`, cache counter), which a deactivated
 account can never reach because it is no longer checked; an email alert goes out per run
-(`sendAlertEmail`, `:143-145`). `email_account_failures` table and `EmailAccountFailure` model
-exist but nothing writes them.
+(`sendAlertEmail`, `:143-145`). The `email_account_failures` table exists but nothing writes it (its model was deleted, T-053).
 
 **Folders.** `email_folder_mappings` (`folder_type` in inbox/spam/promotions/updates/social/
 forums/additional_inbox/other; `email_provider_id NOT NULL`). Searches read
@@ -275,10 +274,8 @@ Gmail. `autoConfigure()` resolves `email_provider_id` by
 despite a docblock promising it never throws. Called from `EmailAccountController.php:223` and
 `OAuthController.php:310`.
 
-**Dead or unwired (re-check with `grep -rn`).** `ImapIdleService` (imports a non-existent
-`App\Models\PlacementTest`), `ImapRealtimeService`, `GmailApiStub`. There is **no IMAP IDLE in
-production**: `emails:watch` is a polling loop. `docs/IMAP_IDLE_SETUP.md` describes the IDLE
-design, not what runs.
+**Deleted (T-053, 2026-12-04).** `ImapIdleService`, `ImapRealtimeService`, `GmailApiStub`,
+`EmailProcessingOrchestrator`. There is **no IMAP IDLE**: `emails:watch` is a polling loop (the IDLE doc was deleted with them).
 
 ## Checklist
 

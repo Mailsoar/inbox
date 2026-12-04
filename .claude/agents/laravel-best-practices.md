@@ -221,8 +221,8 @@ misuse that CAUSES one of those in one line under `Outside my lane`.
 
 1. Controllers: validate, call a service, return a view/redirect/JSON. New business logic in
    `TestController`, `EmailAccountController` or `DashboardController` should go to the service
-   that already owns the concept (`TestService`, `TestResultProcessor`, `SpamAlertService`,
-   `EmailProcessingOrchestrator`, `OAuthTokenService`…). Name the service, with `file:line`.
+   that already owns the concept (`TestService`, `OptimizedEmailCheckService`, `SpamAlertService`,
+   `ComplianceScoreService`, `OAuthTokenService`…). Name the service, with `file:line`.
 2. Closures in `routes/web.php` that do work (write the session, query, redirect on logic) belong in
    a controller. Routes are NOT cached on this site (cache removed 2026-12-04: it served stale
    routes to the site and the tests); a `route:cache` in a diff or a plan is a finding. Check

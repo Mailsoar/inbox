@@ -58,6 +58,17 @@ trait FindsTestMessages
         return $folders;
     }
 
+    /**
+     * Placement d'un dossier lu hors relevé (analyse de dossier dans l'admin) : la même table que
+     * le relevé, puis un nom de dossier indésirable connu ; une seule règle au lieu d'une copie par
+     * service (T-015).
+     */
+    protected function placementOfFolder(string $folder): string
+    {
+        return $this->mappedFolders()[$folder]
+            ?? (in_array(strtolower($folder), ['junk', 'junk email', 'spam', 'bulk'], true) ? 'spam' : 'inbox');
+    }
+
     /** Le message du test sous la forme rendue par le service. */
     abstract protected function parseFoundMessage($message): array;
 

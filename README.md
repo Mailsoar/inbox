@@ -149,8 +149,8 @@ super-admin de `GOOGLE_ALLOWED_EMAILS` est réactivé à la connexion.
 
 ### Traitement des emails
 ```bash
-# Traiter les emails en attente
-php artisan emails:process
+# Relever les boîtes des tests en cours (une passe ; le démon emails:watch le fait en continu)
+php artisan emails:process-optimized
 
 # Rafraîchir les tokens OAuth
 php artisan oauth:refresh-tokens
@@ -223,8 +223,8 @@ app/
 ├── Models/               # Modèles Eloquent
 ├── Services/             # Services métier
 │   ├── TestService.php
-│   ├── EmailProcessingOrchestrator.php
-│   └── ImapService.php
+│   ├── OptimizedEmailCheckService.php
+│   └── EmailServices/    # Relevé par fournisseur (Gmail, Outlook, Yahoo, IMAP générique)
 └── Mail/                 # Classes Mail
 
 database/

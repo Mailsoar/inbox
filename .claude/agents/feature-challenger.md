@@ -229,9 +229,9 @@ Answer, with `file:line` for every claim about the repository:
 - **Mailbox relève.** Live paths: the `emails:watch` daemon (cadence 10 s / 30 s / 60 s by test age,
   `app/Console/Commands/WatchEmailsCommand.php:40-44`) and, as a safety net every 5 min,
   `emails:process-optimized` + `emails:process-addresses` (`app/Console/Kernel.php`), all through
-  `OptimizedEmailCheckService` and `ProcessEmailAddressJob`. `ImapIdleService`,
-  `ImapRealtimeService`, `TestResultProcessor` and `GmailApiStub` have no caller in `app/`, `routes/`
-  or `config/` — a request "to add IDLE" is a request about dead code first.
+  `OptimizedEmailCheckService` and `ProcessEmailAddressJob`. The IDLE services
+  (`ImapIdleService`, `ImapRealtimeService`) were deleted as dead code (T-053): a request "to add
+  IDLE" is a new feature, not a revival.
 - **Downstream of a finished test.** `app/Observers/TestObserver.php:15-19` dispatches
   `SendSpamAlertJob` → `SpamAlertService` (Slack, threshold 25 % of received, `mailsoar.spam_alert`)
   which also syncs the lead to HubSpot (`HubSpotLeadService::syncSpamLead`).

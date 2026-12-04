@@ -264,7 +264,7 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
     // Unified Providers Management (Admin & Super Admin only)
     Route::resource('providers', ProviderController::class)
         ->names('admin.providers')
-        ->except(['destroy'])
+        ->except(['destroy', 'show'])
         ->middleware('permission:manage_providers');
     Route::delete('providers/{provider}', [ProviderController::class, 'destroy'])
         ->name('admin.providers.destroy')
@@ -346,11 +346,6 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
     Route::patch('filter-rules/{filterRule}/toggle', [FilterRuleController::class, 'toggle'])
         ->name('admin.filter-rules.toggle')
         ->middleware('permission:manage_providers');
-
-    // Email details
-    Route::get('emails/{receivedEmail}', [TestAdminController::class, 'emailDetail'])
-        ->name('admin.emails.show')
-        ->middleware('permission:view_all');
 
     // System Logs (Admin & Super Admin only)
     Route::get('logs', [LogsController::class, 'index'])
