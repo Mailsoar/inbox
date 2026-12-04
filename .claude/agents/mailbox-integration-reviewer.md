@@ -263,9 +263,9 @@ points `ImapConnections::resolveUsing` at a closure that throws.
 
 **Connection health.** `email:check-connections` every 20 min, production only (dev, APP_ENV=local,
 links the same boxes since 2026-12-04; `oauth:refresh-tokens` and `microsoft:repair-accounts`
-likewise). On dev a token is refreshed only when a search runs (`ensureValidToken`), and the admin
-connection status is not refreshed; a dev idle for ~90 days loses its Microsoft refresh tokens
-(`CheckEmailConnectionsCommand.php`): only `is_active` accounts; a box in backoff
+likewise; on dev a token is refreshed only when a search runs, via `ensureValidToken`, the admin
+connection status is not refreshed, and a dev idle for ~90 days loses its Microsoft refresh
+tokens). `CheckEmailConnectionsCommand.php`: only `is_active` accounts; a box in backoff
 (`backoff_until`) is skipped. Each failure is counted first (`recordFailure`); an OAuth account is
 marked `failed` but never deactivated; a password account is deactivated after
 `DISABLE_AFTER_FAILURES` (3) consecutive failures, never on a provider throttle

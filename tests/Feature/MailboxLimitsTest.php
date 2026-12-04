@@ -9,6 +9,7 @@ use App\Models\Test;
 use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\EmailServiceInterface;
 use App\Services\EmailServices\MailboxUnavailableException;
+use App\Services\MailboxConnectionGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -164,6 +165,29 @@ class MailboxLimitsTest extends TestCase
         $this->runJob();
 
         $this->assertStringContainsString('pause', (string) DB::table('test_email_accounts')->value('check_error'));
+    }
+
+    public function test_a_box_read_just_now_with_a_short_pause_keeps_counting(): void
+    {
+        $this->pendingTest();
+        // Pause finie bien avant la fin du test : relue d'ici là, pas d'erreur (revue r16)
+        DB::table('test_email_accounts')->update(['last_checked_at' => now()->subMinutes(2)]);
+        $this->account->forceFill(['backoff_until' => now()->addMinutes(5)])->save();
+        $this->service();
+
+        $this->runJob();
+
+        $this->assertNull(DB::table('test_email_accounts')->value('check_error'));
+    }
+
+    public function test_a_capped_box_resumes_at_the_next_hour(): void
+    {
+        $gate = app(MailboxConnectionGate::class);
+        $this->travelTo(now()->startOfHour()->addMinutes(50));
+
+        $this->assertTrue($gate->resumesAt($this->account, 'cap')->equalTo(now()->startOfHour()->addHour()));
+        $this->account->backoff_until = now()->addMinutes(20);
+        $this->assertTrue($gate->resumesAt($this->account, 'backoff')->equalTo(now()->addMinutes(20)->startOfSecond()));
     }
 
     public function test_a_gmail_daily_quota_pauses_the_box(): void

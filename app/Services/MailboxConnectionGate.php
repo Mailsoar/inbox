@@ -154,7 +154,11 @@ class MailboxConnectionGate
 
     private function provider(EmailAccount $account): ?EmailProvider
     {
-        return $this->providers[$account->id] ??= $account->email_provider_id
+        if (array_key_exists($account->id, $this->providers)) {
+            return $this->providers[$account->id];
+        }
+
+        return $this->providers[$account->id] = $account->email_provider_id
             ? EmailProvider::find($account->email_provider_id)
             : EmailProvider::where('name', $account->provider)->first();
     }

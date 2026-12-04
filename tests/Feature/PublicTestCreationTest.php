@@ -218,6 +218,6 @@ class PublicTestCreationTest extends TestCase
         $this->createTest()->assertJson(['success' => false]);
 
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
-            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'invalid input syntax'));
+            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'invalid input syntax for type inet'));
     }
 }
