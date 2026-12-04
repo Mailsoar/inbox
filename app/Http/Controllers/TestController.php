@@ -616,9 +616,10 @@ class TestController extends Controller
             // essais faits pendant qu'un code est en attente : sinon, 20 essais lancés d'avance
             // feraient annuler par le propriétaire son propre code (revue r23). Ce plafond ne
             // verrouille pas l'adresse ; un tiers peut encore annuler les codes du jour (revues r21, r22).
-            // Au plafond, la réponse reste « code invalide » : « code bloqué » révélait qu'un code était
-            // en attente. Le propriétaire qui tape ensuite son vrai code lit « code expiré » et en
-            // demande un autre (revues r24, r25).
+            // Au plafond, l'essai répond comme n'importe quel code faux (« code invalide », ou « code
+            // bloqué » au 5e échec de l'IP, verrou par IP compris) : rien ne révèle un code en attente.
+            // Le propriétaire qui tape ensuite son vrai code lit « code expiré » et en demande un autre
+            // (revues r24 à r27).
             $codePending = EmailVerification::whereEmailIs($email)
                 ->whereNull('verified_at')
                 ->where('expires_at', '>', now())
@@ -628,8 +629,6 @@ class TestController extends Controller
                     ->whereNull('verified_at')
                     ->update(['expires_at' => now()]);
                 RateLimiter::clear($addressKey);
-                // Même effet qu'un code faux ordinaire, verrou par IP compris : rien ne distingue
-                // l'essai qui annule un code en attente (revue r26)
                 RateLimiter::hit($attemptsKey, 15 * 60);
 
                 return back()->withErrors(['code' => __(RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)
