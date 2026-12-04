@@ -163,14 +163,14 @@ class VerificationCodeTest extends TestCase
         // Des IP multiples ne permettent pas de deviner le code : plafond par adresse sur 24 h
         $pending = $this->pendingCode('424242');
         foreach (range(1, 21) as $i) {
-            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+            $response = $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
                 ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
         }
 
         $this->assertTrue($pending->fresh()->isExpired());
-        // Le plafond ne révèle pas qu'un code était en attente (revue r25) ; le vrai code dit « expiré »
-        $this->from('/my-tests/verify?email=alice@example.com')->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => '000099'])
-            ->assertSessionHasErrors(['code' => __('messages.verification.invalid_code')]);
+        // L'essai qui atteint le plafond ne révèle pas qu'un code était en attente (revue r25)
+        $response->assertSessionHasErrors(['code' => __('messages.verification.invalid_code')]);
+        // Le propriétaire lit « code expiré » avec son vrai code
         $this->submit('424242')->assertSessionHasErrors(['code' => __('messages.verification.expired_code')]);
     }
 
