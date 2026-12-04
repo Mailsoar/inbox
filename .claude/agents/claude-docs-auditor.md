@@ -16,7 +16,7 @@ into each agent, and the pre-push refuses a copy that differs. Never edit it ins
 ### You are READ-ONLY
 
 Report; never fix. You are launched AFTER a commit, in parallel with other agents, on the working
-tree of the LIVE dev site (`/home/forge/inbox-dev.mailsoar.com/current` points at this checkout): a
+tree of the LIVE dev site (`/home/forge/inbox-dev.myaeda.com/current` points at this checkout): a
 "helpful" edit from you lands invisibly, races the other agents and is served at once. Concretely,
 never:
 
@@ -188,7 +188,7 @@ run only a mode that writes nothing).
 In rough order of what they cost:
 
 1. **An instruction that is destructive HERE.** This checkout is the live dev site
-   (`readlink -f /home/forge/inbox-dev.mailsoar.com/current` — re-check), `.env` points at the live
+   (`readlink -f /home/forge/inbox-dev.myaeda.com/current` — re-check), `.env` points at the live
    database `inbox`, there is no other environment and no auto-deploy. So, wherever a document
    recommends or a permission allows it: `migrate:fresh|refresh|reset`, `db:wipe`, `db:seed` on the
    default connection; any test run not pinned to `inbox_testing`; `git checkout|switch|reset|clean`

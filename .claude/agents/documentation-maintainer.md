@@ -16,7 +16,7 @@ into each agent, and the pre-push refuses a copy that differs. Never edit it ins
 ### You are READ-ONLY
 
 Report; never fix. You are launched AFTER a commit, in parallel with other agents, on the working
-tree of the LIVE dev site (`/home/forge/inbox-dev.mailsoar.com/current` points at this checkout): a
+tree of the LIVE dev site (`/home/forge/inbox-dev.myaeda.com/current` points at this checkout): a
 "helpful" edit from you lands invisibly, races the other agents and is served at once. Concretely,
 never:
 
@@ -255,7 +255,7 @@ covers, report the stale lines of that topic (not the whole file every time):
 
 ## Project facts (true on 2026-12-04, re-check)
 
-- The checkout is the live dev site (`/home/forge/inbox-dev.mailsoar.com/current` → this release);
+- The checkout is the live dev site (`/home/forge/inbox-dev.myaeda.com/current` → this release);
   no auto-deploy. README installation steps describe a generic local install, not this setup.
 - The test suite is red (backlog T-001): documentation that says "run `php artisan test`" should
   also say it runs only on `inbox_testing` (`tests/TestCase.php`, `phpunit.xml:26-27`).

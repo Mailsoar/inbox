@@ -3,7 +3,7 @@
 # for all of them, each journaled on its own line.
 #  1. core.hooksPath does not point at THIS checkout's .githooks: the git hooks (commit-msg, pre-commit,
 #     pre-push gate) do not run. Typical after a new Forge release directory.
-#  2. The site symlink (/home/forge/inbox-dev.mailsoar.com/current) does not resolve to this checkout:
+#  2. The site symlink (/home/forge/inbox-dev.myaeda.com/current) does not resolve to this checkout:
 #     a Forge deployment moved the live site elsewhere and this tree is no longer what is served.
 #  3. bootstrap/cache/config.php exists: the test suite would ignore phpunit.xml and run on the live
 #     database (the Bash guard refuses the run; this says it before anyone tries).
@@ -24,7 +24,7 @@ fi
 hook_log "hooksPath reminder: ${hp:-unset}"
 
 # ── 2. is this checkout the one served? ─────────────────────────────────────────────────────────
-site=/home/forge/inbox-dev.mailsoar.com/current
+site=/home/forge/inbox-dev.myaeda.com/current
 if [[ -L "$site" ]]; then
     served=$(realpath -m "$site")
     if [[ "$served" != "$root" ]]; then

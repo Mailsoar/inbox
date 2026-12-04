@@ -36,7 +36,7 @@ corrige (le trailer, le statut d'un constat, ou la garde elle-même), il ne se c
 
 ## Déploiement
 
-Ce checkout EST le site de dev (`/home/forge/inbox-dev.mailsoar.com/current` → `releases/84827353`) :
+Ce checkout EST le site de dev (`/home/forge/inbox-dev.myaeda.com/current` → `releases/84827353`) :
 un fichier modifié est servi immédiatement, sans étape de déploiement. Il n'y a pas d'auto-déploiement
 Forge, et l'utilisateur a décidé le 2026-12-04 de ne plus déployer par Forge : un déploiement Forge
 créerait une nouvelle release et déplacerait `current` (le rappel de début de session le signale).
@@ -49,6 +49,9 @@ Après un changement de code servi :
 - assets : `npm run build` (écrit `public/build`) ; jamais `npm run dev` ici (il écrit `public/hot` et
   détache le site de ses assets compilés) ;
 - jobs et commandes planifiées : `php artisan queue:restart` si un worker tourne.
+- démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire ;
+  le redémarrer après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
+  sur l'API Forge, ou depuis l'interface Forge).
 
 ## Migrations
 

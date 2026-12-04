@@ -41,22 +41,7 @@ Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolète
 - Verifier : manuel : `php artisan test` (après `php artisan config:clear` si `bootstrap/cache/config.php` existe) ; ouvert tant que « failed » apparaît. Un agent d'audit ne peut pas la lancer (écriture).
 
 
-## T-003 [BLOQUANT][sécurité] Jeton GitHub en clair dans l'URL du remote `origin`
 
-Constaté le 2026-12-04 : `.git/config` de chaque release porte une URL
-`https://oauth2:<jeton>@github.com/Mailsoar/inbox.git` (jeton OAuth GitHub en clair, lisible par tout
-processus de l'utilisateur forge et recopié à chaque release Forge). Décision à prendre avec
-l'utilisateur : clé de déploiement SSH ou credential helper, puis révocation du jeton.
-
-- Verifier : `git remote get-url origin | grep -c 'oauth2:'` (1 = ouvert ; la commande n'affiche pas le jeton)
-
-## T-004 [NORMAL][config] `APP_ENV=production` sur le site de dev
-
-Constaté le 2026-12-04 dans `/home/forge/inbox-dev.mailsoar.com/.env` (partagé par toutes les
-releases). Effets : `migrate` exige `--force`, pas de mode debug, comportements « production » des
-paquets. À décider avec l'utilisateur : volontaire (dev au plus près de la prod) ou à passer en `local`.
-
-- Verifier : `grep -c '^APP_ENV=production' /home/forge/inbox-dev.mailsoar.com/.env` (1 = ouvert tant que non décidé)
 
 ## T-005 [NORMAL][docs] Le README décrit MySQL/MariaDB, le projet tourne sur PostgreSQL
 
@@ -591,14 +576,6 @@ de files et une seule commande de worker (T-021) ; (5) l'analyse d'en-têtes hor
 
 - Verifier : `grep -rn 'updateProgress(' app | grep -vc 'function updateProgress'` (0 = ouvert : personne ne pose `in_progress`)
 
-## T-055 [BLOQUANT][exploitation] Ni démon `emails:watch` ni planificateur trouvés pour inbox-dev sur l'hôte
-
-Le 2026-12-04 : aucun fichier de `/etc/supervisor/conf.d/` ne mentionne inbox, et la crontab de `forge`
-n'a pas de `schedule:run` pour inbox. Si c'est exact, le site de dev ne relève aucun email et rien ne
-draine `alerts` ni `domain-analysis` (T-021). À confirmer dans le panneau Forge (démons, planificateur).
-Revérifié le 2026-12-04 sur l'hôte.
-
-- Verifier : `grep -l 'inbox-dev' /etc/supervisor/conf.d/*.conf 2>/dev/null | wc -l` (0 = ouvert)
 
 ## T-056 [BLOQUANT][ui] Après chaque expiration CSRF, le visiteur voit la clé brute `messages.verification.session_expired`
 

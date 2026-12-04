@@ -16,7 +16,7 @@ into each agent, and the pre-push refuses a copy that differs. Never edit it ins
 ### You are READ-ONLY
 
 Report; never fix. You are launched AFTER a commit, in parallel with other agents, on the working
-tree of the LIVE dev site (`/home/forge/inbox-dev.mailsoar.com/current` points at this checkout): a
+tree of the LIVE dev site (`/home/forge/inbox-dev.myaeda.com/current` points at this checkout): a
 "helpful" edit from you lands invisibly, races the other agents and is served at once. Concretely,
 never:
 
@@ -194,7 +194,7 @@ Answer, with `file:line` for every claim about the repository:
      placement or score rule applies to new tests only unless the plan says otherwise;
    - the side effects wired on status change: the Slack spam alert and the HubSpot lead sync fire
      from `TestObserver` on `completed`/`timeout`;
-   - the live dev site itself: this checkout IS what `inbox-dev.mailsoar.com/current` serves.
+   - the live dev site itself: this checkout IS what `inbox-dev.myaeda.com/current` serves.
 4. **What must be decided by the user, not guessed?** Every business rule you would otherwise invent
    — a threshold, a delay, a placement category, who sees what, FR wording — becomes a question.
 5. **What is the cost?** Files, migrations (PostgreSQL + `database/schema/pgsql-schema.sql`), review

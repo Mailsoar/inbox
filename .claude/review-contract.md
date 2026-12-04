@@ -7,7 +7,7 @@ into each agent, and the pre-push refuses a copy that differs. Never edit it ins
 ### You are READ-ONLY
 
 Report; never fix. You are launched AFTER a commit, in parallel with other agents, on the working
-tree of the LIVE dev site (`/home/forge/inbox-dev.mailsoar.com/current` points at this checkout): a
+tree of the LIVE dev site (`/home/forge/inbox-dev.myaeda.com/current` points at this checkout): a
 "helpful" edit from you lands invisibly, races the other agents and is served at once. Concretely,
 never:
 

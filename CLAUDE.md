@@ -9,10 +9,15 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
 
 ## ⚠️ Où l'on travaille — à lire avant toute action
 
-- **Ce checkout EST le site de dev en ligne.** `/home/forge/inbox-dev.mailsoar.com/current` pointe vers
+- **Ce checkout EST le site de dev en ligne.** `/home/forge/inbox-dev.myaeda.com/current` pointe vers
   cette release (`releases/84827353`) : toute modification est servie immédiatement. Il n'y a PAS
   d'auto-déploiement Forge, et l'utilisateur ne déploie plus par Forge (décision du 2026-12-04) : on
   travaille ici, et pousser sur GitHub ne déploie rien — mais un push reste la décision de l'utilisateur.
+- **URL : https://inbox-dev.myaeda.com**, derrière Cloudflare Access (application « Inbox dev »,
+  politique « Mailsoar ») et le tunnel `aeda-dev` ; nginx coupe tout ce qui ne vient pas du tunnel
+  (`/etc/nginx/forge-conf/3535238/server/tunnel-only.conf`). `inbox-dev.mailsoar.com` n'est plus servi
+  (2026-12-04). Démon `emails:watch` = processus Forge 1274993 ; planificateur = tâche Forge 2241592 :
+  après un changement de code chargé par le démon, le redémarrer (voir `.claude/workflows.md`).
 - **Le `.env` pointe vers la base VIVANTE `inbox`**, avec l'utilisateur `forge` SUPERUTILISATEUR
   PostgreSQL. Jamais de `migrate:fresh/refresh/reset/rollback`, `db:wipe`, `db:seed`, `schema:dump`
   (la garde Bash les refuse). Les tests tournent UNIQUEMENT sur `inbox_testing` (`phpunit.xml`, et
