@@ -1,0 +1,70 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\FilterRule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
+
+/**
+ * Règles de filtrage : frontière de point, jokers, CIDR, règles allow (T-039).
+ */
+class FilterRuleMatchingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function rule(string $type, string $value, string $action = 'block'): void
+    {
+        FilterRule::create(['type' => $type, 'value' => $value, 'action' => $action, 'is_active' => true]);
+    }
+
+    public function test_a_domain_rule_does_not_block_another_domain_ending_the_same_way(): void
+    {
+        $this->rule('domain', 'mail.com');
+
+        $this->assertTrue(FilterRule::isDomainBlocked('mail.com'));
+        $this->assertTrue(FilterRule::isDomainBlocked('eu.mail.com'));
+        $this->assertFalse(FilterRule::isDomainBlocked('gmail.com'));
+        $this->assertFalse(FilterRule::isDomainBlocked('hotmail.com'));
+    }
+
+    public function test_a_wildcard_rule_blocks_subdomains_and_case_is_ignored(): void
+    {
+        $this->rule('domain', '*.yopmail.com');
+
+        $this->assertTrue(FilterRule::isDomainBlocked('YOPmail.com'));
+        $this->assertTrue(FilterRule::isDomainBlocked('a.b.yopmail.com'));
+    }
+
+    public function test_an_allow_rule_wins_over_a_block_rule(): void
+    {
+        $this->rule('domain', 'mailsoar.com');
+        $this->rule('domain', 'test.mailsoar.com', 'allow');
+
+        $this->assertTrue(FilterRule::isDomainBlocked('mailsoar.com'));
+        $this->assertFalse(FilterRule::isDomainBlocked('test.mailsoar.com'));
+    }
+
+    public function test_cidr_and_wildcard_ip_rules_are_applied(): void
+    {
+        $this->rule('ip', '203.0.113.0/24');
+        $this->rule('ip', '10.*.*.*');
+        $this->rule('ip', '203.0.113.9', 'allow');
+
+        $this->assertTrue(FilterRule::isIpBlocked('203.0.113.7'));
+        $this->assertTrue(FilterRule::isIpBlocked('10.1.2.3'));
+        $this->assertFalse(FilterRule::isIpBlocked('203.0.113.9'));
+        $this->assertFalse(FilterRule::isIpBlocked('198.51.100.1'));
+    }
+
+    public function test_saving_a_rule_does_not_flush_the_whole_cache(): void
+    {
+        Cache::put('unrelated', 'kept');
+
+        $this->rule('domain', 'example.org');
+
+        $this->assertSame('kept', Cache::get('unrelated'));
+        $this->assertTrue(FilterRule::isDomainBlocked('example.org'));
+    }
+}

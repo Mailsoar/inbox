@@ -67,23 +67,8 @@ class FilterRuleController extends Controller
             'options' => 'nullable|array',
         ]);
 
-        // Validation spécifique selon le type
-        switch ($validated['type']) {
-            case 'ip':
-                // Valider IP ou CIDR
-                if (! filter_var($validated['value'], FILTER_VALIDATE_IP) &&
-                    ! preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/\d{1,2}$/', $validated['value']) &&
-                    ! preg_match('/^\d{1,3}\.\d{1,3}\.\*\.\*$/', $validated['value'])) {
-                    return back()->withErrors(['value' => 'Format IP invalide'])->withInput();
-                }
-                break;
-
-            case 'domain':
-                // Valider domaine
-                if (! preg_match('/^(\*\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/', $validated['value'])) {
-                    return back()->withErrors(['value' => 'Format de domaine invalide'])->withInput();
-                }
-                break;
+        if ($error = self::valueError($validated)) {
+            return back()->withErrors(['value' => $error])->withInput();
         }
 
         // Pour les options spéciales de normalisation
@@ -123,6 +108,11 @@ class FilterRuleController extends Controller
             'is_active' => 'boolean',
             'options' => 'nullable|array',
         ]);
+
+        // Mêmes formats qu'à la création : une valeur invalide ne bloquerait rien
+        if ($error = self::valueError($validated)) {
+            return back()->withErrors(['value' => $error])->withInput();
+        }
 
         // Pour les options spéciales de normalisation
         if ($validated['type'] === 'email_pattern' && $validated['value'] === 'normalization_settings') {
@@ -193,5 +183,28 @@ class FilterRuleController extends Controller
         }
 
         return response()->json($result);
+    }
+
+    /** Message d'erreur si la valeur ne convient pas au type de règle (admin en français). */
+    private static function valueError(array $validated): ?string
+    {
+        return match ($validated['type']) {
+            'ip' => self::validIpRule($validated['value']) ? null : 'Format IP invalide (adresse, CIDR ou jokers 10.*.*.*)',
+            'domain' => preg_match('/^(\*\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/', $validated['value']) ? null : 'Format de domaine invalide',
+            default => null,
+        };
+    }
+
+    /** Adresse exacte, CIDR IPv4/IPv6 valide, ou jokers sur des octets entiers (`10.*.*.*`). */
+    private static function validIpRule(string $value): bool
+    {
+        if (filter_var($value, FILTER_VALIDATE_IP)) {
+            return true;
+        }
+        if (preg_match('#^(.+)/(\d{1,3})$#', $value, $m) && filter_var($m[1], FILTER_VALIDATE_IP)) {
+            return (int) $m[2] <= (filter_var($m[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 32 : 128);
+        }
+
+        return (bool) preg_match('/^(\d{1,3}|\*)(\.(\d{1,3}|\*)){3}$/', $value) && str_contains($value, '*');
     }
 }

@@ -126,15 +126,6 @@ config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `ch
 
 - Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
 
-## T-039 [NORMAL][métier] Règles de filtrage : blocage de domaine par suffixe sans point, CIDR jamais appliqué
-
-`FilterRule.php:99` (`LIKE CONCAT('%', value)`) : une règle `mail.com` bloque gmail.com et hotmail.com ;
-`*.x.com` ne bloque que l'apex ; casse et règles allow ignorées. `FilterRuleController.php:75` accepte un
-CIDR que `FilterRule.php:69` ne sait pas comparer. Messages d'erreur en français en dur (`:77,84`).
-Rapporté par business-rules-scope-reviewer, revérifié le 2026-12-04 pour le `LIKE`.
-
-- Verifier : `grep -c "LIKE CONCAT('%'" app/Models/FilterRule.php` (> 0 = ouvert)
-
 ## T-040 [NORMAL][métier] Les lecteurs du placement ne s'accordent pas
 
 Le score crédite promotions/updates/forums à 70 %, les barres par fournisseur et le titre « x/total en
@@ -194,8 +185,8 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 - `whereEmailIs` (`LOWER(col) = ?`) n'utilise plus les index simples sur `tests.visitor_email`,
   `trusted_devices.email`, `email_verifications`, `user_preferences.email` : index fonctionnels
   `LOWER(...)` à ajouter ; l'index unique de `user_preferences.email` tolère deux casses ;
-- déjà connus et confirmés : N+1 `DashboardController.php:196`, `:283-285`, `FilterRule` `Cache::flush()`
-  (qui efface aussi les verrous `ShouldBeUnique`, PLAUSIBLE), index manquants sur `tests.created_at`.
+- déjà connus et confirmés : N+1 `DashboardController.php:196`, `:283-285`, index manquants sur
+  `tests.created_at` (le `Cache::flush()` de `FilterRule` est remplacé par un oubli ciblé, lot 5).
 
 - Verifier : manuel : reprendre la liste
 

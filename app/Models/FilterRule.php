@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 class FilterRule extends Model
 {
@@ -56,54 +57,71 @@ class FilterRule extends Model
     }
 
     /**
-     * Vérifier si une IP est bloquée
+     * Une IP est bloquée si une règle block la couvre et qu'aucune règle allow ne la couvre.
+     * Formes acceptées : adresse exacte, jokers (`10.*.*.*`), CIDR IPv4/IPv6 (T-039).
      */
     public static function isIpBlocked($ip)
     {
-        return Cache::remember("filter_ip_{$ip}", 300, function () use ($ip) {
-            // Vérifier les règles de blocage
-            $blocked = self::active()
-                ->ofType(self::TYPE_IP)
-                ->where('action', self::ACTION_BLOCK)
-                ->where(function ($query) use ($ip) {
-                    $query->where('value', $ip)
-                        ->orWhere(function ($q) use ($ip) {
-                            // Support des wildcards et CIDR
-                            $q->where('value', 'LIKE', '%*%')
-                                ->whereRaw("? LIKE REPLACE(value, '*', '%')", [$ip]);
-                        });
-                })
-                ->exists();
+        $ip = trim((string) $ip);
 
-            if ($blocked) {
-                // Vérifier s'il y a une règle d'autorisation qui override
-                return ! self::active()
-                    ->ofType(self::TYPE_IP)
-                    ->where('action', self::ACTION_ALLOW)
-                    ->where('value', $ip)
-                    ->exists();
-            }
-
-            return false;
-        });
+        return self::decide(self::TYPE_IP, fn (string $value) => self::ipMatches($ip, $value));
     }
 
     /**
-     * Vérifier si un domaine est bloqué
+     * Un domaine est bloqué si une règle block le couvre et qu'aucune règle allow ne le couvre.
+     * `x.com` couvre x.com et ses sous-domaines, jamais `mail.com` pour gmail.com (frontière de
+     * point) ; `*.x.com` couvre aussi l'apex ; casse ignorée (T-039).
      */
     public static function isDomainBlocked($domain)
     {
-        return Cache::remember("filter_domain_{$domain}", 300, function () use ($domain) {
-            return self::active()
-                ->ofType(self::TYPE_DOMAIN)
-                ->where('action', self::ACTION_BLOCK)
-                ->where(function ($query) use ($domain) {
-                    $query->where('value', $domain)
-                        ->orWhere('value', '*.'.$domain)
-                        ->orWhereRaw("? LIKE CONCAT('%', value)", [$domain]);
-                })
-                ->exists();
-        });
+        $domain = rtrim(strtolower(trim((string) $domain)), '.');
+
+        return self::decide(self::TYPE_DOMAIN, fn (string $value) => self::domainMatches($domain, $value));
+    }
+
+    private static function decide(string $type, \Closure $matches): bool
+    {
+        $rules = self::activeRules($type);
+        $hit = fn (string $action) => collect($rules)->contains(fn ($rule) => $rule['action'] === $action && $matches($rule['value']));
+
+        return $hit(self::ACTION_BLOCK) && ! $hit(self::ACTION_ALLOW);
+    }
+
+    /** @return array<int, array{value: string, action: string}> */
+    private static function activeRules(string $type): array
+    {
+        return Cache::remember("filter_rules_{$type}", 300, fn () => self::active()->ofType($type)
+            ->get(['value', 'action'])
+            ->map(fn ($rule) => ['value' => (string) $rule->value, 'action' => (string) $rule->action])
+            ->all());
+    }
+
+    public static function domainMatches(string $domain, string $rule): bool
+    {
+        $base = rtrim(strtolower(trim($rule)), '.');
+        if (str_starts_with($base, '*.')) {
+            $base = substr($base, 2);
+        }
+
+        return $base !== '' && ($domain === $base || str_ends_with($domain, '.'.$base));
+    }
+
+    public static function ipMatches(string $ip, string $rule): bool
+    {
+        $rule = trim($rule);
+        if (! filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        if (str_contains($rule, '/')) {
+            return IpUtils::checkIp($ip, $rule);
+        }
+        if (str_contains($rule, '*')) {
+            $pattern = '/^'.str_replace('\*', '[0-9a-f]+', preg_quote($rule, '/')).'$/i';
+
+            return (bool) preg_match($pattern, $ip);
+        }
+
+        return $ip === $rule;
     }
 
     /**
@@ -131,12 +149,15 @@ class FilterRule extends Model
      */
     protected static function booted()
     {
-        static::saved(function ($model) {
-            Cache::flush(); // On pourrait être plus sélectif ici
-        });
+        // Seuls les caches des règles : vider tout le cache effaçait aussi les autres (T-049)
+        $forget = function () {
+            foreach ([self::TYPE_IP, self::TYPE_DOMAIN, self::TYPE_MX, self::TYPE_EMAIL_PATTERN] as $type) {
+                Cache::forget("filter_rules_{$type}");
+            }
+            Cache::forget('filter_normalization_options');
+        };
 
-        static::deleted(function ($model) {
-            Cache::flush();
-        });
+        static::saved($forget);
+        static::deleted($forget);
     }
 }
