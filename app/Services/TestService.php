@@ -55,7 +55,15 @@ class TestService
             // Sélectionner les comptes email selon l'audience, au nombre demandé (DEFAULT_TEST_SIZE,
             // plafonné par le contrôleur au nombre de boîtes actives) au lieu de 10 en dur (T-036)
             $size = max(1, (int) ($data['test_size'] ?? config('mailsoar.default_test_size', 25)));
-            $accounts = $this->selectAccountsForTest($data['audience_type'], $size);
+            // Boîtes déjà montrées au visiteur, qui leur a envoyé son email : celles-là exactement,
+            // encore actives ; sans réservation, une sélection neuve (T-063)
+            $reserved = array_values(array_filter((array) ($data['account_ids'] ?? []), 'is_int'));
+            $accounts = $reserved !== []
+                ? EmailAccount::where('is_active', true)->whereIn('id', $reserved)->get()->take($size)
+                : collect();
+            if ($accounts->isEmpty()) {
+                $accounts = $this->selectAccountsForTest($data['audience_type'], $size);
+            }
 
             // La sélection b2c/b2b stricte peut ne rien rendre alors que d'autres boîtes sont actives :
             // pas de test à zéro boîte, qui attendrait jusqu'à expiration sans rien pouvoir recevoir
@@ -106,7 +114,7 @@ class TestService
      * Boîtes du test, au hasard : b2c ou b2b strict selon `account_type`, mixte = ceil(limit/2) b2c
      * puis complété ; limit = test_size (T-036).
      */
-    private function selectAccountsForTest(string $audienceType, int $limit): Collection
+    public function selectAccountsForTest(string $audienceType, int $limit): Collection
     {
         $accounts = collect();
 

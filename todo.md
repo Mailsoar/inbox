@@ -109,17 +109,6 @@ du 2026-12-04 :
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
 
-## T-063 [NORMAL][métier] Boîtes affichées avant le test ≠ boîtes rattachées au test
-
-Revue r13 (2026-12-04), PLAUSIBLE : `PublicTestPreview::seedList` montre toutes les boîtes actives,
-`TestService::selectAccountsForTest` en rattache min(test_size, actives) au hasard, filtrées par
-type d'audience et par fournisseur. Au-delà de 25 boîtes actives, ou dès qu'une boîte active n'est
-pas du bon type, le visiteur envoie à des boîtes jamais suivies. Piste : choisir la sélection à
-l'aperçu, la réserver en session à côté de `reserved_test_id`, et rattacher exactement celle-là.
-Dev n'a aucune boîte active (2026-12-04) : à vérifier en production (lecture seule).
-
-- Verifier : manuel : la liste de l'aperçu et `test_email_accounts` du test créé sont identiques
-
 ## T-065 [NORMAL][boîtes] Connexions comptées hors de la porte, cache des corps, garde de test
 
 Revue r13 (2026-12-04) :

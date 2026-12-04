@@ -233,4 +233,24 @@ class PublicTestCreationTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
             && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'type inet'));
     }
+
+    public function test_the_test_watches_exactly_the_boxes_shown_on_the_page(): void
+    {
+        // Plus de boîtes actives que test_size : la page en montrait toutes, le test en rattachait
+        // une partie au hasard (T-063)
+        config(['mailsoar.default_test_size' => 2]);
+        foreach (['gmail', 'outlook', 'yahoo', 'gmail', 'outlook'] as $i => $provider) {
+            EmailAccount::create(['email' => "seed{$i}@example.com", 'provider' => $provider,
+                'account_type' => $i % 2 ? 'b2b' : 'b2c', 'is_active' => true]);
+        }
+
+        $shown = collect($this->get('/?lang=fr')->assertOk()->viewData('seedList'))->pluck('email')->sort()->values()->all();
+        $this->assertCount(2, $shown);
+        // Une seconde visite garde la même liste : le visiteur a pu envoyer entre-temps
+        $this->assertSame($shown, collect($this->get('/?lang=fr')->viewData('seedList'))->pluck('email')->sort()->values()->all());
+
+        $this->createTest(['audience_type' => 'mixed'])->assertJson(['success' => true]);
+
+        $this->assertSame($shown, Test::first()->emailAccounts->pluck('email')->sort()->values()->all());
+    }
 }

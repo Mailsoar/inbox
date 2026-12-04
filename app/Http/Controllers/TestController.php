@@ -222,6 +222,8 @@ class TestController extends Controller
                     'test_size' => min(config('mailsoar.default_test_size', 25), $accountCount),
                     // Identifiant déjà montré au visiteur, qui l'a inséré dans son email
                     'unique_id' => session('reserved_test_id'),
+                    // Boîtes montrées sur la page, pour l'audience qu'elle utilise (T-063)
+                    'account_ids' => $audienceType === 'mixed' ? $preview->reservedAccountIds() : [],
                 ]);
                 $preview->release();
                 VerificationRateLimit::record('email', $normalizedEmail);
