@@ -166,11 +166,14 @@ Ajouter au crontab :
 ```
 
 Le scheduler gère automatiquement :
-- **Chaque minute** : Traitement des emails
-- **Toutes les 30 min** : Refresh des tokens OAuth
-- **Toutes les 20 min** : Vérification des connexions
-- **23h55** : Archivage des métriques du jour
-- **2h00** : Nettoyage des vieux tests
+- **Toutes les 5 min** : relevé des emails et file `email-addresses` (secours du démon `emails:watch`)
+- **Toutes les 10 min** : file `alerts` (alertes Slack, retraits de consentement HubSpot), en secours
+- **Toutes les 20 min** : vérification des connexions
+- **Toutes les 30 min** : rafraîchissement des jetons OAuth
+- **Toutes les heures** : réparation des comptes Microsoft
+- **2h00** : suppression des tests expirés et purge des données personnelles expirées
+- **3h00** : nettoyage des métriques
+- **23h55** : archivage des métriques du jour
 
 ## Intégrations externes
 

@@ -504,5 +504,10 @@ du 2026-12-04 :
   verrou de code sans plafond sur 24 h ; garde « compte plus large » dupliquée dans
   `AdminUserController` ; closures de redirection (→ `Route::permanentRedirect`) ; `CLAUDE.md` ne dit
   pas comment reporter une migration dans le dump à la main ; CHANGELOG.
+- Revues r4-r5 (2026-12-04) : `gdpr:erase` supprime aussi un retrait de consentement (un test non
+  vérifié coché ensuite recrée un consentement) ; `jobs`/`failed_jobs` gardent l'adresse du job de
+  retrait, rien ne les purge ; un premier consentement peut être enregistré pour l'adresse d'un
+  autre (double opt-in ?) ; `HubSpotLeadService::contactIdFor` non testé ; le filet du garde-fou
+  refuse aussi `grep`, `gh --body`, `python3 -c` qui citent une commande artisan gardée.
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée

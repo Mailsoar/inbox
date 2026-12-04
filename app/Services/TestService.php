@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\EmailAccount;
 use App\Models\MarketingConsent;
 use App\Models\Test;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -42,14 +41,9 @@ class TestService
 
             // Preuve du consentement, gardée hors des tests purgés après 7 jours (T-013)
             if ($consent) {
-                // Le propriétaire vérifié : session « mes tests » de cette adresse, encore valable
-                // (12 h, comme les pages « mes tests »)
-                $verifiedAt = session('verified_at');
-                $verifiedOwner = is_string(session('verified_email'))
-                    && mb_strtolower(session('verified_email')) === mb_strtolower($test->visitor_email)
-                    && $verifiedAt && Carbon::parse($verifiedAt)->gt(now()->subHours(12));
-
-                MarketingConsent::record($test->visitor_email, $test->language, $test->visitor_ip, $verifiedOwner);
+                // Propriétaire vérifié : décidé par le contrôleur, qui connaît la session (revue de b655499)
+                MarketingConsent::record($test->visitor_email, $test->language, $test->visitor_ip,
+                    (bool) ($data['verified_owner'] ?? false));
 
                 // Case cochée mais retrait maintenu : le test ne doit pas afficher « Accepté »
                 // (revue de 3558204)

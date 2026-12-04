@@ -218,6 +218,11 @@ class TestController extends Controller
                     'visitor_ip' => $ip,
                     'audience_type' => $audienceType,
                     'marketing_consent' => $request->boolean('marketing_consent'),
+                    // Propriétaire vérifié : même contrôle que les pages « mes tests » (12 h,
+                    // navigateur, appareil encore actif), pas la seule adresse en session
+                    // (revue de b655499)
+                    'verified_owner' => $request->boolean('marketing_consent') && $this->isAuthenticated()
+                        && mb_strtolower((string) session('verified_email')) === mb_strtolower($email),
                     'test_size' => min(config('mailsoar.default_test_size', 25), $accountCount),
                     // Identifiant déjà montré au visiteur, qui l'a inséré dans son email
                     'unique_id' => session('reserved_test_id'),
@@ -577,7 +582,9 @@ class TestController extends Controller
             // Jamais le code dans le journal (T-012)
             \Log::info('Code verification attempt', ['ip' => $request->ip()]);
 
-            $verification = EmailVerification::where('email', $email)
+            // La casse de l'adresse ne compte nulle part : ni pour le verrou, ni pour la recherche,
+            // ni pour l'expiration (revue de b655499)
+            $verification = EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
                 ->where('code', $request->input('code'))
                 ->where('verified_at', null)
                 ->latest()
@@ -588,7 +595,7 @@ class TestController extends Controller
                 \Log::warning('Code verification failed', ['ip' => $request->ip()]);
 
                 if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
-                    EmailVerification::where('email', $email)
+                    EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
                         ->whereNull('verified_at')
                         ->update(['expires_at' => now()]);
 
@@ -938,7 +945,7 @@ class TestController extends Controller
         // Révoquer un appareil coupe donc aussi la session qu'il a ouverte (T-026).
         if (str_starts_with($token, 'trusted_device_')) {
             $active = TrustedDevice::where('token', substr($token, strlen('trusted_device_')))
-                ->where('email', $email)
+                ->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $email)])
                 ->active()
                 ->exists();
             if (! $active) {
@@ -949,7 +956,7 @@ class TestController extends Controller
         }
 
         // Sinon, vérifier dans la base de données
-        $verification = EmailVerification::where('email', $email)
+        $verification = EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower((string) $email)])
             ->where('session_token', $token)
             ->whereNotNull('verified_at')
             ->first();

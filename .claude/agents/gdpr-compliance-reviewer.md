@@ -222,11 +222,11 @@ respect a "no" consent.
 2. `marketing_consent_at` must be set when, and only when, consent is true — check every writer
    (`grep -rn marketing_consent app/`), including `Test::$fillable` (`app/Models/Test.php:31-32`)
    which lets any `create()` set it.
-3. Proof of consent must survive as long as it is used. The newsletter list and CSV export
-   (`app/Http/Controllers/Admin/NewsletterSubscriberController.php`) are computed from `tests`
-   rows (`MIN(marketing_consent_at)`), and `tests:clean` deletes those rows after
-   `TEST_RETENTION_DAYS` (default 7). A change to either side must state where the consent proof
-   lives after the test is purged (HubSpot copy only for alerted tests).
+3. Proof of consent lives in `marketing_consents` (text, language, date, IP, source, withdrawal),
+   outside the 7-day purge of `tests`; the newsletter list and CSV export, the HubSpot sync and
+   Slack read it there. `tests.marketing_consent` only records the box ticked on that test (set
+   back to false when a withdrawal is kept). Exception: `gdpr:erase` deletes the row, withdrawal
+   included, so a later unverified tick records a new consent (T-062).
 4. Withdrawal: signed link `/unsubscribe` (GET confirms, POST withdraws; `lang` outside the signature),
    shown in « mes tests ». A withdrawn consent is re-activated only from a session verified for
    that address (`MarketingConsent::record(..., verifiedOwner)`). A feature that uses consent must

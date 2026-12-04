@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EmailAccount;
+use App\Models\EmailVerification;
 use App\Models\Test;
 use App\Models\VerificationRateLimit;
 use App\Services\TestService;
@@ -139,5 +140,43 @@ class PublicTestCreationTest extends TestCase
 
         $this->assertSame(999, (int) VerificationRateLimit::where('type', 'email')->value('attempts'));
         $this->assertSame(1, (int) VerificationRateLimit::where('type', 'test_email')->value('attempts'));
+    }
+
+    private function capturedOwnerFlag(array $session): ?bool
+    {
+        EmailAccount::create(['email' => 'seed@example.com', 'provider' => 'imap', 'is_active' => true]);
+        $flag = null;
+        $this->mock(TestService::class, function ($mock) use (&$flag) {
+            $mock->shouldReceive('createTest')->andReturnUsing(function (array $data) use (&$flag) {
+                $flag = $data['verified_owner'] ?? null;
+
+                return Test::create(['unique_id' => 'MS-OWN001', 'visitor_email' => $data['visitor_email'],
+                    'visitor_ip' => $data['visitor_ip'], 'timeout_at' => now(), 'expires_at' => now()->addDay()]);
+            });
+        });
+        $this->withSession($session)->createTest(['marketing_consent' => '1']);
+
+        return $flag;
+    }
+
+    public function test_a_verified_my_tests_session_makes_the_creator_the_verified_owner(): void
+    {
+        $verification = EmailVerification::create(['email' => 'alice@example.com', 'code' => '123456',
+            'ip_address' => '203.0.113.20', 'expires_at' => now()->addHour()]);
+        $verification->markAsVerified();
+
+        $this->assertTrue($this->capturedOwnerFlag([
+            'verified_email' => 'Alice@example.com', 'verified_token' => $verification->fresh()->session_token,
+            'verified_at' => now()->subHour(), 'verified_user_agent' => 'Symfony',
+        ]));
+    }
+
+    public function test_an_address_in_session_without_a_valid_verification_is_not_the_owner(): void
+    {
+        // Session de plus de 12 h : plus propriétaire vérifié
+        $this->assertFalse($this->capturedOwnerFlag([
+            'verified_email' => 'alice@example.com', 'verified_token' => 'x',
+            'verified_at' => now()->subHours(13), 'verified_user_agent' => 'Symfony',
+        ]));
     }
 }

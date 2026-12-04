@@ -122,11 +122,11 @@ class MarketingConsentTest extends TestCase
         $this->actingAs($admin, 'admin')->get(route('admin.newsletter.index'))->assertOk()->assertSee('alice@example.com');
     }
 
-    private function createTestFor(string $email): void
+    private function createTestFor(string $email, bool $verifiedOwner = false): void
     {
         app(TestService::class)->createTest([
             'visitor_email' => $email, 'visitor_ip' => '198.51.100.7', 'audience_type' => 'b2c',
-            'language' => 'fr', 'marketing_consent' => true,
+            'language' => 'fr', 'marketing_consent' => true, 'verified_owner' => $verifiedOwner,
         ]);
     }
 
@@ -143,9 +143,7 @@ class MarketingConsentTest extends TestCase
     public function test_test_creation_from_the_verified_owner_session_consents_again(): void
     {
         MarketingConsent::record('alice@example.com', 'fr', '203.0.113.1')->update(['withdrawn_at' => now()]);
-        session(['verified_email' => 'Alice@Example.com', 'verified_at' => now()->subHour()]);
-
-        $this->createTestFor('alice@example.com');
+        $this->createTestFor('alice@example.com', verifiedOwner: true);
 
         $this->assertTrue(MarketingConsent::isActiveFor('alice@example.com'));
     }
