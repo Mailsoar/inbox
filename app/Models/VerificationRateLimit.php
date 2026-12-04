@@ -65,6 +65,10 @@ class VerificationRateLimit extends Model
         }
     }
 
+    /**
+     * Tests encore permis aujourd'hui pour cette adresse (`email`) ou IP (`ip`) ; 0 si la lecture
+     * échoue, le quota refuse alors au lieu de laisser passer (T-035).
+     */
     public static function getRemaining(string $type, string $identifier): int
     {
         try {

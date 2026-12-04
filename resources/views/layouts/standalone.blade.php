@@ -25,9 +25,11 @@
     @php
         // La page hôte ne reçoit nos messages que si son origine est autorisée
         // postMessage n'accepte qu'une origine exacte : une origine joker (https://*.exemple.com) ne
-        // peut pas servir de cible, on ne garde que les origines exactes (T-030)
+        // peut pas servir de cible, on ne garde que les origines exactes (T-030). Un / final est
+        // retiré : « https://site.fr/ » désigne la même origine (T-062)
         $standaloneParents = array_values(array_filter(
-            preg_split('/\s+/', trim((string) config('mailsoar.standalone.frame_ancestors')), -1, PREG_SPLIT_NO_EMPTY),
+            array_map(fn ($origin) => rtrim($origin, '/'),
+                preg_split('/\s+/', trim((string) config('mailsoar.standalone.frame_ancestors')), -1, PREG_SPLIT_NO_EMPTY)),
             fn ($origin) => ! str_contains($origin, '*') && preg_match('#^https?://[^/]+$#', $origin)
         ));
     @endphp

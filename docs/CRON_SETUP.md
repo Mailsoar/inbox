@@ -69,6 +69,8 @@ son filet de sécurité s'il est arrêté.
   - 02h00 : Suppression des tests expirés et purge des données personnelles expirées
   - 03h00 : Nettoyage des métriques
   - 04h00 : Purge des entrées expirées du cache fichier (`cache:prune-files`)
+  - 03h30 : Purge des jobs en échec de plus de 7 jours (`queue:prune-failed --hours=168`) : ils
+    gardent les données des jobs, dont l'adresse des retraits de consentement
   - 23h55 : Archivage des métriques
 
 ## Vérification

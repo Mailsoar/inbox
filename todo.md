@@ -47,41 +47,29 @@ créer une nouvelle inscription d'application (Entra ID, multi-tenant, IMAP.Acce
 offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`.
 - Verifier : `grep -c '^MICROSOFT_CLIENT_ID=.' /home/forge/inbox-dev.myaeda.com/.env` (0 = ouvert)
 
-## T-062 [NORMAL][qualité] Constats LOW et NIT de la revue r2 (2026-12-04), non traités
+## T-062 [NORMAL][rgpd] Trois décisions RGPD sur les consentements marketing, en attente
 
-Rapportés par la revue groupée des commits de951c1 à c40b3c9, vérifiés par les agents sur le code
-du 2026-12-04 :
-- Logique de verrou et `ownsTest()` dans `TestController` plutôt que dans un service.
-- Tests faibles : `SafeFetcherTest` (redirection, épinglage non testé hors réseau), reCAPTCHA valide
-  (n'affirme pas l'appel à Google), verrou (message et expiration des codes), callbacks OAuth à état
-  faux (aucune assertion sur la réponse).
-- NIT : `$normalizedEmail` calculé deux fois et replis de quota 10/50 divergents ;
-  `TrustedDevice.session_started_at` écrit mais plus lu ; `BimiAnalyzer` instancie `SafeFetcher`.
-- Docs : section « Sécurité » du README (sessions en base, soft delete : faux), CHANGELOG sans
-  entrée depuis 1.1.1, `CLAUDE.md` (règles de connexion admin), docblocks de `cancel()` et
-  `getRemaining()`.
-- Export CSV des inscrits : l'adresse qui commence par - + = @ est exportée préfixée d'une apostrophe.
-- `layouts/standalone.blade.php` : une origine avec `/` final est écartée sans message.
-- `renderTrack()` appelle `ownsTest()` à chaque affichage, même quand l'adresse n'est pas rendue.
-- Revue r3 (2026-12-04) : sous-requêtes `LOWER(tests.visitor_email)` de la liste des inscrits sans
-  index fonctionnel ; message reCAPTCHA en anglais
-  en dur ; `btn btn-primary` sur la page de désinscription ; consentements (retirés compris) sans
-  durée de conservation ; reprise des consentements : langue `fr` et date de création supposées,
-  source différente de celle envoyée à HubSpot ; `gdpr:erase` ne touche pas les compteurs par IP ;
-  garde « compte plus large » dupliquée dans
-  `AdminUserController` ; closures de redirection (→ `Route::permanentRedirect`) ; `CLAUDE.md` ne dit
-  pas comment reporter une migration dans le dump à la main ; CHANGELOG.
-- Revues r4-r5 (2026-12-04) : `gdpr:erase` supprime aussi un retrait de consentement (un test non
-  vérifié coché ensuite recrée un consentement) ; `jobs`/`failed_jobs` gardent l'adresse du job de
-  retrait, rien ne les purge ; un premier consentement peut être enregistré pour l'adresse d'un
-  autre (double opt-in ?) ; `HubSpotLeadService::contactIdFor` non testé ; le filet du garde-fou
-  refuse aussi `grep`, `gh --body`, `python3 -c` qui citent une commande artisan gardée.
-- Consentements antérieurs à `marketing_consents` dont les tests étaient déjà purgés : présents
-  seulement dans HubSpot, sans lien de désinscription dans « mes tests » (la désinscription HubSpot
-  reste possible : les listes filtrent sur `mailsoar_marketing_consent`).
-- Revue r7 : l'ancien `storage/logs/laravel.log` reste lu en repli par la page Logs et rien ne le
-  purge (4 entrées sans adresse sur dev, production non vérifiée) ; `verifiedAddress()` préfère
-  l'adresse de l'appareil de confiance à celle de la session vérifiée par code (sens prudent : peut
-  refuser à tort le statut de propriétaire vérifié, jamais l'accorder).
+Reste des constats LOW/NIT des revues r2 à r7 (2026-12-04), le reste étant corrigé ou décidé (voir
+plus bas). Ces trois points demandent une décision de l'utilisateur :
+- Durée de conservation des consentements (`marketing_consents`), retirés compris : aucune purge.
+  Piste : consentement actif gardé tant qu'il est actif ; retrait gardé N ans comme preuve et liste
+  d'opposition.
+- `gdpr:erase` supprime aussi un retrait de consentement : un test non vérifié coché ensuite
+  recrée un consentement pour l'adresse. Piste : garder la ligne de retrait (liste d'opposition).
+- Un premier consentement peut être enregistré pour l'adresse d'un autre (test non vérifié) :
+  faut-il un double opt-in ?
 
-- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
+Décidé le 2026-12-04, sans changement : logique de verrou et `ownsTest()` restent dans
+`TestController` (code revu en profondeur par les revues r21 à r28, un déplacement n'apporte rien) ;
+`BimiAnalyzer` reçoit `SafeFetcher` par injection, le `new` n'est qu'un repli ; l'apostrophe devant
+une cellule CSV qui commence par - + = @ est voulue (injection de formule) ; `renderTrack()` appelle
+`ownsTest()`, une lecture de session sans requête ; épinglage DNS de `SafeFetcher` non testable
+hors réseau, couvert par les cas d'IP interdites ; reprise des consentements (langue `fr`, date,
+source) acceptée telle quelle ; compteurs par IP hors `gdpr:erase` (non rattachés à l'adresse,
+purgés à 24 h) ; faux positifs du garde-fou sur `grep`, `gh --body`, `python3 -c` acceptés (sens
+prudent) ; consentements anciens présents seulement dans HubSpot (désinscription HubSpot possible) ;
+`verifiedAddress()` garde sa préférence prudente ; redirections 301 avec renommage de paramètre
+gardées en closures ; classes `btn btn-primary` de la page de désinscription conformes au CSS
+(`.btn` défini) ; index `LOWER(tests.visitor_email)` déjà créé par 2026_12_04_180000.
+
+- Verifier : manuel : l'item se ferme quand les trois décisions sont prises et appliquées

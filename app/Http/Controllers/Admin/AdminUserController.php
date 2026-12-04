@@ -56,8 +56,7 @@ class AdminUserController extends Controller
         }
 
         // manage_admins ne suffit pas à toucher un super-admin ni à en créer un (T-025)
-        if (! $currentAdmin->isSuperAdmin()
-            && ($admin->isSuperAdmin() || $request->input('role') === 'super_admin')) {
+        if (self::touchesSuperAdminWithout($currentAdmin, $admin, $request->input('role'))) {
             abort(403, 'Only a super admin can manage super admin accounts.');
         }
 
@@ -144,7 +143,7 @@ class AdminUserController extends Controller
             ], 403);
         }
 
-        if (! $currentAdmin->isSuperAdmin() && $admin->isSuperAdmin()) {
+        if (self::touchesSuperAdminWithout($currentAdmin, $admin)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Only a super admin can manage super admin accounts.',
@@ -194,5 +193,14 @@ class AdminUserController extends Controller
             'success' => true,
             'is_active' => $admin->is_active,
         ]);
+    }
+
+    /**
+     * Seul un super-admin touche un compte super-admin ou donne ce rôle (T-025) ; une seule garde
+     * pour la modification et l'activation (T-062).
+     */
+    private static function touchesSuperAdminWithout(AdminUser $current, AdminUser $target, mixed $newRole = null): bool
+    {
+        return ! $current->isSuperAdmin() && ($target->isSuperAdmin() || $newRole === 'super_admin');
     }
 }

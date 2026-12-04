@@ -58,4 +58,17 @@ class AdminLogsTest extends TestCase
             ->assertOk()
             ->assertDontSee('outside-marker');
     }
+
+    public function test_the_old_single_log_file_is_no_longer_read(): void
+    {
+        // Sans fichier quotidien, la page reste vide au lieu d'afficher l'ancien laravel.log (T-062),
+        // même pour une entrée du jour demandé
+        $today = now()->format('Y-m-d');
+        File::put($this->dir.'/logs/laravel.log', "[{$today} 10:00:00] local.ERROR: single-file-today\n");
+
+        $this->actingAs($this->admin(), 'admin')
+            ->get(route('admin.logs.index'))
+            ->assertOk()
+            ->assertDontSee('single-file-today');
+    }
 }

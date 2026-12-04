@@ -17,16 +17,15 @@ class LogsController extends Controller
 {
     private const MAX_BYTES = 5 * 1024 * 1024;
 
-    /** Le fichier du jour donné : quotidien d'abord, sinon l'ancien fichier unique. */
+    /**
+     * Le fichier quotidien du jour donné. L'ancien fichier unique `laravel.log` n'est plus lu : il
+     * mélangeait des jours périmés à la page du jour demandé (T-062).
+     */
     private function fileFor(string $date): ?string
     {
-        foreach ([storage_path("logs/laravel-{$date}.log"), storage_path('logs/laravel.log')] as $file) {
-            if (File::exists($file)) {
-                return $file;
-            }
-        }
+        $file = storage_path("logs/laravel-{$date}.log");
 
-        return null;
+        return File::exists($file) ? $file : null;
     }
 
     /** @var array<string, array<int, string>> fins de fichier déjà lues pendant la requête */

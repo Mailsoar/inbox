@@ -96,4 +96,13 @@ class AdminHardeningTest extends TestCase
             }
         }
     }
+
+    public function test_a_frame_ancestor_with_a_trailing_slash_is_kept(): void
+    {
+        // « https://site.fr/ » est la même origine : plus écartée sans message (T-062)
+        config(['mailsoar.standalone.frame_ancestors' => 'https://www.mailsoar.com/']);
+
+        $this->get(route('standalone.home'))->assertOk()
+            ->assertSee('["https:\/\/www.mailsoar.com"]', false);
+    }
 }

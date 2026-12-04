@@ -89,6 +89,7 @@ return [
         'resend_in' => 'Renvoyer dans :seconds secondes',
         'code_expires' => 'Le code expire dans :minutes minutes',
         'invalid_code' => 'Code invalide. Veuillez réessayer.',
+        'recaptcha_failed' => 'Vérification anti-robot échouée. Veuillez réessayer.',
         'code_locked' => 'Trop de codes incorrects : ce code n\'est plus valable. Demandez-en un nouveau.',
         'expired_code' => 'Ce code a expiré. Veuillez en demander un nouveau.',
         'too_many_attempts' => 'Trop de tentatives. Veuillez réessayer dans 24 heures.',

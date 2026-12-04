@@ -36,9 +36,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/test/create', [TestController::class, 'create'])->name('test.create');
 
 // Redirect /public/test to home page
-Route::get('/public/test', function () {
-    return redirect()->route('home');
-});
+Route::redirect('/public/test', '/');
 
 // Créer un nouveau test (POST)
 Route::post('/test', [TestController::class, 'store'])->name('test.store');

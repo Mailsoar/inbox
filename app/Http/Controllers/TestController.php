@@ -116,7 +116,7 @@ class TestController extends Controller
 
                     return response()->json([
                         'success' => false,
-                        'message' => 'Verification failed. Please try again.',
+                        'message' => __('messages.verification.recaptcha_failed'),
                         'error_code' => 'RECAPTCHA_FAILED',
                     ], 200);
                 }
@@ -206,8 +206,9 @@ class TestController extends Controller
             }
 
             // Le quota se compte sur l'adresse normalisée (alias + et points Gmail compris) et ne
-            // se consomme qu'une fois le test créé (T-035).
-            $normalizedEmail = EmailHelper::normalize($email);
+            // se consomme qu'une fois le test créé (T-035). Déjà calculée plus haut quand l'adresse
+            // était fournie (T-062).
+            $normalizedEmail ??= EmailHelper::normalize($email);
 
             try {
                 Log::info('[TEST_CREATE] Checking email accounts');
@@ -444,7 +445,8 @@ class TestController extends Controller
     }
 
     /**
-     * Cancel a test
+     * Annule un test en attente ou en cours. Réservé au navigateur qui l'a créé ou à l'adresse
+     * vérifiée qui le possède (ownsTest), et aux statuts pending / in_progress (T-027, T-028).
      */
     public function cancel(Request $request, $uniqueId)
     {
@@ -522,7 +524,7 @@ class TestController extends Controller
                 $token = $request->input('g-recaptcha-response');
                 $recaptchaResponse = is_string($token) && $token !== '' ? $this->verifyRecaptcha($token) : ['success' => false];
                 if (! $recaptchaResponse['success']) {
-                    return back()->withErrors(['recaptcha' => 'Verification failed. Please try again.']);
+                    return back()->withErrors(['recaptcha' => __('messages.verification.recaptcha_failed')]);
                 }
             }
 
@@ -725,7 +727,6 @@ class TestController extends Controller
                     'platform' => $platform,
                     'ip_address' => $request->ip(),
                     'last_used_at' => now(),
-                    'session_started_at' => now(), // Sauvegarder l'heure de début de session
                     'expires_at' => now()->addDays($expirationDays),
                 ]);
 

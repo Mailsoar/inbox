@@ -1969,10 +1969,10 @@ CREATE INDEX email_verifications_email_lower_index ON public.email_verifications
 
 
 --
--- Name: user_preferences_email_lower_index; Type: INDEX; Schema: public; Owner: -
+-- Name: user_preferences_email_lower_unique; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX user_preferences_email_lower_index ON public.user_preferences USING btree (lower((email)::text));
+CREATE UNIQUE INDEX user_preferences_email_lower_unique ON public.user_preferences USING btree (lower((email)::text));
 
 
 --
@@ -2051,12 +2051,6 @@ CREATE INDEX trusted_devices_trusted_devices_token_index ON public.trusted_devic
 
 CREATE UNIQUE INDEX trusted_devices_trusted_devices_token_unique ON public.trusted_devices USING btree (token);
 
-
---
--- Name: user_preferences_user_preferences_email_unique; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX user_preferences_user_preferences_email_unique ON public.user_preferences USING btree (email);
 
 
 --
@@ -2211,6 +2205,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 54	2026_12_04_160000_allow_social_placement_on_test_results	28
 55	2026_12_04_170000_add_check_error_to_test_email_accounts	29
 56	2026_12_04_180000_add_lower_email_and_created_at_indexes	30
+57	2026_12_04_190000_make_user_preferences_email_unique_case_insensitive	31
 \.
 
 
@@ -2218,7 +2213,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 56, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 57, true);
 
 
 --

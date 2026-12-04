@@ -33,6 +33,10 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
   migrations. Une base vide se monte depuis `database/schema/pgsql-schema.sql` (chargé par Laravel
   seulement si AUCUNE migration n'a tourné). Toute nouvelle migration doit être compatible PostgreSQL
   (pas de `->after()` MySQL qui compte) et son `down()` doit réellement défaire son `up()`.
+  Le dump se tient à jour **à la main** (`schema:dump` est interdit sur la base vivante) : dans le
+  même commit que la migration, y reporter son DDL (tables, colonnes, index, contraintes, au format
+  de `pg_dump` déjà présent), sa ligne dans `migrations` (id suivant, lot suivant) et le `setval` de
+  `migrations_id_seq`. La suite de tests charge ce dump : une erreur s'y voit tout de suite.
 - **Checkout partagé** : d'autres sessions peuvent travailler dans ce même arbre. Jamais de
   `git checkout/switch/restore`, `reset --hard`, `clean -f`, ni de `git stash` nu ; indexer par
   CHEMIN explicite (`git add <chemins>`, jamais `git add -A` : `storage/` est un lien symbolique Forge
@@ -43,7 +47,11 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
 Laravel 10, PHP 8.5, PostgreSQL. Pages publiques et iframe : Blade + Tailwind (Vite) ; admin :
 Bootstrap 5 et Font Awesome par CDN. Boîtes du panel : IMAP (`webklex/laravel-imap`, Outlook en
 IMAP XOAUTH2), API REST Gmail par le client HTTP de Laravel ; `microsoft/microsoft-graph` est installé mais
-inutilisé (2026-12-04). Connexion admin : Google OAuth seul (Socialite). HubSpot, alertes Slack.
+inutilisé (2026-12-04). Connexion admin : Google OAuth seul (Socialite). Refusée si le domaine de l'adresse ou le
+domaine Workspace (`hd`) n'est pas dans `services.google.allowed_domains`, ou si Google n'a pas
+vérifié l'adresse ; un compte `admin_users` désactivé n'est jamais réactivé par la connexion (sauf
+super-admin système) ; une première connexion crée un compte actif au rôle `viewer`.
+`allowed_emails` n'est lu nulle part. HubSpot, alertes Slack.
 Files : driver `database` ; démon `emails:watch`, planificateur en secours toutes les 5 minutes.
 Langues : `lang/en`, `lang/fr`. Docs : `docs/CRON_SETUP.md`, `README.md`.
 

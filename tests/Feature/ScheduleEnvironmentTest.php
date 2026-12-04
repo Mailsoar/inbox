@@ -79,4 +79,11 @@ class ScheduleEnvironmentTest extends TestCase
         $this->assertSame('C0A3W5GAECE', $production['slack_feedback']['alerts_channel_id']);
         $this->assertSame('https://inbox.mailsoar.com/oauth/gmail/callback', $production['gmail']['redirect']);
     }
+
+    public function test_failed_jobs_are_pruned_everywhere(): void
+    {
+        // failed_jobs garde l'adresse des retraits de consentement : purgé après 7 jours (T-062)
+        $this->assertStringContainsString('queue:prune-failed --hours=168', implode(' ', $this->commandsRunningIn('local')));
+        $this->assertStringContainsString('queue:prune-failed --hours=168', implode(' ', $this->commandsRunningIn('production')));
+    }
 }

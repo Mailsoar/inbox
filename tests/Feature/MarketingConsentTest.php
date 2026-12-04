@@ -10,6 +10,7 @@ use App\Models\Test;
 use App\Services\HubSpotLeadService;
 use App\Services\TestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -158,5 +159,29 @@ class MarketingConsentTest extends TestCase
         config(['services.hubspot.portal_id' => null]);
 
         $this->assertNull(app(HubSpotLeadService::class)->contactUrl('123'));
+    }
+
+    public function test_contact_id_for_finds_the_contact_by_email_or_returns_null(): void
+    {
+        // Utilisé par gdpr:erase pour retrouver un contact HubSpot sans test en base (T-062)
+        config(['services.hubspot.access_token' => 'token']);
+        Http::fake([
+            'api.hubapi.com/crm/v3/objects/contacts/alice%40example.com*' => Http::response(['id' => '987', 'properties' => []]),
+            'api.hubapi.com/crm/v3/objects/contacts/*' => Http::response([], 404),
+        ]);
+        $service = app(HubSpotLeadService::class);
+
+        $this->assertSame('987', $service->contactIdFor('alice@example.com'));
+        $this->assertNull($service->contactIdFor('nobody@example.com'));
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'idProperty=email'));
+    }
+
+    public function test_contact_id_for_does_nothing_without_hubspot(): void
+    {
+        config(['services.hubspot.access_token' => null]);
+        Http::fake();
+
+        $this->assertNull(app(HubSpotLeadService::class)->contactIdFor('alice@example.com'));
+        Http::assertNothingSent();
     }
 }

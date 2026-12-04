@@ -51,6 +51,22 @@ class PublicTestCreationTest extends TestCase
         $response = $this->createTest(['g-recaptcha-response' => 'token']);
 
         $this->assertNotSame('RECAPTCHA_FAILED', $response->json('error_code'));
+        // Le jeton a bien été vérifié auprès de Google avec la clé secrète (T-062)
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'recaptcha/api/siteverify')
+            && $request['response'] === 'token' && $request['secret'] === 'secret');
+    }
+
+    public function test_a_refused_recaptcha_answers_in_the_visitor_language(): void
+    {
+        // Message traduit, plus d'anglais en dur (T-062)
+        app()->setLocale('fr');
+        config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => 'site']);
+        Http::fake(['www.google.com/*' => Http::response(['success' => false])]);
+
+        $response = $this->createTest(['g-recaptcha-response' => 'token']);
+
+        $this->assertSame('RECAPTCHA_FAILED', $response->json('error_code'));
+        $this->assertSame(__('messages.verification.recaptcha_failed', [], 'fr'), $response->json('message'));
     }
 
     /** Une boîte active et un TestService simulé : la création réussit sans toucher aux boîtes. */

@@ -19,13 +19,11 @@ class TrustedDevice extends Model
         'platform',
         'ip_address',
         'last_used_at',
-        'session_started_at',
         'expires_at',
     ];
 
     protected $casts = [
         'last_used_at' => 'datetime',
-        'session_started_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
 

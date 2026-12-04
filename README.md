@@ -255,14 +255,18 @@ routes/
 
 ## Sécurité
 
-- ✅ Protection CSRF sur tous les formulaires
-- ✅ Rate limiting par email et IP
-- ✅ Soft delete pour préserver l'historique
-- ✅ OAuth2 pour l'authentification admin
-- ✅ Validation stricte des entrées
-- ✅ Supprimer un test supprime ses emails reçus (clé étrangère en cascade)
-- ✅ Sessions sécurisées en base de données
-- ✅ Tokens avec expiration automatique
+- Protection CSRF sur tous les formulaires ; reCAPTCHA obligatoire quand il est configuré.
+- Quotas de tests par adresse normalisée (alias `+` et points Gmail compris) et par IP ; codes
+  « mes tests » limités par adresse et IP, et par adresse toutes IP confondues.
+- Admin : connexion Google OAuth seule, compte Google Workspace d'un domaine autorisé
+  (`GOOGLE_ALLOWED_DOMAINS`) à l'adresse vérifiée ; un compte désactivé reste refusé ; une
+  première connexion donne le rôle `viewer`. Permissions par rôle, rôle super-admin réservé aux
+  super-admins.
+- Sessions en fichiers (`SESSION_DRIVER=file`), cookie `Secure` en production
+  (`SESSION_SECURE_COOKIE=true`) ; sessions « mes tests » bornées dans le temps et régénérées.
+- Supprimer un test supprime ses résultats (clé étrangère en cascade) ; seules les boîtes du panel
+  sont en soft delete.
+- Jetons OAuth des boîtes chiffrés en base, renouvelés avant expiration.
 
 ## État du projet
 

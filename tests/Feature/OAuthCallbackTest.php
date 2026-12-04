@@ -54,7 +54,10 @@ class OAuthCallbackTest extends TestCase
 
         $this->actingAs($this->admin(), 'admin')
             ->withSession(['oauth_state' => 'expected-state', 'oauth_provider' => 'gmail'])
-            ->get('/oauth/gmail/callback?code=abc&state=forged-state');
+            ->get('/oauth/gmail/callback?code=abc&state=forged-state')
+            // Refus expliqué à l'admin, retour à la liste des boîtes (T-062)
+            ->assertRedirect(route('admin.email-accounts.index'))
+            ->assertSessionHas('error');
 
         $this->assertSame(0, EmailAccount::count());
     }
@@ -64,7 +67,9 @@ class OAuthCallbackTest extends TestCase
         $this->fakeGmailUser();
 
         $this->actingAs($this->admin(), 'admin')
-            ->get('/oauth/gmail/callback?code=abc&state=anything');
+            ->get('/oauth/gmail/callback?code=abc&state=anything')
+            ->assertRedirect(route('admin.email-accounts.index'))
+            ->assertSessionHas('error');
 
         $this->assertSame(0, EmailAccount::count());
     }

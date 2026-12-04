@@ -70,6 +70,13 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/email-retest-disabled.log'));
 
+        // Jobs en échec (failed_jobs) gardés 7 jours : ils contiennent l'adresse des retraits de
+        // consentement et d'autres données de job (T-062)
+        $schedule->command('queue:prune-failed --hours=168')
+            ->dailyAt('03:30')
+            ->timezone('Europe/Paris')
+            ->appendOutputTo(storage_path('logs/queue-prune.log'));
+
         // Nettoyer les métriques anciennes une fois par jour à 3h du matin
         $schedule->command('metrics:clean')
             ->dailyAt('03:00')
