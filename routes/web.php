@@ -247,7 +247,7 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
         ->middleware('permission:manage_providers');
     Route::resource('antispam-systems', AntispamSystemController::class)
         ->names('admin.antispam-systems')
-        ->only(['index', 'show'])
+        ->only(['index'])
         ->middleware('permission:view_all');
     Route::post('antispam-systems/test-patterns', [AntispamSystemController::class, 'testPatterns'])
         ->name('admin.antispam-systems.test-patterns')
@@ -333,7 +333,7 @@ Route::prefix('admin')->middleware('admin.auth')->group(function () {
         ->middleware('permission:manage_providers');
     Route::resource('filter-rules', FilterRuleController::class)
         ->names('admin.filter-rules')
-        ->only(['index', 'show'])
+        ->only(['index'])
         ->middleware('permission:view_all');
     Route::patch('filter-rules/{filterRule}/toggle', [FilterRuleController::class, 'toggle'])
         ->name('admin.filter-rules.toggle')

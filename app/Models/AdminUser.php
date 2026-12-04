@@ -110,7 +110,15 @@ class AdminUser extends Authenticatable
      */
     protected function getRolePermissions(): array
     {
-        return match ($this->role) {
+        return static::permissionsForRole((string) $this->role);
+    }
+
+    /**
+     * Permissions données par un rôle, sans les permissions personnalisées.
+     */
+    public static function permissionsForRole(string $role): array
+    {
+        return match ($role) {
             'super_admin' => [
                 'view_all',
                 'manage_tests',
@@ -135,6 +143,20 @@ class AdminUser extends Authenticatable
             ],
             default => [],
         };
+    }
+
+    /**
+     * On ne donne que ce qu'on a : un rôle n'est attribuable que si l'éditeur détient déjà toutes
+     * ses permissions ; super_admin reste réservé aux super-admins (T-025).
+     */
+    public function canGrantRole(string $role): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        return $role !== 'super_admin'
+            && collect(static::permissionsForRole($role))->every(fn ($p) => $this->hasPermission($p));
     }
 
     /**

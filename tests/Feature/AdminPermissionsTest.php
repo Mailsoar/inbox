@@ -93,9 +93,11 @@ class AdminPermissionsTest extends TestCase
         $target = $this->admin('viewer', 'target@example.com');
 
         $this->actingAs($manager, 'admin')
-            ->put(route('admin.users.update', $target), ['role' => 'super_admin', 'is_active' => '1']);
+            ->put(route('admin.users.update', $target), ['role' => 'super_admin', 'is_active' => '1'])
+            ->assertForbidden();
         $this->actingAs($manager, 'admin')
-            ->put(route('admin.users.update', $manager), ['role' => 'super_admin', 'is_active' => '1']);
+            ->put(route('admin.users.update', $manager), ['role' => 'super_admin', 'is_active' => '1'])
+            ->assertForbidden();
 
         $this->assertSame('viewer', $target->fresh()->role);
         $this->assertSame('admin', $manager->fresh()->role);
@@ -127,9 +129,11 @@ class AdminPermissionsTest extends TestCase
         $this->admin('super_admin', 'super2@example.com');
 
         $this->actingAs($manager, 'admin')
-            ->put(route('admin.users.update', $super), ['role' => 'viewer', 'is_active' => '1']);
+            ->put(route('admin.users.update', $super), ['role' => 'viewer', 'is_active' => '1'])
+            ->assertForbidden();
         $this->actingAs($manager, 'admin')
-            ->post(route('admin.users.toggle-active', $super));
+            ->post(route('admin.users.toggle-active', $super))
+            ->assertForbidden();
 
         $this->assertSame('super_admin', $super->fresh()->role);
         $this->assertTrue($super->fresh()->is_active);
@@ -145,5 +149,72 @@ class AdminPermissionsTest extends TestCase
             ->assertRedirect(route('admin.users.index'));
 
         $this->assertSame('admin', $target->fresh()->role);
+    }
+
+    public function test_manage_admins_cannot_raise_a_role_above_its_own_permissions(): void
+    {
+        $manager = AdminUser::create([
+            'name' => 'Manager', 'email' => 'manager@example.com', 'role' => 'viewer',
+            'is_active' => true, 'permissions' => ['manage_admins'],
+        ]);
+        $target = $this->admin('viewer', 'target@example.com');
+
+        $this->actingAs($manager, 'admin')
+            ->put(route('admin.users.update', $manager), ['role' => 'admin', 'is_active' => '1'])
+            ->assertSessionHas('error');
+        $this->actingAs($manager, 'admin')
+            ->put(route('admin.users.update', $target), ['role' => 'admin', 'is_active' => '1'])
+            ->assertSessionHas('error');
+
+        $this->assertSame('viewer', $manager->fresh()->role);
+        $this->assertSame('viewer', $target->fresh()->role);
+    }
+
+    public function test_saving_keeps_permissions_the_editor_cannot_grant(): void
+    {
+        $manager = AdminUser::create([
+            'name' => 'Manager', 'email' => 'manager@example.com', 'role' => 'admin',
+            'is_active' => true, 'permissions' => ['manage_admins'],
+        ]);
+        $target = AdminUser::create([
+            'name' => 'Target', 'email' => 'target@example.com', 'role' => 'viewer',
+            'is_active' => true, 'permissions' => ['run_commands', 'view_logs'],
+        ]);
+
+        // Formulaire renvoyé sans run_commands (case que l'éditeur ne peut pas cocher) ni view_logs
+        $this->actingAs($manager, 'admin')
+            ->put(route('admin.users.update', $target), ['role' => 'viewer', 'is_active' => '1'])
+            ->assertRedirect(route('admin.users.index'));
+
+        $permissions = $target->fresh()->permissions;
+        $this->assertContains('run_commands', $permissions);   // hors de portée : conservée
+        $this->assertNotContains('view_logs', $permissions);   // à sa portée : retirée
+    }
+
+    public function test_read_only_pages_exist_for_a_viewer(): void
+    {
+        $viewer = $this->admin('viewer', 'viewer@example.com');
+
+        $this->actingAs($viewer, 'admin')->get(route('admin.antispam-systems.index'))
+            ->assertOk()
+            ->assertDontSee(route('admin.antispam-systems.create'));
+        $this->actingAs($viewer, 'admin')->get(route('admin.filter-rules.index'))
+            ->assertOk()
+            ->assertDontSee(route('admin.filter-rules.create'));
+        $this->assertFalse(Route::has('admin.filter-rules.show'));
+        $this->assertFalse(Route::has('admin.antispam-systems.show'));
+    }
+
+    public function test_pages_with_permission_gated_controls_render_for_a_super_admin(): void
+    {
+        $super = $this->admin('super_admin', 'super@example.com');
+        $other = $this->admin('viewer', 'other@example.com');
+
+        $this->actingAs($super, 'admin')->get(route('admin.dashboard'))->assertOk();
+        $this->actingAs($super, 'admin')->get(route('admin.filter-rules.index'))
+            ->assertOk()->assertSee(route('admin.filter-rules.create'));
+        $this->actingAs($super, 'admin')->get(route('admin.antispam-systems.index'))
+            ->assertOk()->assertSee(route('admin.antispam-systems.create'));
+        $this->actingAs($super, 'admin')->get(route('admin.users.edit', $other))->assertOk();
     }
 }

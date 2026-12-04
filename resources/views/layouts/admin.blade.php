@@ -272,7 +272,7 @@
                         </a>
                         @endif
                         
-                        @if(auth('admin')->user() && auth('admin')->user()->hasPermission('manage_email_accounts'))
+                        @if(auth('admin')->user() && auth('admin')->user()->hasPermission('view_all'))
                         <a class="nav-link {{ request()->routeIs('admin.antispam-systems.*') ? 'active' : '' }}" 
                            href="{{ route('admin.antispam-systems.index') }}">
                             <i class="fas fa-shield-alt"></i>
@@ -288,7 +288,7 @@
                         </a>
                         @endif
                         
-                        @if(auth('admin')->user() && auth('admin')->user()->hasPermission('manage_providers'))
+                        @if(auth('admin')->user() && auth('admin')->user()->hasPermission('view_all'))
                         <a class="nav-link {{ request()->routeIs('admin.filter-rules.*') ? 'active' : '' }}" 
                            href="{{ route('admin.filter-rules.index') }}">
                             <i class="fas fa-filter"></i>
@@ -304,7 +304,7 @@
                         </a>
                         @endif
                         
-                        @if(auth('admin')->user() && auth('admin')->user()->isSuperAdmin())
+                        @if(auth('admin')->user() && auth('admin')->user()->hasPermission('manage_admins'))
                         <a class="nav-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}" 
                            href="{{ route('admin.users.index') }}">
                             <i class="fas fa-users-cog"></i>

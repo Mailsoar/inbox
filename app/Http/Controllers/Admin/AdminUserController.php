@@ -61,6 +61,12 @@ class AdminUserController extends Controller
             abort(403, 'Only a super admin can manage super admin accounts.');
         }
 
+        // Ni rôle plus large que ses propres permissions, pour soi comme pour un autre (T-025)
+        if (is_string($request->input('role')) && $request->input('role') !== $admin->role
+            && ! $currentAdmin->canGrantRole($request->input('role'))) {
+            return back()->with('error', 'You cannot give a role with permissions you do not have.');
+        }
+
         // Prevent self-demotion for super admins
         if ($admin->id === auth('admin')->id() &&
             $admin->role === 'super_admin' &&
@@ -100,11 +106,13 @@ class AdminUserController extends Controller
             'is_active' => $request->has('is_active'),
         ]);
 
-        // On ne donne que les permissions qu'on a soi-même (T-025)
-        $grantable = array_values(array_filter(
-            $validated['permissions'] ?? [],
-            fn (string $permission) => $currentAdmin->hasPermission($permission),
-        ));
+        // On ne donne ni ne retire que les permissions qu'on a soi-même : celles hors de portée de
+        // l'éditeur restent telles qu'un super-admin les a posées (T-025).
+        $inReach = fn (string $permission) => $currentAdmin->hasPermission($permission);
+        $grantable = array_values(array_unique(array_merge(
+            array_filter($validated['permissions'] ?? [], $inReach),
+            array_filter($admin->permissions ?? [], fn ($p) => ! $inReach($p)),
+        )));
 
         $admin->update([
             'role' => $validated['role'],

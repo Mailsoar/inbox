@@ -228,6 +228,7 @@
                                         @endif
                                     </td>
                                     <td>
+                                        @if(auth('admin')->user()->hasPermission('manage_email_accounts'))
                                         <div class="btn-group btn-group-sm" role="group">
                                             <button type="button" 
                                                     class="btn btn-outline-primary"
@@ -243,6 +244,7 @@
                                                 <i class="fas fa-edit"></i>
                                             </a>
                                         </div>
+                                        @endif
                                     </td>
                                 </tr>
                                 @endforeach

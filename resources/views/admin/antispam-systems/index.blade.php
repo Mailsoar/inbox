@@ -18,11 +18,14 @@
             <i class="fas fa-shield-alt text-muted me-2"></i>
             Systèmes anti-spam
         </h1>
+        @php $canEdit = auth('admin')->user()->hasPermission('manage_providers'); @endphp
+        @if($canEdit)
         <div>
             <a href="{{ route('admin.antispam-systems.create') }}" class="btn btn-primary">
                 <i class="fas fa-plus"></i> Nouveau système
             </a>
         </div>
+        @endif
     </div>
 
     @php
@@ -119,9 +122,11 @@
                 <div class="text-center py-5">
                     <i class="fas fa-shield-alt fa-3x text-muted mb-3"></i>
                     <p class="text-muted">Aucun système anti-spam configuré</p>
+                    @if($canEdit)
                     <a href="{{ route('admin.antispam-systems.create') }}" class="btn btn-primary">
                         <i class="fas fa-plus"></i> Ajouter le premier système
                     </a>
+                    @endif
                 </div>
             @else
                 <div class="table-responsive">
@@ -183,7 +188,7 @@
                                     <td>
                                         <div class="btn-group btn-group-sm" role="group">
                                             {{-- Test Patterns --}}
-                                            @if($patternCount > 0)
+                                            @if($canEdit && $patternCount > 0)
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-primary"
                                                     onclick="testPatterns({{ $system->id }})"
@@ -193,6 +198,7 @@
                                             </button>
                                             @endif
                                             
+                                            @if($canEdit)
                                             {{-- Edit --}}
                                             <a href="{{ route('admin.antispam-systems.edit', $system) }}" 
                                                class="btn btn-sm btn-outline-secondary"
@@ -223,6 +229,7 @@
                                                     </li>
                                                 </ul>
                                             </div>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>

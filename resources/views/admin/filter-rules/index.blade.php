@@ -18,11 +18,14 @@
             <i class="fas fa-filter text-muted me-2"></i>
             Règles de filtrage
         </h1>
+        @php $canEdit = auth('admin')->user()->hasPermission('manage_providers'); @endphp
+        @if($canEdit)
         <div>
             <a href="{{ route('admin.filter-rules.create') }}" class="btn btn-primary">
                 <i class="fas fa-plus"></i> Nouvelle règle
             </a>
         </div>
+        @endif
     </div>
 
     {{-- Stats Cards --}}
@@ -192,6 +195,9 @@
                                 <small>{{ $rule->description }}</small>
                             </td>
                             <td>
+                                @if(! $canEdit)
+                                    <span class="badge {{ $rule->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $rule->is_active ? 'Actif' : 'Inactif' }}</span>
+                                @else
                                 <form action="{{ route('admin.filter-rules.toggle', $rule) }}" method="POST" class="d-inline">
                                     @csrf
                                     @method('PATCH')
@@ -205,11 +211,13 @@
                                         @endif
                                     </button>
                                 </form>
+                                @endif
                             </td>
                             <td>
                                 <small>{{ $rule->created_at->format('d/m/Y H:i') }}</small>
                             </td>
                             <td>
+                                @if($canEdit)
                                 <div class="btn-group btn-group-sm" role="group">
                                     <a href="{{ route('admin.filter-rules.edit', $rule) }}" 
                                        class="btn btn-sm btn-outline-secondary"
@@ -232,6 +240,7 @@
                                         </button>
                                     </form>
                                 </div>
+                                @endif
                             </td>
                         </tr>
                         @empty
