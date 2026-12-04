@@ -519,7 +519,7 @@ class TestController extends Controller
             }
 
             // Un seul code valable à la fois : les précédents expirent (revue de 433f0e9)
-            EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->whereNull('verified_at')
+            EmailVerification::whereEmailIs($email)->whereNull('verified_at')
                 ->where('expires_at', '>', now())->update(['expires_at' => now()]);
 
             // Générer et envoyer le code
@@ -584,7 +584,7 @@ class TestController extends Controller
 
             // La casse de l'adresse ne compte nulle part : ni pour le verrou, ni pour la recherche,
             // ni pour l'expiration (revue de b655499)
-            $verification = EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
+            $verification = EmailVerification::whereEmailIs($email)
                 ->where('code', $request->input('code'))
                 ->where('verified_at', null)
                 ->latest()
@@ -595,7 +595,7 @@ class TestController extends Controller
                 \Log::warning('Code verification failed', ['ip' => $request->ip()]);
 
                 if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
-                    EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])
+                    EmailVerification::whereEmailIs($email)
                         ->whereNull('verified_at')
                         ->update(['expires_at' => now()]);
 
@@ -742,7 +742,7 @@ class TestController extends Controller
         $resetTime = VerificationRateLimit::resetsAt('email', $quotaIdentifier);
 
         // Récupérer les tests
-        $tests = Test::where('visitor_email', $email)
+        $tests = Test::whereEmailIs($email, 'visitor_email')
             ->where('created_at', '>=', now()->subDays(30))
             ->orderBy('created_at', 'desc')
             ->limit(50)
@@ -963,7 +963,7 @@ class TestController extends Controller
         // Révoquer un appareil coupe donc aussi la session qu'il a ouverte (T-026).
         if (str_starts_with($token, 'trusted_device_')) {
             $active = TrustedDevice::where('token', substr($token, strlen('trusted_device_')))
-                ->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $email)])
+                ->whereEmailIs($email)
                 ->active()
                 ->exists();
             if (! $active) {
@@ -974,7 +974,7 @@ class TestController extends Controller
         }
 
         // Sinon, vérifier dans la base de données
-        $verification = EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower((string) $email)])
+        $verification = EmailVerification::whereEmailIs($email)
             ->where('session_token', $token)
             ->whereNotNull('verified_at')
             ->first();
@@ -1010,7 +1010,7 @@ class TestController extends Controller
         app()->setLocale($language);
 
         // Récupérer les appareils de confiance
-        $devices = TrustedDevice::where('email', $email)
+        $devices = TrustedDevice::whereEmailIs($email)
             ->active()
             ->orderBy('last_used_at', 'desc')
             ->get();
@@ -1034,7 +1034,7 @@ class TestController extends Controller
         $email = session('verified_email');
 
         // Récupérer l'appareil
-        $device = TrustedDevice::where('email', $email)
+        $device = TrustedDevice::whereEmailIs($email)
             ->where('id', $deviceId)
             ->first();
 

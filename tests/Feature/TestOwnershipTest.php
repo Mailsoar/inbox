@@ -156,4 +156,15 @@ class TestOwnershipTest extends TestCase
 
         $this->get(route('test.my-tests-authenticated'))->assertRedirect(route('test.request-access'));
     }
+
+    public function test_my_tests_lists_a_test_whatever_the_case_of_its_address(): void
+    {
+        $test = $this->makeTest();
+        $test->update(['visitor_email' => 'Alice@Example.com']);
+
+        $this->withSession($this->verifiedSession(now()->subHour()))
+            ->get(route('test.my-tests-authenticated'))
+            ->assertOk()
+            ->assertSee('MS-ABC123');
+    }
 }

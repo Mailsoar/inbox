@@ -206,7 +206,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
   false and the basis to legitimate interest (the HubSpot subscription status is NOT touched: T-033).
   Also sent: spam rate, score, sending domain, public report URL and admin URL.
 - **Slack** (`SpamAlertService`): masked address (`a***@domain`), consent read from `marketing_consents`.
-- **Google reCAPTCHA** (`TestController.php:870`): visitor token and IP context to Google.
+- **Google reCAPTCHA** (`TestController::recaptchaRequired` and its caller in `store`): visitor token and IP context to Google.
 - **Gmail API / Microsoft Graph / IMAP**: received emails are read from MailSoar's seed mailboxes;
   the content stays in the providers' mailboxes after processing — ask whether a change deletes or
   keeps them.
@@ -218,9 +218,9 @@ respect a "no" consent.
 ## Checklist — consent
 
 1. The checkbox is optional and unticked by default: `'marketing_consent' => 'nullable|boolean'`
-   and `$request->boolean('marketing_consent')` (`TestController.php:161,228`); column default false.
+   and `$request->boolean('marketing_consent')` (`TestController::store`); column default false.
 2. `marketing_consent_at` must be set when, and only when, consent is true — check every writer
-   (`grep -rn marketing_consent app/`), including `Test::$fillable` (`app/Models/Test.php:31-32`)
+   (`grep -rn marketing_consent app/`), including `Test::$fillable` (`App\Models\Test`)
    which lets any `create()` set it.
 3. Proof of consent lives in `marketing_consents` (text, language, date, IP, source, withdrawal),
    outside the 7-day purge of `tests`; the newsletter list and CSV export, the HubSpot sync and
@@ -234,18 +234,20 @@ respect a "no" consent.
 
 ## Checklist — retention and erasure
 
-Scheduled in `app/Console/Kernel.php:54-69` (Europe/Paris):
+Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 
 - `tests:clean --force` daily 02:00 (`CleanOldTestsCommand`): deletes tests with
   `created_at < now - config('mailsoar.test_retention_days', 7)`, their `test_results` and
-  `test_email_accounts` rows (`:97-108`); calls `metrics:archive` first. It does NOT use
-  `tests.expires_at`, although that column is set on creation (`Test.php:61`, `TestService.php:38`).
+  `test_email_accounts` rows (deleted by batch; the `test_id` foreign key cascades for any other deletion), then purges
+  expired personal data (`purgePersonalData`: codes, devices, quota rows, orphan preferences); calls
+  `metrics:archive` first. It does NOT use
+  `tests.expires_at`, although that column is set on creation (`TestService::createTest`).
 - `metrics:archive` daily 23:55 (`ArchiveTestMetricsCommand`): aggregates into
   `test_metrics_history`, including a unique-visitor count — check that no per-person value
   (email, IP, domain list) is copied into the archive, which is never purged.
 - `metrics:clean` daily 03:00 (`CleanOldMetricsCommand`, `--days=30`): `email_processing_metrics`
   and failure rows.
-- `config('mailsoar.email_retention_days')` (`config/mailsoar.php:18`) is read nowhere in `app/`:
+- `config('mailsoar.email_retention_days')` (`config/mailsoar.php`) is read nowhere in `app/`:
   a change that "relies on the 30-day email retention" relies on nothing.
 - `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
   finished `verification_rate_limits` and `user_preferences` with no test or device left. NOT purged:
@@ -257,19 +259,18 @@ Scheduled in `app/Console/Kernel.php:54-69` (Europe/Paris):
 
 ## Checklist — logs
 
-`laravel.log` is a single growing file shown to admins (`LogsController.php:14`). On 2026-12-04 it
-receives, among others: the tester email and IP on every test creation (`TestController.php:81-84`),
-the email + submitted code + all pending codes on a failed verification (`:636-656`), the admin's
-Google email on each login (`GoogleAuthController.php:35-40`), `request()->all()` and
-`session()->all()` in OAuth callbacks (`OAuthController.php:50-55,207-212`), and every admin
-request's session id (`AdminAuthenticate.php:13`). Flag a new log line that adds an email, IP,
-email subject/body or header to a log, unless it is needed and masked; prefer the test's
-`unique_id` as the correlation key.
+Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day, kept 7 days, shown to
+admins on the « Logs » page (`Admin\LogsController`). After the 2026-12-04 clean-up the logs keep:
+the IP on code verification attempts (`TestController::verifyCode`), the email domain on refused
+Google logins and the admin's email when a role is assigned (`GoogleAuthController`), the expected
+and returned addresses on an OAuth re-authentication mismatch (`Admin\OAuthController`). Flag a new
+log line that adds an email, IP, email subject/body or header to a log, unless it is needed and
+masked; prefer the test's `unique_id` as the correlation key.
 
 ## Checklist — received email contents
 
 - `raw_email` and `raw_headers` are stored in full; `body_preview` is cut to 500 chars in
-  `EmailProcessingOrchestrator.php:257` but NOT in `TestResultProcessor.php:42`. A new consumer
+  `EmailProcessingOrchestrator` but NOT in `TestResultProcessor`. A new consumer
   of these columns (view, export, HubSpot, Slack, AI, log) is a new processing purpose.
 - Public pages show results to anyone holding the test id: check that a change does not expose
   contents (`subject`, `from_email`, body) on `/MS-…`, `/standalone/MS-…` or
@@ -283,7 +284,7 @@ email subject/body or header to a log, unless it is needed and masked; prefer th
 - No encryption of personal data columns; only mailbox credentials are encrypted
   (`EmailAccount` writers).
 - The privacy policy is external: the public layout links `https://www.mailsoar.com/privacy-policy/`
-  (`resources/views/layouts/public.blade.php:96`). The checkbox text is
-  `__('messages.home.marketing_consent')` (`lang/fr/messages.php:20`, `lang/en/messages.php:20`) and
+  (`resources/views/layouts/public.blade.php`). The checkbox text is
+  `__('messages.home.marketing_consent')` (`lang/fr/messages.php`, `lang/en/messages.php`) and
   promises "Désinscription à tout moment" / "Unsubscribe anytime" — while the app itself has no
   unsubscribe path (point 4 of the consent checklist): withdrawal happens in HubSpot or nowhere.
