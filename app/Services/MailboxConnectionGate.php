@@ -24,9 +24,10 @@ class MailboxConnectionGate
     /**
      * Identifiants refusés : jamais une limitation, même avec « too many » dans la réponse. Aucun
      * n'est contenu dans « Temporary authentication failure » (Dovecot, annuaire indisponible), qui
-     * reste une limitation par « [unavailable] ».
+     * reste une limitation par « [unavailable] ». LOGINDISABLED n'en est pas : le serveur exige
+     * STARTTLS ou TLS, un réglage de chiffrement, pas des identifiants refusés (revue r36).
      */
-    private const AUTH_MARKERS = ['authenticationfailed', 'authentication failed', 'login fail', 'invalid credentials', 'logindisabled'];
+    private const AUTH_MARKERS = ['authenticationfailed', 'authentication failed', 'login fail', 'invalid credentials'];
 
     /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
     private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota', 'try again later'];
@@ -133,8 +134,9 @@ class MailboxConnectionGate
      */
     public function backOffAfterFailure(EmailAccount $account, MailboxUnavailableException $e): bool
     {
-        // Un refus IMAP (« NO [AUTHENTICATIONFAILED] … ») arrive sans authFailure : webklex ne le
-        // range pas en AuthFailedException ; reconnu au texte, il met la boîte en pause (revue r34)
+        // MailboxUnavailableException::from marque déjà authFailure pour un refus reconnu au texte ;
+        // la vérification et le retest construisent l'exception depuis un message : le texte compte
+        // aussi ici (revues r34, r36)
         if (! $e->authFailure && ! self::isAuthRefusal($e->getMessage()) && ! self::isThrottle($e->getMessage())) {
             return false;
         }

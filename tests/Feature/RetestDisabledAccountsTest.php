@@ -225,6 +225,8 @@ class RetestDisabledAccountsTest extends TestCase
         // Identifiants refusés malgré « too many » ; panne passagère de l'annuaire Dovecot (revue r33)
         $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Too many login failures'));
         $this->assertTrue(MailboxConnectionGate::isThrottle('NO [UNAVAILABLE] Temporary authentication failure.'));
+        // Réglage de chiffrement, pas des identifiants refusés (revue r36)
+        $this->assertFalse(MailboxConnectionGate::isAuthRefusal('* CAPABILITY IMAP4rev1 LOGINDISABLED STARTTLS'));
     }
 
     public function test_throttled_retests_are_not_counted_and_keep_the_real_reason(): void
