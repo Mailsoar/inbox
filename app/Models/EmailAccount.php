@@ -40,6 +40,13 @@ class EmailAccount extends Model
     {
         Cache::forget($this->retestFailuresKey());
         Cache::forget($this->retestReactivationsKey());
+        Cache::forget($this->retestThrottledKey());
+    }
+
+    /** Retests limités par le fournisseur d'affilée. */
+    public function retestThrottledKey(): string
+    {
+        return "retest-disabled:throttled:{$this->id}";
     }
 
     /** Retests ratés d'affilée depuis la dernière désactivation (email:retest-disabled). */

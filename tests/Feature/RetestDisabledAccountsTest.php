@@ -281,4 +281,35 @@ class RetestDisabledAccountsTest extends TestCase
         $this->assertNull(Cache::get($account->retestFailuresKey()));
         $this->assertNull(Cache::get($account->retestReactivationsKey()));
     }
+
+    public function test_a_login_lockout_is_an_ordinary_failure_not_a_throttle(): void
+    {
+        // « Too many login failures » vient d'identifiants refusés : compté, abandon au 7e (revue r32)
+        $account = $this->disabledAccount();
+        $this->connection(['success' => false, 'message' => 'AUTHENTICATIONFAILED Too many login failures']);
+
+        foreach (range(1, 8) as $day) {
+            $this->artisan('email:retest-disabled');
+            $this->travel(1)->days();
+        }
+
+        $this->assertStringStartsWith('Retest stopped: AUTHENTICATIONFAILED', $account->fresh()->disabled_reason);
+    }
+
+    public function test_a_box_throttled_for_thirty_days_is_given_up_with_the_last_answer_shown(): void
+    {
+        $account = $this->disabledAccount();
+        $this->connection(['success' => false, 'message' => 'NO [UNAVAILABLE] Please try again later']);
+
+        $this->artisan('email:retest-disabled');
+        $this->assertSame('NO [UNAVAILABLE] Please try again later', $account->fresh()->connection_error);
+        foreach (range(2, 30) as $day) {
+            $this->travel(1)->days();
+            $this->artisan('email:retest-disabled');
+        }
+
+        $this->assertSame(30, $this->connections);
+        $this->assertStringStartsWith('Retest stopped: throttled by the provider on 30 retests', $account->fresh()->disabled_reason);
+        $this->assertCount(1, $this->slackTexts());
+    }
 }

@@ -25,8 +25,10 @@ use Illuminate\Support\Facades\Cache;
  *   nouvelle coupure en moins de STABLE_DAYS jours, le succès suivant devient un abandon au lieu
  *   d'une boucle d'alertes. Une coupure qui arrive STABLE_DAYS jours ou plus après la réactivation
  *   remet ce compte à zéro.
- * - Limitation du fournisseur : pause, rien n'est compté ni réécrit (la vérification ne
- *   désactive jamais une boîte pour une limitation) (revue r31).
+ * - Limitation du fournisseur : pause, le motif de la coupure n'est pas réécrit et le retest raté
+ *   n'est pas compté (revue r31) ; après MAX_THROTTLED_RETESTS limitations d'affilée, abandon
+ *   annoncé. Une réponse qui parle aussi d'authentification (« Too many login failures ») est un
+ *   échec ordinaire, pas une limitation (revue r32).
  * L'abandon suit toujours un vrai test. L'état du retest est dans le cache (clés du modèle) ; toute
  * réactivation l'efface (EmailAccount::booted), sauf le compte de réactivations, que le retest
  * réécrit après la sienne (revues r29, r30).
@@ -43,6 +45,11 @@ class RetestDisabledAccountsCommand extends Command
     private const MAX_REACTIVATIONS = 3;
 
     private const STABLE_DAYS = 7;
+
+    private const MAX_THROTTLED_RETESTS = 30;
+
+    /** Une limitation qui parle d'authentification vient d'identifiants refusés (revue r32). */
+    private const AUTH_MARKERS = ['authenticat', 'login fail', 'invalid credentials', 'password', 'logindisabled'];
 
     protected $signature = 'email:retest-disabled';
 
@@ -79,9 +86,8 @@ class RetestDisabledAccountsCommand extends Command
 
             if ($connected) {
                 $this->connectedAgain($account);
-            } elseif (MailboxConnectionGate::isThrottle($error)) {
-                $gate->backOffAfterFailure($account, new MailboxUnavailableException($error));
-                $this->info("Throttled, retried tomorrow: {$account->email}");
+            } elseif (MailboxConnectionGate::isThrottle($error) && ! self::mentionsAuthentication($error)) {
+                $this->throttled($account, $gate, $error);
             } else {
                 $this->stillFailing($account, $error);
             }
@@ -123,6 +129,34 @@ class RetestDisabledAccountsCommand extends Command
         $this->notifySlack(":white_check_mark: Mailbox reactivated after a successful retest: {$account->email} (".$this->providerName($account).')');
     }
 
+    private static function mentionsAuthentication(string $error): bool
+    {
+        $error = strtolower($error);
+        foreach (self::AUTH_MARKERS as $marker) {
+            if (str_contains($error, $marker)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function throttled(EmailAccount $account, MailboxConnectionGate $gate, string $error): void
+    {
+        $gate->backOffAfterFailure($account, new MailboxUnavailableException($error));
+        // L'admin voit la dernière réponse ; le motif de la coupure reste le vrai
+        $account->forceFill(['connection_error' => substr($error, 0, 500), 'last_connection_check' => now()])->save();
+
+        $throttled = (int) Cache::get($account->retestThrottledKey(), 0) + 1;
+        if ($throttled >= self::MAX_THROTTLED_RETESTS) {
+            $this->giveUp($account, "throttled by the provider on {$throttled} retests in a row: ".$error);
+
+            return;
+        }
+        Cache::forever($account->retestThrottledKey(), $throttled);
+        $this->info("Throttled ({$throttled}/".self::MAX_THROTTLED_RETESTS."), retried tomorrow: {$account->email}");
+    }
+
     private function stillFailing(EmailAccount $account, string $error): void
     {
         $account->forceFill([
@@ -131,6 +165,7 @@ class RetestDisabledAccountsCommand extends Command
             'disabled_reason' => self::REASON_PREFIX.': '.substr($error, 0, 200),
         ])->save();
 
+        Cache::forget($account->retestThrottledKey());
         $failures = (int) Cache::get($account->retestFailuresKey(), 0) + 1;
         if ($failures >= self::MAX_FAILED_RETESTS) {
             $this->giveUp($account, $error);
