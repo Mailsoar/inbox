@@ -220,4 +220,17 @@ class PublicTestCreationTest extends TestCase
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
             && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'column "visitor_ip"'));
     }
+
+    public function test_an_invalid_ip_value_is_masked_in_the_failure_log(): void
+    {
+        Log::spy();
+        $pdo = new \PDOException('SQLSTATE[22P02]: Invalid text representation');
+        $pdo->errorInfo = ['22P02', 7, 'ERROR:  invalid input syntax for type inet: "198.51.100.7x"'];
+        $this->successfulCreation(new QueryException('pgsql', 'insert into tests values (?)', ['198.51.100.7x'], $pdo));
+
+        $this->createTest()->assertJson(['success' => false]);
+
+        Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
+            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'type inet'));
+    }
 }

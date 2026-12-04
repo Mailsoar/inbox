@@ -260,7 +260,8 @@ while IFS=$'\t' read -r bypass dir c; do
     # Répertoire inconnu (`?` : `cd "$X"`, `cd -`…) : refusé, on ne peut pas vérifier (revue r16).
     # Jetons lus sans glob (`read -ra`), seulement pour un lancement de tests ; phpunit/pest appelés
     # par leur chemin comptent comme artisan.
-    # Limite connue : un chemin entre guillemets contenant une espace est découpé par cmdsplit.
+    # Limite connue : cmdsplit rend la commande sans ses guillemets, et `read -ra` coupe alors un
+    # chemin contenant une espace ; ce checkout-là n'est pas vérifié et le lancement passe.
     cached_config=0
     if (( test_run )); then
         if [[ "$dir" == "?" ]]; then

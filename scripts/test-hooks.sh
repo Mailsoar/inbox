@@ -84,6 +84,8 @@ expect "guard refuses a test run in a directory it cannot read" 2 "$(guard 'cd "
 expect "guard refuses another checkout's phpunit with a cached config" 2 "$(guard "$OTHER/vendor/bin/phpunit tests/Unit")"
 expect "guard allows a test run after a cd it can read" 0 "$(guard "cd $SB && php artisan test")"
 expect "guard refuses another checkout's paratest with a cached config" 2 "$(guard "$OTHER/vendor/bin/paratest")"
+expect "guard refuses another checkout's phpunit binary with a cached config" 2 "$(guard "php $OTHER/vendor/phpunit/phpunit/phpunit")"
+expect "guard allows pint in a checkout with a cached config" 0 "$(guard "$OTHER/vendor/bin/pint --test")"
 unreadable_out=$(jq -n --arg d "$REPO" '{tool_input:{command:"cd \"$X\" && php artisan test"},cwd:$d,session_id:"s1",tool_use_id:"u1"}' \
     | bash "$REPO/.claude/hooks/pre-bash-guard.sh" 2>&1 >/dev/null; true)
 expect "the unreadable-directory refusal names its own remedy" 0 "$(grep -q 'Write the directory literally' <<<"$unreadable_out" && ! grep -q 'cached config ignores' <<<"$unreadable_out"; echo $?)"

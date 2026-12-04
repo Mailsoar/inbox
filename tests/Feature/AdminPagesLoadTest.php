@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\TestAdminController;
 use App\Models\AdminUser;
 use App\Models\EmailAccount;
 use App\Models\Test;
@@ -226,7 +227,12 @@ class AdminPagesLoadTest extends TestCase
         // Terminé entre l'affichage de la liste et le clic (revue r17)
         $test->forceFill(['status' => 'completed'])->save();
 
-        $this->actingAs($this->admin(), 'admin')->patch(route('admin.tests.cancel', $stale))->assertSessionHas('error');
+        // Contrôleur appelé avec le modèle périmé : la liaison de route relirait le statut et
+        // s'arrêterait avant le verrou (revue r18)
+        $this->actingAs($this->admin(), 'admin');
+        $response = app(TestAdminController::class)->cancel($stale);
+
+        $this->assertStringContainsString('vient de se terminer', $response->getSession()->get('error'));
 
         $this->assertSame('completed', $test->fresh()->status);
     }
