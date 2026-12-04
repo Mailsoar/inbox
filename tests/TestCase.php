@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Services\EmailServices\ImapConnections;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
@@ -50,5 +51,18 @@ abstract class TestCase extends BaseTestCase
         }
 
         return $app;
+    }
+
+    /** Aucune session IMAP réelle pendant les tests : un faux client doit être injecté (revue r12). */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ImapConnections::resolveUsing(fn () => throw new RuntimeException('Connexion IMAP réelle interdite pendant les tests'));
+    }
+
+    protected function tearDown(): void
+    {
+        ImapConnections::resolveUsing(null);
+        parent::tearDown();
     }
 }

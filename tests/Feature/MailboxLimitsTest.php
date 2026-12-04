@@ -90,18 +90,47 @@ class MailboxLimitsTest extends TestCase
         $this->assertSame(0, $this->searches);
     }
 
-    public function test_the_hourly_connection_limit_of_the_provider_is_applied(): void
+    public function test_the_hourly_cap_spreads_the_checks_over_the_hour(): void
     {
+        $this->travelTo(now()->startOfHour()->addMinute());
         $this->pendingTest();
         $this->service();
 
-        for ($i = 0; $i < 5; $i++) {
+        // Plafond de 3 par heure : un relevé toutes les 20 minutes au plus, pas trois d'affilée
+        foreach ([0, 1, 21, 22] as $minute) {
+            $this->travelTo(now()->startOfHour()->addMinutes($minute + 1));
             DB::table('test_email_accounts')->update(['last_checked_at' => null]);
             $this->runJob();
         }
 
-        $this->assertSame(3, $this->searches);
-        $this->assertSame(3, (int) DB::table('email_connection_tracking')->sum('connections_count'));
+        $this->assertSame(2, $this->searches);
+        $this->assertNull(DB::table('test_email_accounts')->value('check_error'));
+    }
+
+    public function test_a_spent_hourly_cap_is_recorded_on_the_test(): void
+    {
+        $this->travelTo(now()->startOfHour()->addMinutes(50));
+        $this->pendingTest();
+        $this->service();
+        DB::table('email_connection_tracking')->insert([
+            'email_account_id' => $this->account->id, 'hour_started_at' => now()->startOfHour(),
+            'connections_count' => 3, 'last_connection_at' => now()->subMinutes(30), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->runJob();
+
+        $this->assertSame(0, $this->searches);
+        $this->assertStringContainsString('plafond horaire', (string) DB::table('test_email_accounts')->value('check_error'));
+    }
+
+    public function test_a_gmail_daily_quota_pauses_the_box(): void
+    {
+        $this->pendingTest();
+        $this->service(new MailboxUnavailableException('API Gmail : HTTP 403 (dailylimitexceeded)'));
+
+        $this->runJob();
+
+        $this->assertNotNull($this->account->fresh()->backoff_until);
     }
 
     public function test_a_provider_throttle_pauses_the_box(): void
@@ -130,5 +159,23 @@ class MailboxLimitsTest extends TestCase
 
         $this->artisan('email:check-connections');
         $this->assertFalse($this->account->fresh()->is_active);
+    }
+
+    public function test_the_connection_check_leaves_a_paused_box_alone_and_a_throttle_never_disables(): void
+    {
+        Mail::fake();
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->service(connection: ['status' => false, 'error' => '[LIMIT] too many connections']);
+
+        $this->account->forceFill(['backoff_until' => now()->addMinutes(30)])->save();
+        $before = $this->account->fresh()->connection_status;
+        $this->artisan('email:check-connections');
+        $this->assertSame($before, $this->account->fresh()->connection_status);
+
+        $this->account->forceFill(['backoff_until' => null])->save();
+        foreach (range(1, 4) as $run) {
+            $this->artisan('email:check-connections');
+        }
+        $this->assertTrue($this->account->fresh()->is_active);
     }
 }

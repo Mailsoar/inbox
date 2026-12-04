@@ -207,12 +207,12 @@ These are the places where "add it next to the existing code" silently creates a
    `default_folder_mappings` block of `config/mailsoar.php`. A placement change has no single home
    today: the verdict is REFACTOR-FIRST unless the plan names the one live path and why the others
    do not matter.
-2. **Authentication-header parsing (SPF/DKIM/DMARC results)** — `parseEmailAuthentication` in
-   `app/Jobs/ProcessEmailAddressJob.php:384` and `app/Services/OptimizedEmailCheckService.php:662`
-   have already diverged (the job whitelists SPF values against the DB enum, the service does not);
-   `parseEmailSize` is copied too (`:474` / `:728`). `app/Services/EmailAuthenticationParser.php` exists
-   and both import it. The canonical home is that parser.
-3. **Test status transitions.** `timeout` is written by `OptimizedEmailCheckService.php:647`,
+2. **Authentication-header parsing (SPF/DKIM/DMARC results)** — the live path uses
+   `EmailAuthenticationParser::verdicts` (receiver's topmost Authentication-Results, comments
+   stripped, DKIM aligned via `DmarcAnalyzer::organizationalDomain`). The instance parser methods
+   (`parseAuthentication`, `parseSPF`…) remain for dead or admin callers: a new rule goes in
+   `verdicts`, not in a copy.
+3. **Test status transitions.** `timeout` is written by `OptimizedEmailCheckService::checkAndMarkTimeouts`,
    `ProcessEmailAddressJob.php:169`, `ProcessEmailsCommand.php:207` and `FixTestStatus.php:72`;
    `completed` on the live path by `Test::syncReceivedAndComplete` (job and scheduler pass), and by
    dead or manual writers: `Test::updateProgress`, `EmailProcessingOrchestrator`, `TestResultProcessor`.

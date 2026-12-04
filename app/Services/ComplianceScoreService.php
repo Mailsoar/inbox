@@ -266,7 +266,7 @@ class ComplianceScoreService
 
             // Publié, mais toutes les boîtes ont rapporté un échec : l'enregistrement ne couvre pas
             // cet envoi, la recommandation reste (T-038). BIMI n'a pas de verdict fiable en en-tête.
-            if ($reco['key'] !== 'bimi' && $reco['status'] === 'fail') {
+            if ($reco['key'] !== 'bimi' && $reco['status'] === 'fail' && ($reco['failed'] ?? 0) > 0) {
                 return true;
             }
 
@@ -295,6 +295,9 @@ class ComplianceScoreService
             'ratio' => $ratio,
             'passed' => $passed,
             'total' => $values->count(),
+            // Échecs francs (pas none ni temperror) : seuls ils établissent qu'un enregistrement
+            // publié ne couvre pas l'envoi (revue r12)
+            'failed' => $values->filter(fn ($v) => in_array($v, ['fail', 'permerror'], true))->count(),
         ];
     }
 
@@ -312,6 +315,7 @@ class ComplianceScoreService
             'ratio' => $passed / $values->count(),
             'passed' => $passed,
             'total' => $values->count(),
+            'failed' => $values->filter(fn ($v) => $v === 'fail')->count(),
         ];
     }
 
@@ -481,6 +485,7 @@ class ComplianceScoreService
                 'key' => $key,
                 'priority' => $priority,
                 'status' => $checks[$key]['status'],
+                'failed' => $checks[$key]['failed'] ?? 0,
                 'title' => __("messages.recommendations.{$key}_title"),
                 'description' => __("messages.recommendations.{$key}_desc"),
             ];

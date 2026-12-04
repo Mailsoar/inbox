@@ -24,7 +24,11 @@ use App\Services\DomainAuthentication\SpfAnalyzer;
  */
 class SendingDomainAnalyzer
 {
-    /** Résolveur imposé par les tests ; sinon un résolveur neuf par analyse. */
+    /**
+     * Résolveur partagé par les analyseurs d'UNE analyse. Le conteneur en construit un neuf à chaque
+     * résolution de la classe (un par job) ; les tests passent le leur. Sans résolveur, un neuf par
+     * analyse.
+     */
     public function __construct(private ?DnsResolver $resolver = null) {}
 
     public function analyze(Test $test): array
@@ -54,7 +58,13 @@ class SendingDomainAnalyzer
             return ['domain' => null, 'analyzed_at' => now()->toIso8601String()];
         }
 
-        $spfDomain = $this->domainOf($this->headerValue($headers, 'Return-Path')) ?? $domain;
+        // SPF porte sur l'expéditeur d'enveloppe : Return-Path, sinon ce qu'en disent les verdicts du
+        // récepteur (smtp.mailfrom, envelope-from) ; le From n'est qu'un dernier recours, signalé
+        // (extrait d'en-têtes ou Return-Path <>, revue r12)
+        $envelopeDomain = $this->domainOf($this->headerValue($headers, 'Return-Path'))
+            ?? (preg_match('/smtp\.mailfrom=(?:[^\s;@]*@)?([A-Za-z0-9.-]+)/i', $headers, $m) ? strtolower(rtrim($m[1], '.')) : null)
+            ?? $this->domainOf(preg_match('/envelope-from=["<]?([^\s;">]+)/i', $headers, $m) ? $m[1] : null);
+        $spfDomain = $envelopeDomain ?? $domain;
 
         // Un résolveur partagé : les mêmes hôtes reviennent d'un analyseur à l'autre.
         $dns = $this->resolver ?? new DnsResolver;
@@ -67,13 +77,19 @@ class SendingDomainAnalyzer
         // Une requête DNS en échec n'établit pas l'absence d'un enregistrement
         if ($dns->failedLookups() !== []) {
             $spf = $this->unavailableIfFailed($spf, 'spf_missing', [$spfDomain], $dns);
-            $dmarc = $this->unavailableIfFailed($dmarc, 'dmarc_missing', ['_dmarc.'.$domain], $dns);
+            $dmarc = $this->unavailableIfFailed($dmarc, 'dmarc_missing',
+                ['_dmarc.'.$domain, '_dmarc.'.DmarcAnalyzer::organizationalDomain($domain)], $dns);
+            // Clé DKIM introuvable parce que la requête a échoué : pas une clé absente (revue r12)
+            $keyHosts = collect($dkim['findings'] ?? [])->where('code', 'dkim_key_missing')
+                ->map(fn ($f) => ($f['params']['selector'] ?? '').'._domainkey.'.($f['params']['domain'] ?? ''))->all();
+            $dkim = $this->unavailableIfFailed($dkim, 'dkim_key_missing', $keyHosts, $dns);
         }
 
         return [
             'domain' => $domain,
             'from_domain' => $fromDomain,
             'spf_domain' => $spfDomain,
+            'spf_domain_guessed' => $envelopeDomain === null,
             'dns_failures' => $dns->failedLookups(),
             'spf' => $spf,
             'dkim' => $dkim,
@@ -112,6 +128,7 @@ class SendingDomainAnalyzer
     /** Remplace « enregistrement absent » par « DNS injoignable » quand la requête a échoué. */
     private function unavailableIfFailed(array $mechanism, string $missingCode, array $hosts, DnsResolver $dns): array
     {
+        $hosts = array_map(fn ($host) => rtrim(strtolower((string) $host), '.'), $hosts);
         if (array_intersect($hosts, $dns->failedLookups()) === []) {
             return $mechanism;
         }

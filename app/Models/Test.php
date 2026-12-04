@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class Test extends Model
@@ -79,25 +80,29 @@ class Test extends Model
      */
     public function syncReceivedAndComplete(): bool
     {
-        $received = $this->emailAccounts()->wherePivot('email_received', true)->count();
-        $waiting = $this->emailAccounts()
-            ->where('email_accounts.is_active', true)
-            ->wherePivot('email_received', false)
-            ->exists();
+        // Verrou pris AVANT les comptages, dans sa propre transaction (imbriquée dans celle du job) :
+        // deux jobs de boîtes différentes du même test se succèdent au lieu de compter chacun sans
+        // voir l'autre, et un test annulé pendant le relevé ne repasse pas « terminé » (revue r12)
+        return DB::transaction(function () {
+            $current = static::whereKey($this->getKey())->lockForUpdate()->value('status');
+            $this->status = $current;
+            $this->syncOriginalAttribute('status');
 
-        // Statut relu sous verrou : un test annulé pendant le relevé ne repasse pas « terminé »
-        $current = static::whereKey($this->getKey())->lockForUpdate()->value('status');
-        $this->status = $current;
-        $this->syncOriginalAttribute('status');
+            $received = $this->emailAccounts()->wherePivot('email_received', true)->count();
+            $waiting = $this->emailAccounts()
+                ->where('email_accounts.is_active', true)
+                ->wherePivot('email_received', false)
+                ->exists();
 
-        $this->received_emails = $received;
-        $done = ! $waiting && $received > 0 && in_array($current, ['pending', 'in_progress'], true);
-        if ($done) {
-            $this->status = 'completed';
-        }
-        $this->save();
+            $this->received_emails = $received;
+            $done = ! $waiting && $received > 0 && in_array($current, ['pending', 'in_progress'], true);
+            if ($done) {
+                $this->status = 'completed';
+            }
+            $this->save();
 
-        return $done;
+            return $done;
+        });
     }
 
     public function results(): HasMany

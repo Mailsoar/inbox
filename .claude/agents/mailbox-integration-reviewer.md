@@ -241,14 +241,19 @@ readable folder makes the whole account unavailable. `searchByUniqueId()` remain
 non-throwing single-test wrapper for other callers.
 
 **Backoff and tracking.** `App\Services\MailboxConnectionGate`, called by
-`ProcessEmailAddressJob::searchForAllTestIds` before each search: skips the account while
-`backoff_until` is in the future or when this hour's `email_connection_tracking` count reaches the
-provider's `max_connections_per_hour` (provider by `email_provider_id`, else by `provider` name),
-records one connection per search, and sets `backoff_until` (`connection_backoff_minutes`, default
-30) when a `MailboxUnavailableException` message matches a throttle pattern (`rate limit`,
-`[LIMIT]`, `too many`, `HTTP 429`, `throttl`, `[UNAVAILABLE]`). Gmail 429 and `rateLimitExceeded`
-are transient failures (`GmailService::api`). Other callers of the services (admin tools, commands)
-bypass the gate.
+`ProcessEmailAddressJob::searchForAllTestIds` before each search (`deferral()`): `backoff` while
+`backoff_until` is in the future, `cap` when this hour's `email_connection_tracking` count reaches
+the provider's `max_connections_per_hour`, `interval` while the last search is younger than
+3600/cap seconds (provider by `email_provider_id`, else by `provider` name). `backoff` and `cap`
+write `check_error` on the waiting pivots (the box then shows as unreachable), `interval` does not.
+It records one connection per search and sets `backoff_until` (`connection_backoff_minutes`,
+default 30) on an authentication failure or when the message matches a throttle pattern
+(`MailboxConnectionGate::isThrottle`: `rate limit`, `[LIMIT]`, `too many`, `HTTP 429`, `throttl`,
+`[UNAVAILABLE]`, `limitexceeded`, `quota`). `email:check-connections` skips boxes in backoff and
+never disables a box for a throttle. Other callers of the services (admin tools) bypass the gate.
+A lost session (webklex `RuntimeException`, `ConnectionFailedException`, client no longer
+connected) aborts the whole search. Tests cannot open a real IMAP session: `tests/TestCase`
+points `ImapConnections::resolveUsing` at a closure that throws.
 
 **Connection health.** `email:check-connections` every 20 min
 (`CheckEmailConnectionsCommand.php`): only `is_active` accounts (`:34`). On failure, an OAuth

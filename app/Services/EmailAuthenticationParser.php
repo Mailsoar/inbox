@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Services\DomainAuthentication\DmarcAnalyzer;
+
 class EmailAuthenticationParser
 {
     /**
@@ -42,6 +44,9 @@ class EmailAuthenticationParser
 
         $results = preg_match('/^Authentication-Results:\s*(.+)$/mi', $unfolded, $m) ? $m[1]
             : (preg_match('/^ARC-Authentication-Results:\s*(.+)$/mi', $unfolded, $m) ? $m[1] : '');
+        // Commentaires RFC 8601 retirés : Gmail y recopie les verdicts amont (« arc=pass (i=1
+        // spf=pass …) »), qui ne sont pas les siens (revue r12)
+        $results = (string) preg_replace('/\((?:[^()]++|(?R))*\)/', ' ', $results);
 
         $spf = preg_match('/\bspf=(\w+)/i', $results, $sm) ? strtolower($sm[1])
             : (preg_match('/^Received-SPF:\s*(\w+)/mi', $unfolded, $sm) ? strtolower($sm[1]) : null);
@@ -88,20 +93,12 @@ class EmailAuthenticationParser
         return ($sawPass || $sawFail) ? 'fail' : 'none';
     }
 
-    /** Alignement relâché (RFC 7489) : même domaine organisationnel. */
+    /** Alignement relâché (RFC 7489) : même domaine organisationnel (Public Suffix List). */
     private static function aligned(string $a, string $b): bool
     {
-        return self::organizational($a) === self::organizational($b);
-    }
+        $org = DmarcAnalyzer::organizationalDomain($a);
 
-    /** Approximation du domaine organisationnel : deux derniers labels, trois sous co.uk, com.au… */
-    private static function organizational(string $domain): string
-    {
-        $labels = explode('.', trim($domain, '.'));
-        $keep = (count($labels) > 2 && strlen(end($labels)) === 2
-            && in_array($labels[count($labels) - 2], ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'], true)) ? 3 : 2;
-
-        return implode('.', array_slice($labels, -$keep));
+        return $org !== null && $org === DmarcAnalyzer::organizationalDomain($b);
     }
 
     /**

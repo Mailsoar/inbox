@@ -11,27 +11,56 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Limites de connexion d'une boîte du panel, appliquées sur le chemin réel des relevés (T-019) :
- * pause (`backoff_until`) après une limitation du fournisseur, plafond horaire
- * `max_connections_per_hour` du fournisseur, suivi dans `email_connection_tracking`. Elles ne
- * vivaient auparavant que dans un chemin mort d'`OptimizedEmailCheckService`.
+ * pause (`backoff_until`) après une limitation du fournisseur ou un refus d'authentification,
+ * cadence tirée du plafond `max_connections_per_hour` du fournisseur (un relevé au plus toutes les
+ * 3600/plafond secondes, réparti sur l'heure au lieu d'un arrêt net une fois le plafond consommé en
+ * quelques minutes, revue r12), suivi dans `email_connection_tracking`.
  */
 class MailboxConnectionGate
 {
     private const DEFAULT_BACKOFF_MINUTES = 30;
 
-    /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google). */
-    private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]'];
+    /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
+    private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota'];
+
+    /** Tolérance sur l'intervalle : les passages du démon ne tombent jamais pile. */
+    private const INTERVAL_SLACK_SECONDS = 5;
 
     /** La boîte peut-elle être relevée maintenant ? */
     public function allows(EmailAccount $account): bool
     {
+        return $this->deferral($account) === null;
+    }
+
+    /**
+     * Pourquoi le relevé attend, ou null s'il peut avoir lieu : `backoff` (pause après limitation ou
+     * refus), `cap` (plafond horaire consommé), `interval` (cadence du plafond, simple attente).
+     */
+    public function deferral(EmailAccount $account): ?string
+    {
         if ($account->backoff_until && Carbon::parse($account->backoff_until)->isFuture()) {
-            return false;
+            return 'backoff';
         }
 
-        $limit = $this->provider($account)?->max_connections_per_hour;
+        $limit = (int) $this->provider($account)?->max_connections_per_hour;
+        if ($limit <= 0) {
+            return null;
+        }
 
-        return ! $limit || $this->connectionsThisHour($account) < $limit;
+        $last = DB::table('email_connection_tracking')->where('email_account_id', $account->id)
+            ->orderByDesc('hour_started_at')->first(['hour_started_at', 'connections_count', 'last_connection_at']);
+        if (! $last) {
+            return null;
+        }
+        if (Carbon::parse($last->hour_started_at)->equalTo(now()->startOfHour()) && $last->connections_count >= $limit) {
+            return 'cap';
+        }
+        $interval = intdiv(3600, $limit) - self::INTERVAL_SLACK_SECONDS;
+        if ($last->last_connection_at && Carbon::parse($last->last_connection_at)->gt(now()->subSeconds($interval))) {
+            return 'interval';
+        }
+
+        return null;
     }
 
     /** Compte une connexion de l'heure en cours. */
@@ -48,6 +77,9 @@ class MailboxConnectionGate
             ]);
 
         if ($updated === 0) {
+            // Nouvelle heure : les lignes de plus d'un jour ne servent plus (revue r12)
+            DB::table('email_connection_tracking')->where('email_account_id', $account->id)
+                ->where('hour_started_at', '<', now()->subDay())->delete();
             DB::table('email_connection_tracking')->insert([
                 'email_account_id' => $account->id,
                 'hour_started_at' => $hour,
@@ -63,37 +95,35 @@ class MailboxConnectionGate
      * Met la boîte en pause si le fournisseur l'a limitée, ou si l'authentification est refusée
      * (insister chaque minute ne la rétablit pas et peut verrouiller le compte) ; true si c'est le cas.
      */
-    public function backOffIfThrottled(EmailAccount $account, MailboxUnavailableException $e): bool
+    public function backOffAfterFailure(EmailAccount $account, MailboxUnavailableException $e): bool
     {
-        $message = strtolower($e->getMessage());
-        $throttled = $e->authFailure;
-        foreach (self::THROTTLE_PATTERNS as $pattern) {
-            if (str_contains($message, $pattern)) {
-                $throttled = true;
-                break;
-            }
-        }
-        if (! $throttled) {
+        if (! $e->authFailure && ! self::isThrottle($e->getMessage())) {
             return false;
         }
 
         $minutes = $this->provider($account)?->connection_backoff_minutes ?: self::DEFAULT_BACKOFF_MINUTES;
         $account->forceFill(['backoff_until' => now()->addMinutes($minutes)])->save();
 
-        Log::warning('[MailboxConnectionGate] Boîte limitée par le fournisseur, pause', [
+        Log::warning('[MailboxConnectionGate] Boîte limitée ou refusée par le fournisseur, pause', [
             'account_id' => $account->id,
+            'auth_failure' => $e->authFailure,
             'minutes' => $minutes,
         ]);
 
         return true;
     }
 
-    private function connectionsThisHour(EmailAccount $account): int
+    /** Le message d'erreur dit-il que le fournisseur limite la boîte (passager, pas une panne) ? */
+    public static function isThrottle(string $message): bool
     {
-        return (int) DB::table('email_connection_tracking')
-            ->where('email_account_id', $account->id)
-            ->where('hour_started_at', now()->startOfHour())
-            ->sum('connections_count');
+        $message = strtolower($message);
+        foreach (self::THROTTLE_PATTERNS as $pattern) {
+            if (str_contains($message, $pattern)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function provider(EmailAccount $account): ?EmailProvider

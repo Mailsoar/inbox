@@ -29,9 +29,11 @@ class DmarcAnalyzer
 
         $records = $this->dns->txtStartingWith('_dmarc.'.$domain, 'v=DMARC1');
 
-        // Repli sur le domaine organisationnel, comme le font les fournisseurs.
-        if ($records === []) {
-            $organizational = $this->organizationalDomain($domain);
+        // Repli sur le domaine organisationnel, comme le font les fournisseurs ; pas quand la requête
+        // du sous-domaine a échoué : sa politique propre est peut-être là (revue r12)
+        $lookupFailed = in_array(rtrim(strtolower('_dmarc.'.$domain), '.'), $this->dns->failedLookups(), true);
+        if ($records === [] && ! $lookupFailed) {
+            $organizational = self::organizationalDomain($domain);
 
             if ($organizational && $organizational !== $domain) {
                 $records = $this->dns->txtStartingWith('_dmarc.'.$organizational, 'v=DMARC1');
@@ -70,13 +72,15 @@ class DmarcAnalyzer
         // p= seulement en son absence (RFC 7489 §6.3)
         $inherited = $lookupDomain !== $domain;
         $effective = ($inherited && in_array($subdomainPolicy, self::VALID_POLICIES, true)) ? $subdomainPolicy : $policy;
+        // Balise d'où vient la politique effective, pour l'afficher telle quelle (revue r12)
+        $policyTag = ($inherited && $effective === $subdomainPolicy && $subdomainPolicy !== '') ? 'sp' : 'p';
 
         if ($policy === '') {
             $findings[] = Finding::error('dmarc_no_policy');
         } elseif (! in_array($policy, self::VALID_POLICIES, true)) {
             $findings[] = Finding::error('dmarc_invalid_policy', ['policy' => $policy]);
         } elseif ($effective === 'none') {
-            $findings[] = Finding::warning('dmarc_policy_none');
+            $findings[] = Finding::warning('dmarc_policy_none', ['tag' => $policyTag]);
         }
 
         if ($subdomainPolicy !== '' && ! in_array($subdomainPolicy, self::VALID_POLICIES, true)) {
@@ -119,6 +123,7 @@ class DmarcAnalyzer
             // Politique qui s'applique au domaine analysé ; celle de l'enregistrement à côté
             'policy' => $effective ?: null,
             'record_policy' => $policy ?: null,
+            'policy_tag' => $policyTag,
             'subdomain_policy' => $subdomainPolicy ?: null,
             'pct' => $pct,
             'alignment' => [
@@ -168,19 +173,25 @@ class DmarcAnalyzer
 
     private function sameOrganization(string $a, string $b): bool
     {
-        return $this->organizationalDomain($a) === $this->organizationalDomain($b);
+        return self::organizationalDomain($a) === self::organizationalDomain($b);
     }
 
-    /** Domaine enregistrable, déterminé par la Public Suffix List. */
-    private function organizationalDomain(string $domain): ?string
+    /**
+     * Domaine enregistrable, déterminé par la Public Suffix List ; seule définition du domaine
+     * organisationnel, partagée avec l'alignement DKIM d'EmailAuthenticationParser (revue r12).
+     */
+    public static function organizationalDomain(string $domain): ?string
     {
-        $rules = $this->rules();
+        $domain = strtolower(trim($domain, '.'));
+        $rules = self::rules();
 
         if ($rules === null) {
-            // Repli grossier, mais mieux que rien : les deux derniers libellés.
+            // Repli sans la liste : deux derniers libellés, trois sous co.uk, com.au…
             $labels = explode('.', $domain);
+            $keep = (count($labels) > 2 && strlen(end($labels)) === 2
+                && in_array($labels[count($labels) - 2], ['co', 'com', 'org', 'net', 'gov', 'ac', 'edu'], true)) ? 3 : 2;
 
-            return count($labels) >= 2 ? implode('.', array_slice($labels, -2)) : $domain;
+            return count($labels) >= 2 ? implode('.', array_slice($labels, -$keep)) : $domain;
         }
 
         try {
@@ -190,7 +201,7 @@ class DmarcAnalyzer
         }
     }
 
-    private function rules(): ?Rules
+    private static function rules(): ?Rules
     {
         if (self::$rules !== null) {
             return self::$rules;

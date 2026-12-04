@@ -216,7 +216,7 @@ class YahooService extends BaseEmailService
      */
     private function connect(): void
     {
-        if ($this->client) {
+        if ($this->client ??= ImapConnections::resolve($this->account)) {
             return;
         }
 

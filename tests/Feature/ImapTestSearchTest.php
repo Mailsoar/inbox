@@ -7,6 +7,7 @@ use App\Models\EmailFolderMapping;
 use App\Models\EmailProvider;
 use App\Models\Test;
 use App\Services\EmailServices\GenericImapService;
+use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\EmailServices\YahooService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Fakes\FakeImapClient;
@@ -194,5 +195,36 @@ class ImapTestSearchTest extends TestCase
         ]])->searchForTests([$this->test, $other]);
 
         $this->assertSame(['MS-IMAP01', 'MS-IMAP02'], array_keys($found));
+    }
+
+    public function test_a_connection_dropped_during_the_search_makes_the_box_unavailable(): void
+    {
+        $this->map('Inbox', 'inbox');
+
+        $this->expectException(MailboxUnavailableException::class);
+
+        $this->yahoo(['Inbox' => [new FakeImapMessage('Test MS-IMAP01')]], search: 'dropped')->searchForTests([$this->test]);
+    }
+
+    public function test_a_subject_match_is_kept_when_the_body_budget_is_spent(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $service = $this->yahoo(['Inbox' => [new FakeImapMessage('Test MS-IMAP01')]], search: 'lagging');
+        (fn () => $this->bodyLimit = 0)->call($service);
+
+        $this->assertCount(1, $service->searchByUniqueId('MS-IMAP01', $this->test));
+    }
+
+    public function test_the_body_budget_moves_on_from_one_check_to_the_next(): void
+    {
+        $this->map('Inbox', 'inbox');
+        // 30 messages plus récents que celui du test, ID dans le corps seulement
+        $messages = [new FakeImapMessage('Notre newsletter', text: 'Code MS-IMAP01'), ...$this->noise(30)];
+
+        $first = $this->yahoo(['Inbox' => $messages], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+        $second = $this->yahoo(['Inbox' => $messages], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertSame([], $first);
+        $this->assertCount(1, $second);
     }
 }

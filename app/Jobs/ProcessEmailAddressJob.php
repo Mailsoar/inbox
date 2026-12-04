@@ -234,12 +234,18 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             ->whereIn('test_id', $tests->pluck('id'))
             ->where('email_account_id', $this->emailAccount->id);
 
-        // Pause après limitation ou plafond horaire du fournisseur : on n'insiste pas (T-019)
+        // Pause, plafond horaire ou cadence du fournisseur : on n'insiste pas (T-019)
         $gate = app(MailboxConnectionGate::class);
-        if (! $gate->allows($this->emailAccount)) {
-            Log::info('[ProcessEmailAddress] Relevé reporté : pause ou plafond horaire du fournisseur', [
-                'account_id' => $this->emailAccount->id,
-            ]);
+        if ($deferral = $gate->deferral($this->emailAccount)) {
+            Log::debug('[ProcessEmailAddress] Relevé reporté', ['account_id' => $this->emailAccount->id, 'reason' => $deferral]);
+
+            // Pause ou plafond : la boîte n'est pas relevée, ses tests le savent (revue r12) ; la
+            // simple cadence n'est pas une erreur
+            if ($deferral !== 'interval') {
+                $pivot->whereNull('check_error')->update(['check_error' => $deferral === 'backoff'
+                    ? 'Relevé suspendu : boîte en pause après une limitation ou un refus du fournisseur'
+                    : 'Relevé suspendu : plafond horaire de connexions du fournisseur atteint']);
+            }
 
             return [];
         }
@@ -249,7 +255,7 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             $foundEmails = EmailServiceFactory::make($this->emailAccount)->searchForTests($tests);
         } catch (MailboxUnavailableException $e) {
             $error = mb_substr($e->getMessage(), 0, 255);
-            $gate->backOffIfThrottled($this->emailAccount, $e);
+            $gate->backOffAfterFailure($this->emailAccount, $e);
 
             Log::warning('[ProcessEmailAddress] Boîte injoignable', [
                 'account_id' => $this->emailAccount->id,

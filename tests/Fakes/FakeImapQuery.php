@@ -30,6 +30,10 @@ class FakeImapQuery
         if ($this->search === 'refused') {
             throw new \RuntimeException('SEARCH TEXT not supported');
         }
+        if ($this->search === 'dropped') {
+            // Connexion tombée, telle que webklex la signale
+            throw new \Webklex\PHPIMAP\Exceptions\RuntimeException('empty response');
+        }
         $this->text = $value;
 
         return $this;

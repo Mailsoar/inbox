@@ -250,7 +250,7 @@ class SpamAlertService
             ->implode('  ');
 
         if (($test->domain_analysis['dmarc']['policy'] ?? null) === 'none') {
-            $auth .= "\nDMARC policy is p=none";
+            $auth .= "\nDMARC policy is ".($test->domain_analysis['dmarc']['policy_tag'] ?? 'p').'=none';
         }
 
         $providers = collect($analysis['providers'])

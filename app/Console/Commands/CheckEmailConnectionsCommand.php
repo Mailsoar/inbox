@@ -6,7 +6,9 @@ use App\Mail\ConnectionErrorAlert;
 use App\Models\EmailAccount;
 use App\Services\EmailServiceFactory;
 use App\Services\LoggerService;
+use App\Services\MailboxConnectionGate;
 use App\Services\OAuthTokenService;
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -42,6 +44,14 @@ class CheckEmailConnectionsCommand extends Command
         $this->info("Checking {$totalAccounts} active accounts...");
 
         foreach ($accounts as $account) {
+            // Boîte en pause après une limitation : la tester l'aggrave et la ferait désactiver pour
+            // une limite passagère (revue r12)
+            if ($account->backoff_until && Carbon::parse($account->backoff_until)->isFuture()) {
+                $this->info("Skipping account in backoff: {$account->email}");
+
+                continue;
+            }
+
             try {
                 $this->info("Checking account: {$account->email}");
 
@@ -118,8 +128,10 @@ class CheckEmailConnectionsCommand extends Command
                 // désactivé au premier échec il n'atteignait jamais le seuil d'alerte (T-020)
                 $failures = $this->recordFailure($account, $errorMessage);
 
-                // Update account status but DON'T disable it immediately for OAuth accounts
-                if ($account->auth_type === 'oauth' || $failures < self::DISABLE_AFTER_FAILURES) {
+                // Update account status but DON'T disable it immediately for OAuth accounts ; une
+                // limitation du fournisseur est passagère, elle ne désactive jamais la boîte
+                if ($account->auth_type === 'oauth' || $failures < self::DISABLE_AFTER_FAILURES
+                    || MailboxConnectionGate::isThrottle($errorMessage)) {
                     // For OAuth accounts, just mark as failed but keep active
                     $account->last_connection_check = now();
                     $account->connection_status = 'failed';

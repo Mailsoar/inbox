@@ -56,7 +56,7 @@ class SendingDomainAnalyzerTest extends TestCase
         $this->assertNotContains('_dmarc.esp.example', $dns->asked);
     }
 
-    public function test_without_return_path_spf_is_read_on_the_from_domain(): void
+    public function test_without_any_envelope_sender_spf_falls_back_to_the_from_domain(): void
     {
         $dns = new FakeDnsResolver;
         $headers = "From: news@brand.example\r\nDKIM-Signature: v=1; d=esp.example; s=s1; b=x\r\n";
@@ -64,5 +64,28 @@ class SendingDomainAnalyzerTest extends TestCase
         $analysis = (new SendingDomainAnalyzer($dns))->analyze($this->resultWithHeaders($headers));
 
         $this->assertSame('brand.example', $analysis['spf_domain']);
+    }
+
+    public function test_without_return_path_the_receiver_mailfrom_gives_the_spf_domain(): void
+    {
+        $headers = "Authentication-Results: mx.example; spf=pass smtp.mailfrom=bounce@mail.esp.example\r\n"
+            ."From: news@brand.example\r\n";
+
+        $analysis = (new SendingDomainAnalyzer(new FakeDnsResolver))->analyze($this->resultWithHeaders($headers));
+
+        $this->assertSame('mail.esp.example', $analysis['spf_domain']);
+        $this->assertFalse($analysis['spf_domain_guessed']);
+    }
+
+    public function test_a_failed_dkim_key_lookup_is_not_reported_as_a_missing_key(): void
+    {
+        $headers = "Return-Path: <b@brand.example>\r\nDKIM-Signature: v=1; a=rsa-sha256; d=brand.example; s=s1; b=x\r\nFrom: news@brand.example\r\n";
+
+        $analysis = (new SendingDomainAnalyzer(new FakeDnsResolver([], failing: ['s1._domainkey.brand.example'])))
+            ->analyze($this->resultWithHeaders($headers));
+
+        $codes = array_column($analysis['dkim']['findings'], 'code');
+        $this->assertNotContains('dkim_key_missing', $codes);
+        $this->assertContains('dns_unavailable', $codes);
     }
 }

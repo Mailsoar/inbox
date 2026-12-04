@@ -5,9 +5,11 @@ namespace App\Services\EmailServices\Concerns;
 use App\Models\Test;
 use App\Services\EmailServices\MailboxUnavailableException;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Webklex\PHPIMAP\Exceptions\AuthFailedException;
 use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
+use Webklex\PHPIMAP\Exceptions\RuntimeException as ImapRuntimeException;
 
 /**
  * Recherche de l'email d'un test dans les dossiers IMAP mappés d'un compte (T-042, T-043).
@@ -23,8 +25,15 @@ trait FindsTestMessages
     /** En-têtes relus quand la recherche serveur ne donne rien. */
     protected int $scanLimit = 100;
 
-    /** Corps chargés au plus par dossier et par relevé pour chercher l'ID hors du sujet. */
+    /**
+     * Corps NOUVEAUX chargés au plus par dossier et par relevé pour chercher l'ID hors du sujet. Les
+     * ID trouvés dans un corps sont gardés en cache : un message n'est lu qu'une fois, et le plafond
+     * avance relevé après relevé au lieu de buter sur les 20 mêmes messages (revue r12).
+     */
     protected int $bodyLimit = 20;
+
+    /** Durée de vie des ID lus dans un corps (secondes) : au-delà de la fenêtre d'un test. */
+    protected int $bodyIdsTtl = 6 * 3600;
 
     /**
      * Dossiers à chercher et placement de chacun : Inbox mappée, boîtes additionnelles, spam.
@@ -100,12 +109,14 @@ trait FindsTestMessages
                     continue;
                 }
 
-                $scan = ['since' => min(array_map(fn ($test) => $this->searchSince($test), $remaining))];
+                $scan = ['folder' => $folderName, 'since' => min(array_map(fn ($test) => $this->searchSince($test), $remaining))];
+                $failed = 0;
                 foreach ($remaining as $test) {
                     try {
                         $message = $this->findTestMessage($folder, $test, $scan);
                     } catch (\Throwable $e) {
                         $this->rethrowIfSessionLost($e);
+                        $failed++;
                         Log::warning('IMAP: recherche en échec pour un test', [
                             'account_id' => $this->account->id, 'folder' => $folderName, 'error' => $e->getMessage(),
                         ]);
@@ -119,6 +130,11 @@ trait FindsTestMessages
                         $email['folder'] = $folderName;
                         $found[$test->unique_id] = $email;
                     }
+                }
+
+                // Toutes les recherches du dossier ont échoué : il n'a pas été lu (revue r12)
+                if ($failed === count($remaining)) {
+                    $unreadable++;
                 }
             }
 
@@ -138,11 +154,19 @@ trait FindsTestMessages
         }
     }
 
-    /** Connexion coupée ou authentification refusée : la session entière est perdue. */
+    /**
+     * Connexion coupée ou authentification refusée : la session entière est perdue. webklex signale
+     * une connexion tombée par sa propre RuntimeException (« empty response », « failed to write »),
+     * pas par ConnectionFailedException (revue r12).
+     */
     private function rethrowIfSessionLost(\Throwable $e): void
     {
-        if ($e instanceof ConnectionFailedException || $e instanceof AuthFailedException || $e instanceof MailboxUnavailableException) {
+        if ($e instanceof ConnectionFailedException || $e instanceof AuthFailedException
+            || $e instanceof MailboxUnavailableException || $e instanceof ImapRuntimeException) {
             throw $e;
+        }
+        if ($this->client && method_exists($this->client, 'isConnected') && ! $this->client->isConnected()) {
+            throw new MailboxUnavailableException('Session IMAP perdue : '.$e->getMessage(), previous: $e);
         }
     }
 
@@ -210,12 +234,13 @@ trait FindsTestMessages
 
         foreach ($scan['headers'] as $message) {
             if ($this->mentionsTestId($message, $uniqueId, withBody: false)) {
-                return $this->fullMessage($folder, $message, $scan) ?? $message;
+                // Message trouvé : chargé hors plafond, l'en-tête seul s'il a disparu (revue r12)
+                return $this->fullMessage($folder, $message, $scan) ?: $message;
             }
         }
 
-        // L'ID est souvent dans le corps : corps des messages arrivés depuis la création du test,
-        // en nombre borné
+        // L'ID est souvent dans le corps : ID lus dans les corps des messages arrivés depuis la
+        // création du test, chaque corps une seule fois (cache), au plus $bodyLimit nouveaux par relevé
         $arrivedFrom = $test->created_at ? Carbon::parse($test->created_at)->subMinutes(10) : null;
         foreach ($scan['headers'] as $message) {
             $date = $this->messageDate($message);
@@ -223,12 +248,9 @@ trait FindsTestMessages
                 continue;
             }
 
-            $full = $this->fullMessage($folder, $message, $scan);
-            if ($full === false) {
-                break; // plafond de corps atteint pour ce dossier
-            }
-            if ($full && $this->mentionsTestId($full, $uniqueId)) {
-                return $full;
+            $ids = $this->idsInBody($folder, $message, $scan);
+            if ($ids !== null && in_array(strtoupper($uniqueId), $ids, true)) {
+                return $this->fullMessage($folder, $message, $scan) ?: $message;
             }
         }
 
@@ -236,17 +258,48 @@ trait FindsTestMessages
     }
 
     /**
-     * Le message complet (corps compris), mis en cache pour le dossier ; null s'il a disparu
-     * entre-temps, false quand le plafond de corps chargés est atteint.
+     * ID de test (MS-XXXXXX) cités par un message, sujet et corps ; null si le corps n'est pas encore
+     * lu et que le plafond de ce relevé est atteint : il le sera à un relevé suivant.
+     *
+     * @return list<string>|null
      */
+    private function idsInBody($folder, $message, array &$scan): ?array
+    {
+        $uid = $message->getUid();
+        $key = 'imap-body-ids:'.$this->account->id.':'.md5((string) ($scan['folder'] ?? '')).':'.$uid;
+        if (isset($scan['ids'][$uid])) {
+            return $scan['ids'][$uid];
+        }
+        if (($cached = Cache::get($key)) !== null) {
+            return $scan['ids'][$uid] = $cached;
+        }
+        if (($scan['fetched'] ?? 0) >= $this->bodyLimit) {
+            return null;
+        }
+
+        $scan['fetched'] = ($scan['fetched'] ?? 0) + 1;
+        $full = $this->fullMessage($folder, $message, $scan);
+        $ids = [];
+        if ($full) {
+            try {
+                $text = $full->getSubject().' '.$full->getTextBody().' '.$full->getHTMLBody();
+                preg_match_all('/MS-[A-Z0-9]{6}/i', (string) $text, $m);
+                $ids = array_values(array_unique(array_map('strtoupper', $m[0])));
+            } catch (\Throwable) {
+                // Message illisible : aucun ID
+            }
+        }
+        Cache::put($key, $ids, $this->bodyIdsTtl);
+
+        return $scan['ids'][$uid] = $ids;
+    }
+
+    /** Le message complet (corps compris), gardé pour le dossier ; null s'il a disparu entre-temps. */
     private function fullMessage($folder, $message, array &$scan)
     {
         $uid = $message->getUid();
         if (array_key_exists($uid, $scan['bodies'] ?? [])) {
             return $scan['bodies'][$uid];
-        }
-        if (count($scan['bodies'] ?? []) >= $this->bodyLimit) {
-            return false;
         }
 
         try {

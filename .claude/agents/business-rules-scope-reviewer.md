@@ -219,7 +219,7 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `mailsoar.test_retention_days` (7). Computed twice: `app/Models/Test.php:56-62` and
   `app/Services/TestService.php:37-38`.
 - Inconsistency to know: the timeout sweeps act on `pending` AND `in_progress`
-  (`app/Services/OptimizedEmailCheckService.php:640-647`), but `Test::isTimedOut()`/`scopeTimedOut`
+  (`OptimizedEmailCheckService::checkAndMarkTimeouts`), but `Test::isTimedOut()`/`scopeTimedOut`
   (`app/Models/Test.php:103-117`) consider `pending` only — so `isFinished()` is false for an
   `in_progress` test past its deadline until a sweep runs.
 - `completed` on the live path when no ACTIVE box is still awaited and at least one email arrived
@@ -256,8 +256,8 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   recommended 2048 (`DkimAnalyzer.php:14-15`). BIMI: logo ≤ 1 MiB, cert ≤ 256 KiB, recommended
   logo 32 KiB, HTTP timeout 5 s (`BimiAnalyzer.php:20-23`). Findings are `error|warning|info`
   (`Finding.php:14-16`).
-- Received-header parsing exists twice with diverged SPF handling
-  (`app/Jobs/ProcessEmailAddressJob.php:384` vs `app/Services/OptimizedEmailCheckService.php:662`).
+- Verdicts stored per box come from `EmailAuthenticationParser::verdicts` only (topmost
+  Authentication-Results, RFC 8601 comments stripped, ARC as fallback, aligned DKIM pass).
 
 **Spam alert & lead sync** (`config/mailsoar.php` `spam_alert`, `app/Services/SpamAlertService.php`)
 - Fired by `TestObserver` on transition to `completed` or `timeout` when `spam_alert_sent_at` is

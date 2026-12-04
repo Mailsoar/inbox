@@ -213,9 +213,9 @@ Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `
 
 **The live polling path.** `processPendingChecks()` (`OptimizedEmailCheckService.php:24`) marks
 timeouts, loads active tests with their active accounts (`:72-80`), then
-`dispatchAddressJobs()` (`:760`) dispatches one `ProcessEmailAddressJob` per account not yet
-received, under a global 30 s lock plus a 10 s per-account lock. Its duplicate check
-(`:806-831`) loads **every** row of the `email-addresses` queue and `unserialize()`s each payload
+`dispatchAddressJobs()` dispatches one `ProcessEmailAddressJob` per account not yet
+received, under a global 30 s lock plus a 10 s per-account lock. Its duplicate check (the
+`DB::table('jobs')` block inside it) loads **every** row of the `email-addresses` queue and `unserialize()`s each payload
 - with `SerializesModels`, each unserialize re-queries the `EmailAccount`. That is
 O(accounts x queued jobs) SELECTs per cycle, on top of `ShouldBeUnique`
 (`ProcessEmailAddressJob.php:56-67`, `uniqueFor` 300 s), which already dedupes.
@@ -224,14 +224,17 @@ O(accounts x queued jobs) SELECTs per cycle, on top of `ShouldBeUnique`
 (`shouldCheckTest`: 1 min / 2 min / 3 min, counted in seconds with a 15 s slack, one
 `SELECT last_checked_at` per test), and calls `searchForTests()` **once per account** for all
 eligible tests: one IMAP session (`Concerns/FindsTestMessages::searchForTests`) or one Gmail token.
-Per test and mapped folder the cost is one server `SEARCH TEXT`, then, while nothing is found, a
-header-only fetch of the 100 most recent messages. Consequence: the daemon's 10 s cadence cannot
+Per test and mapped folder the cost is one server `SEARCH TEXT`; then, once per folder while
+something is still missing, a header-only fetch of the 100 most recent messages, and at most 20
+NEW bodies per folder per check (IDs read in a body are cached per account/folder/UID for 6 h, so
+each body is fetched once). Consequence: the daemon's 10 s cadence cannot
 re-check a test sooner than the job's gate (60 s minus 15 s slack) - a cadence change that ignores
 `shouldCheckTest` changes nothing but DB load.
 
 **Rate limiting on the live path.** `MailboxConnectionGate` (`backoff_until`,
-`email_connection_tracking`, `email_providers.max_connections_per_hour`, default 60) is checked
-by `ProcessEmailAddressJob` before each search and records one connection per search. Admin tools
+`email_connection_tracking`, `email_providers.max_connections_per_hour`) is checked by
+`ProcessEmailAddressJob` before each search and records one connection per search; the cap sets a
+minimum interval of 3600/cap seconds between searches of a box, rows older than a day are pruned. Admin tools
 and commands that call the services directly bypass it.
 
 **Outlook doubles its connections.** `BaseEmailService::ensureValidToken()` (`:22-35`) calls

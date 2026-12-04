@@ -28,6 +28,7 @@ class AuthenticationVerdictsTest extends TestCase
         $dmarc = (new DmarcAnalyzer($dns))->analyze('news.brand.example');
 
         $this->assertSame('none', $dmarc['policy']);
+        $this->assertSame('sp', $dmarc['policy_tag']);
         $this->assertFalse($dmarc['enforced']);
         $this->assertContains('dmarc_policy_none', array_column($dmarc['findings'], 'code'));
     }
@@ -105,5 +106,24 @@ class AuthenticationVerdictsTest extends TestCase
         $codes = array_column($analysis['spf']['findings'], 'code');
         $this->assertContains('dns_unavailable', $codes);
         $this->assertNotContains('spf_missing', $codes);
+    }
+
+    public function test_verdicts_quoted_in_a_comment_are_not_the_receiver_ones(): void
+    {
+        $headers = "Authentication-Results: mx.google.com; arc=pass (i=1 spf=pass dmarc=pass); spf=fail smtp.mailfrom=x@brand.example; dmarc=fail header.from=brand.example\r\n";
+
+        $verdicts = EmailAuthenticationParser::verdicts($headers, 'brand.example');
+
+        $this->assertSame('fail', $verdicts['spf']);
+        $this->assertSame('fail', $verdicts['dmarc']);
+    }
+
+    public function test_a_failed_subdomain_lookup_does_not_borrow_the_parent_policy(): void
+    {
+        $dns = new FakeDnsResolver(['_dmarc.brand.example' => ['v=DMARC1; p=reject']], failing: ['_dmarc.news.brand.example']);
+
+        $dmarc = (new DmarcAnalyzer($dns))->analyze('news.brand.example');
+
+        $this->assertNull($dmarc['policy']);
     }
 }

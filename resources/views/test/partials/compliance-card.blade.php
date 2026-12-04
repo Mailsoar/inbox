@@ -15,7 +15,7 @@
     $message = match (true) {
         $dnsKey === 'spf' && ! empty($dns['record']) => __('messages.results.spf_found'),
         $dnsKey === 'dkim' && ! empty($dns['selector']) => __('messages.results.dkim_found', ['selector' => $dns['selector']]),
-        $dnsKey === 'dmarc' && ! empty($dns['policy']) => __('messages.results.dmarc_found', ['policy' => $dns['policy']]),
+        $dnsKey === 'dmarc' && ! empty($dns['policy']) => __('messages.results.dmarc_found', ['policy' => $dns['policy'], 'tag' => $dns['policy_tag'] ?? 'p']),
         $dnsKey === 'bimi' && ! empty($dns['record']) => __('messages.results.bimi_found'),
         default => __('messages.results.check_summary', ['passed' => $check['passed'], 'total' => $check['total']]),
     };
@@ -34,7 +34,7 @@
             ? [__('messages.results.selector'), $dns['selector'] . (! empty($dns['key_bits']) ? ' · ' . $dns['key_bits'] . ' bits' : '')]
             : null,
         'dmarc' => ! empty($dns['policy'])
-            ? [__('messages.results.policy'), $dns['policy'] . (isset($dns['pct']) && $dns['pct'] < 100 ? ' · pct=' . $dns['pct'] : '')]
+            ? [__('messages.results.policy'), ($dns['policy_tag'] ?? 'p') . '=' . $dns['policy'] . (isset($dns['pct']) && $dns['pct'] < 100 ? ' · pct=' . $dns['pct'] : '')]
             : null,
         default => null,
     };
@@ -104,7 +104,7 @@
                         {{ $tone[1] }}
                     </span>
                     <span class="{{ $finding['level'] === 'info' ? 'text-muted-foreground' : 'text-foreground' }} pt-0.5">
-                        {{ __('messages.findings.' . $finding['code'], $finding['params'] ?? []) }}
+                        {{ __('messages.findings.' . $finding['code'], ($finding['params'] ?? []) + ['tag' => 'p']) }}
                     </span>
                 </li>
             @endforeach

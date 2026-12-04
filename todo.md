@@ -43,12 +43,13 @@ Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolète
 
 
 
-## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
+## T-015 [NORMAL][architecture] Copies mortes de `determinePlacement`
 
-`EmailProcessingOrchestrator.php:305`, `GenericImapService.php:166`, `ImapRealtimeService.php:318`,
-`ImapIdleService.php:408` ; `parseEmailAuthentication` dans `ProcessEmailAddressJob.php:384` et
-`OptimizedEmailCheckService.php:662`, qui divergent (contrôle SPF). Rapporté par l'agent
-architecture-steward le 2026-12-04, non revérifié.
+`EmailProcessingOrchestrator`, `ImapRealtimeService`, `ImapIdleService` et les méthodes hors
+relevé d'`OutlookService` (lecture d'un email, d'un dossier) gardent chacun leur
+`determinePlacement` ; le relevé n'en a plus (les services lisent le mapping des dossiers,
+lot 4) et les verdicts d'authentification passent tous par `EmailAuthenticationParser::verdicts`
+(f8e06cb). Rapporté par l'agent architecture-steward le 2026-12-04, mis à jour le 2026-12-04.
 
 - Verifier : `grep -rl 'function determinePlacement' app | wc -l` (> 1 = ouvert)
 
@@ -65,7 +66,7 @@ modèle disent 10/20. Seuils à décider, classes à fusionner (lot 5).
 
 ## T-017 [NORMAL][métier] Le statut `timeout` n'a pas la même définition partout
 
-Les balayages couvrent `pending` et `in_progress` (`OptimizedEmailCheckService.php:640`), mais
+Les balayages couvrent `pending` et `in_progress` (`OptimizedEmailCheckService::checkAndMarkTimeouts`), mais
 `Test::isTimedOut` et `scopeTimedOut` seulement `pending` (`Test.php:103-117`) ; quatre écrivains de
 `timeout`, cinq de `completed`. Rapporté par l'agent architecture-steward le 2026-12-04, non revérifié.
 
@@ -145,12 +146,11 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
 ## T-050 [NORMAL][perf] File de jobs : déduplication inopérante, réservation trop courte, analyses en double
 
 Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifié :
-- `OptimizedEmailCheckService.php:801-804` : le `LIKE` de déduplication ne matche jamais (guillemets
+- `OptimizedEmailCheckService::dispatchAddressJobs` : le `LIKE` de déduplication ne matche jamais (guillemets
   échappés dans le payload JSON, prouvé par l'agent) → `unserialize` de tous les jobs, A(A-1)/2 par cycle ;
   `ShouldBeUnique` fait déjà le travail ;
 - `retry_after=90` (`config/queue.php:41`) < `$timeout=120` du job (et `$tries=3` écrase `--tries=1`) ;
 - `AnalyzeSendingDomainJob` non unique : jusqu'à 8 analyses identiques par test ;
-- porte de 1 min tronquée (`ProcessEmailAddressJob.php:205,213-221`) : intervalles réels ~2× les nominaux ;
 
 - Verifier : `grep -c "'retry_after' => 90" config/queue.php` (> 0 = ouvert pour la 2e puce ; les autres : manuel)
 

@@ -45,6 +45,10 @@ class OutlookService extends BaseEmailService
      */
     protected function connect(): void
     {
+        if ($this->client ??= ImapConnections::resolve($this->account)) {
+            return;
+        }
+
         $config = [
             'host' => 'outlook.office365.com',
             'port' => 993,

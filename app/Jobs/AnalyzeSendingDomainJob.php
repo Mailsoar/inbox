@@ -24,7 +24,8 @@ class AnalyzeSendingDomainJob implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $timeout = 60;
+    // Sous le retry_after de 90 s : marge pour les requêtes DNS réessayées une fois (revue r12)
+    public int $timeout = 85;
 
     public function __construct(public int $testId)
     {
