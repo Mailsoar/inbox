@@ -541,10 +541,9 @@ class TestController extends Controller
             \Mail::to($email)->send(new VerificationCodeMail($code, $language));
 
             // Sauvegarder la préférence de langue
-            UserPreference::updateOrCreate(
-                ['email' => $email],
-                ['language' => $language]
-            );
+            // Sans casse : une préférence enregistrée pour Alice@ vaut pour alice@ (revue de 8a7ab69)
+            (UserPreference::whereEmailIs($email)->first() ?? new UserPreference(['email' => mb_strtolower($email)]))
+                ->fill(['language' => $language])->save();
 
             // Rediriger vers la page de vérification
             return redirect()->route('test.verify-code', ['email' => $email]);
@@ -812,7 +811,7 @@ class TestController extends Controller
         // 3. Vérifier la préférence sauvegardée (si email disponible)
         $email = $request->input('email') ?? $request->query('email') ?? session('verified_email');
         if ($email) {
-            $preference = UserPreference::where('email', $email)->first();
+            $preference = UserPreference::whereEmailIs($email)->first();
             if ($preference) {
                 return $preference->language;
             }

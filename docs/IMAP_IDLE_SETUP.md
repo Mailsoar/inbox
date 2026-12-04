@@ -96,7 +96,7 @@ tail -f storage/logs/imap-idle-manager.log
 tail -f storage/logs/idle/imap-idle-*.log
 
 # Logs Laravel (erreurs, debug)
-tail -f storage/logs/laravel.log
+tail -f storage/logs/laravel-$(date +%F).log
 ```
 
 ### Vérifier les processus

@@ -12,11 +12,12 @@
 #
 # Escape hatch, for the rare deliberate case — it covers ONLY the command it prefixes:
 #   INBOX_GUARD_BYPASS="<reason>" <command>
-# Journaled, and the session is told which rule it waved through. EXCEPT two rules with NO bypass:
+# Journaled, and the session is told which rule it waved through. EXCEPT three rules with NO bypass:
 #   - what switches the git hooks off (--no-verify, `git commit -n`, core.hooksPath): a refused
 #     trailer, review or gate is fixed, not skipped; a real emergency is the user's own terminal;
 #   - a test run while bootstrap/cache/config.php exists: the cached config ignores phpunit.xml and
-#     RefreshDatabase would wipe the live database. Run `php artisan config:clear` first.
+#     RefreshDatabase would wipe the live database. Run `php artisan config:clear` first;
+#   - a command nested too deep to be read (`#too-deep`): it may hide one of the above.
 # Out of reach by design (threat model: errors, not malice — lib/common.sh): a command run by another
 # interpreter (`php -r 'passthru(…)'`), a name produced by a substitution (`"$(echo db:wipe)"`),
 # a git alias, git's config environment variables, a redirection placed before the command.

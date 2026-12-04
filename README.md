@@ -74,7 +74,8 @@ php artisan db:seed
 
 `db:seed` installe les données de référence relevées en production le 2026-12-04
 (`database/seeders/data/` : 18 fournisseurs, 12 systèmes anti-spam, 33 règles de filtrage). Il ne
-crée que les lignes absentes et peut être relancé sans écraser un réglage modifié dans l'admin.
+crée que les lignes absentes et peut être relancé sans écraser un réglage modifié dans l'admin ;
+une ligne supprimée ou renommée dans l'admin est en revanche recréée.
 
 6. **Permissions**
 ```bash

@@ -298,7 +298,9 @@ Rapporté par laravel-performance-reviewer (audit du 2026-12-04), non revérifi�
   jours » (`EmailAccountController.php:21-23,58-59`) ;
 - ~75 requêtes par page de la liste des tests (`TestAdminController.php:74,103,249-290`) ;
 - `period` non borné, une requête par jour, enregistré comme défaut (`DashboardController.php:21-32,401`) ;
-- `laravel.log` lu en entier deux fois (`LogsController.php:25,97`) (PLAUSIBLE) ;
+- page Logs : le fichier du jour (5 Mo au plus) lu et analysé deux fois, liste et statistiques ;
+- `whereEmailIs` (`LOWER(col) = ?`) n'utilise plus les index simples sur `tests.visitor_email`,
+  `trusted_devices.email`, `email_verifications` : index fonctionnels `LOWER(...)` à ajouter ;
 - déjà connus et confirmés : N+1 `DashboardController.php:196`, `:283-285`, `FilterRule` `Cache::flush()`
   (qui efface aussi les verrous `ShouldBeUnique`, PLAUSIBLE), index manquants sur `tests.created_at`.
 
@@ -474,5 +476,9 @@ du 2026-12-04 :
 - Consentements antérieurs à `marketing_consents` dont les tests étaient déjà purgés : présents
   seulement dans HubSpot, sans lien de désinscription dans « mes tests » (la désinscription HubSpot
   reste possible : les listes filtrent sur `mailsoar_marketing_consent`).
+- Revue r7 : l'ancien `storage/logs/laravel.log` reste lu en repli par la page Logs et rien ne le
+  purge (4 entrées sans adresse sur dev, production non vérifiée) ; `verifiedAddress()` préfère
+  l'adresse de l'appareil de confiance à celle de la session vérifiée par code (sens prudent : peut
+  refuser à tort le statut de propriétaire vérifié, jamais l'accorder).
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée

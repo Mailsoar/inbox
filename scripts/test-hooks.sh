@@ -75,6 +75,7 @@ expect "guard refuses a test run with a cached config" 2 "$(guard "php artisan t
 expect "guard refuses phpunit with a cached config" 2 "$(guard "vendor/bin/phpunit tests/Unit")"
 expect "no bypass for a test run with a cached config" 2 "$(guard 'INBOX_GUARD_BYPASS=x php artisan test')"
 rm -f "$REPO/bootstrap/cache/config.php"
+expect "no bypass for a command nested too deep" 2 "$(guard "INBOX_GUARD_BYPASS=x bash -c \"bash -c \\\"bash -c 'bash -c ls'\\\"\"")"
 
 # ── 2. Routing ───────────────────────────────────────────────────────────────────────────────────
 source "$REPO/.claude/hooks/lib/route-agents.sh"

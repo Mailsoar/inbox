@@ -129,8 +129,8 @@ class CleanOldTestsCommand extends Command
             'verification_rate_limits' => VerificationRateLimit::where('reset_at', '<', now()->subDay()),
             // Langue préférée d'une adresse qui n'a plus ni test ni appareil de confiance
             'user_preferences' => UserPreference::where('updated_at', '<', $cutoffDate)
-                ->whereNotExists(fn ($q) => $q->from('tests')->whereColumn('tests.visitor_email', 'user_preferences.email'))
-                ->whereNotExists(fn ($q) => $q->from('trusted_devices')->whereColumn('trusted_devices.email', 'user_preferences.email')),
+                ->whereNotExists(fn ($q) => $q->from('tests')->whereRaw('LOWER(tests.visitor_email) = LOWER(user_preferences.email)'))
+                ->whereNotExists(fn ($q) => $q->from('trusted_devices')->whereRaw('LOWER(trusted_devices.email) = LOWER(user_preferences.email)')),
         ];
 
         foreach ($queries as $table => $query) {

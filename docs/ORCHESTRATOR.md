@@ -117,7 +117,7 @@ Ce script :
 Les logs sont stockés dans :
 - `storage/logs/email-processing.log` : Logs de traitement
 - `storage/logs/metrics-cleanup.log` : Logs de nettoyage
-- `storage/logs/laravel.log` : Logs généraux
+- `storage/logs/laravel-AAAA-MM-JJ.log` : Logs généraux (canal `daily`, un fichier par jour)
 
 Rotation automatique tous les 7 jours.
 

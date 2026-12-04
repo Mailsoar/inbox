@@ -32,7 +32,7 @@ class PersonalDataPurgeTest extends TestCase
         $this->travel(-10)->days();
         $oldCode = EmailVerification::create(['email' => 'old@example.com', 'code' => '111111', 'ip_address' => '203.0.113.1', 'expires_at' => now()->addHour()]);
         $oldPref = UserPreference::create(['email' => 'old@example.com', 'language' => 'fr']);
-        $keptPref = UserPreference::create(['email' => 'alice@example.com', 'language' => 'en']);
+        $keptPref = UserPreference::create(['email' => 'Alice@Example.com', 'language' => 'en']);
         $oldLimit = VerificationRateLimit::create(['type' => 'email', 'identifier' => 'old@example.com', 'attempts' => 3, 'reset_at' => now()->endOfDay()]);
         $this->travelBack();
 
@@ -49,7 +49,7 @@ class PersonalDataPurgeTest extends TestCase
         $this->assertNull(VerificationRateLimit::find($oldLimit->id));
         $this->assertNull(TrustedDevice::find($expiredDevice->id));
 
-        $this->assertNotNull(UserPreference::find($keptPref->id));   // a encore un test
+        $this->assertNotNull(UserPreference::find($keptPref->id));   // a encore un test, adresse en autre casse
         $this->assertNotNull(TrustedDevice::find($liveDevice->id));
         $this->assertNotNull(EmailVerification::find($liveCode->id));
         $this->assertNotNull(VerificationRateLimit::find($liveLimit->id));

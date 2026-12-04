@@ -191,7 +191,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
 | Rate-limit counters | `verification_rate_limits`, `rate_limits` | email/IP keyed |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
-| Logs | `storage/logs/laravel.log` (`LOG_CHANNEL=single`), plus per-command logs appended by `app/Console/Kernel.php` | contain emails and IPs, see below |
+| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, 7 days), plus per-command logs appended by `app/Console/Kernel.php` | IPs and some admin emails, see below |
 
 `ReceivedEmail` is a deprecated alias of `TestResult` on table `test_results`
 (`app/Models/ReceivedEmail.php`): `grep` both names when following received-email data.
@@ -206,7 +206,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
   false and the basis to legitimate interest (the HubSpot subscription status is NOT touched: T-033).
   Also sent: spam rate, score, sending domain, public report URL and admin URL.
 - **Slack** (`SpamAlertService`): masked address (`a***@domain`), consent read from `marketing_consents`.
-- **Google reCAPTCHA** (`TestController::recaptchaRequired` and its caller in `store`): visitor token and IP context to Google.
+- **Google reCAPTCHA** (`TestController::store` and `requestAccess`, when `recaptchaRequired()`): visitor token and IP context to Google.
 - **Gmail API / Microsoft Graph / IMAP**: received emails are read from MailSoar's seed mailboxes;
   the content stays in the providers' mailboxes after processing — ask whether a change deletes or
   keeps them.
@@ -286,5 +286,5 @@ masked; prefer the test's `unique_id` as the correlation key.
 - The privacy policy is external: the public layout links `https://www.mailsoar.com/privacy-policy/`
   (`resources/views/layouts/public.blade.php`). The checkbox text is
   `__('messages.home.marketing_consent')` (`lang/fr/messages.php`, `lang/en/messages.php`) and
-  promises "Désinscription à tout moment" / "Unsubscribe anytime" — while the app itself has no
-  unsubscribe path (point 4 of the consent checklist): withdrawal happens in HubSpot or nowhere.
+  promises "Désinscription à tout moment" / "Unsubscribe anytime", kept by the signed
+  `/unsubscribe` link (point 4 of the consent checklist).

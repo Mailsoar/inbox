@@ -269,8 +269,8 @@ outbound payload; an encryption that is absent or silently skipped.
    `OAuthController.php:106-107,263-264`, `OAuthTokenService.php:70,130,137`); there is no cast.
    A new write site that forgets `encrypt()` stores a secret in clear — `grep` every writer. They
    are in `EmailAccount::$hidden` (`app/Models/EmailAccount.php:60-67`); a new secret column must be too.
-3. **Logs.** `LOG_CHANNEL=single`, one `storage/logs/laravel.log`, readable in the admin UI
-   (`LogsController.php:14`, `permission:view_logs`, i.e. `admin` role too). Anything logged is
+3. **Logs.** `LOG_CHANNEL=daily`, `storage/logs/laravel-YYYY-MM-DD.log` kept 7 days, readable in the
+   admin UI (`Admin\LogsController`, `permission:view_logs`, i.e. `admin` role too). Anything logged is
    disclosed to every admin. Known heavy loggers: `OAuthController` callbacks log
    `request->all()` and `session()->all()`; `verifyCode` logs the submitted code and the pending
    codes. A new log line carrying a token, a code, a password or a session must be reported.

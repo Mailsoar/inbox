@@ -33,7 +33,10 @@ class LogsController extends Controller
     private function tailLines(string $file): array
     {
         $size = filesize($file) ?: 0;
-        $handle = fopen($file, 'rb');
+        $handle = @fopen($file, 'rb');
+        if ($handle === false) {
+            return []; // fichier illisible : page vide plutôt qu'une 500
+        }
         if ($size > self::MAX_BYTES) {
             fseek($handle, -self::MAX_BYTES, SEEK_END);
         }
@@ -54,7 +57,7 @@ class LogsController extends Controller
         $totalLines = 0;
         // Date validée : elle entre dans un nom de fichier
         $date = $request->get('date');
-        $date = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : now()->format('Y-m-d');
+        $date = is_string($date) && preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date) ? $date : now()->format('Y-m-d');
         $filters = [
             'level' => $request->get('level', 'all'),
             'date' => $date,
@@ -117,7 +120,10 @@ class LogsController extends Controller
 
     private function getLogStatistics(): array
     {
-        $logFile = $this->fileFor(now()->format('Y-m-d'));
+        // Hier et aujourd'hui : le compteur « erreurs des dernières 24 h » ne repart pas de zéro à minuit
+        $files = array_values(array_unique(array_filter([
+            $this->fileFor(now()->subDay()->format('Y-m-d')), $this->fileFor(now()->format('Y-m-d')),
+        ])));
         $stats = [
             'total' => 0,
             'today' => 0,
@@ -130,11 +136,11 @@ class LogsController extends Controller
             'recent_errors' => [],
         ];
 
-        if (! $logFile) {
+        if ($files === []) {
             return $stats;
         }
 
-        $lines = $this->tailLines($logFile);
+        $lines = array_merge(...array_map(fn ($f) => $this->tailLines($f), $files));
         $today = now()->format('Y-m-d');
 
         foreach ($lines as $line) {
