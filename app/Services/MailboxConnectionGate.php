@@ -21,6 +21,9 @@ class MailboxConnectionGate
     private const DEFAULT_BACKOFF_MINUTES = 30;
 
     /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
+    /** Identifiants refusés : jamais une limitation, même avec « too many » dans la réponse. */
+    private const AUTH_MARKERS = ['authenticationfailed', 'authentication failed', 'login fail', 'invalid credentials', 'logindisabled'];
+
     private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota', 'try again later'];
 
     /**
@@ -141,10 +144,23 @@ class MailboxConnectionGate
         return true;
     }
 
-    /** Le message d'erreur dit-il que le fournisseur limite la boîte (passager, pas une panne) ? */
+    /**
+     * Le message d'erreur dit-il que le fournisseur limite la boîte (passager, pas une panne) ?
+     * Une réponse qui parle aussi d'identifiants refusés (« AUTHENTICATIONFAILED Too many login
+     * failures ») n'en est pas une : la boîte serait mise en pause et retentée sans fin au lieu
+     * d'être désactivée. « Temporary authentication failure » (Dovecot, annuaire indisponible) reste
+     * passager. Une seule règle pour la vérification, le retest et les relevés (revues r32, r33).
+     */
     public static function isThrottle(string $message): bool
     {
         $message = strtolower($message);
+        if (! str_contains($message, 'temporary authentication failure')) {
+            foreach (self::AUTH_MARKERS as $marker) {
+                if (str_contains($message, $marker)) {
+                    return false;
+                }
+            }
+        }
         foreach (self::THROTTLE_PATTERNS as $pattern) {
             if (str_contains($message, $pattern)) {
                 return true;

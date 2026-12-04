@@ -27,8 +27,8 @@ use Illuminate\Support\Facades\Cache;
  *   remet ce compte à zéro.
  * - Limitation du fournisseur : pause, le motif de la coupure n'est pas réécrit et le retest raté
  *   n'est pas compté (revue r31) ; après MAX_THROTTLED_RETESTS limitations d'affilée, abandon
- *   annoncé. Une réponse qui parle aussi d'authentification (« Too many login failures ») est un
- *   échec ordinaire, pas une limitation (revue r32).
+ *   annoncé. Une réponse qui parle d'identifiants refusés n'est pas une limitation
+ *   (MailboxConnectionGate::isThrottle, revues r32, r33).
  * L'abandon suit toujours un vrai test. L'état du retest est dans le cache (clés du modèle) ; toute
  * réactivation l'efface (EmailAccount::booted), sauf le compte de réactivations, que le retest
  * réécrit après la sienne (revues r29, r30).
@@ -47,9 +47,6 @@ class RetestDisabledAccountsCommand extends Command
     private const STABLE_DAYS = 7;
 
     private const MAX_THROTTLED_RETESTS = 30;
-
-    /** Une limitation qui parle d'authentification vient d'identifiants refusés (revue r32). */
-    private const AUTH_MARKERS = ['authenticat', 'login fail', 'invalid credentials', 'password', 'logindisabled'];
 
     protected $signature = 'email:retest-disabled';
 
@@ -86,7 +83,7 @@ class RetestDisabledAccountsCommand extends Command
 
             if ($connected) {
                 $this->connectedAgain($account);
-            } elseif (MailboxConnectionGate::isThrottle($error) && ! self::mentionsAuthentication($error)) {
+            } elseif (MailboxConnectionGate::isThrottle($error)) {
                 $this->throttled($account, $gate, $error);
             } else {
                 $this->stillFailing($account, $error);
@@ -127,18 +124,6 @@ class RetestDisabledAccountsCommand extends Command
         $this->info("Reactivated: {$account->email}");
         $this->logger->info('Mailbox reactivated after retest', ['account_id' => $account->id]);
         $this->notifySlack(":white_check_mark: Mailbox reactivated after a successful retest: {$account->email} (".$this->providerName($account).')');
-    }
-
-    private static function mentionsAuthentication(string $error): bool
-    {
-        $error = strtolower($error);
-        foreach (self::AUTH_MARKERS as $marker) {
-            if (str_contains($error, $marker)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function throttled(EmailAccount $account, MailboxConnectionGate $gate, string $error): void

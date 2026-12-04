@@ -222,6 +222,9 @@ class RetestDisabledAccountsTest extends TestCase
         $this->assertTrue(MailboxConnectionGate::isThrottle('NO [UNAVAILABLE] LOGIN Server error - Please try again later'));
         $this->assertTrue(MailboxConnectionGate::isThrottle('Temporary failure, try again later'));
         $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Invalid credentials'));
+        // Identifiants refusés malgré « too many » ; panne passagère de l'annuaire Dovecot (revue r33)
+        $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Too many login failures'));
+        $this->assertTrue(MailboxConnectionGate::isThrottle('NO [UNAVAILABLE] Temporary authentication failure.'));
     }
 
     public function test_throttled_retests_are_not_counted_and_keep_the_real_reason(): void
@@ -311,5 +314,39 @@ class RetestDisabledAccountsTest extends TestCase
         $this->assertSame(30, $this->connections);
         $this->assertStringStartsWith('Retest stopped: throttled by the provider on 30 retests', $account->fresh()->disabled_reason);
         $this->assertCount(1, $this->slackTexts());
+    }
+
+    public function test_the_throttle_count_is_reset_by_an_ordinary_failure_and_leaves_the_failure_count_alone(): void
+    {
+        $account = $this->disabledAccount();
+        Cache::forever($account->retestFailuresKey(), 3);
+        $results = [['success' => false, 'message' => 'NO [UNAVAILABLE] try again later'], ['success' => false, 'message' => 'AUTHENTICATIONFAILED']];
+        $service = \Mockery::mock(EmailServiceInterface::class);
+        $service->shouldReceive('testConnection')->andReturnUsing(function () use (&$results) {
+            return array_shift($results);
+        });
+        EmailServiceFactory::resolveUsing(fn () => $service);
+
+        $this->artisan('email:retest-disabled');
+        $this->assertSame(1, Cache::get($account->retestThrottledKey()));
+        $this->assertSame(3, Cache::get($account->retestFailuresKey()));
+
+        $this->travel(1)->days();
+        $this->artisan('email:retest-disabled');
+        $this->assertNull(Cache::get($account->retestThrottledKey()));
+        $this->assertSame(4, Cache::get($account->retestFailuresKey()));
+    }
+
+    public function test_a_success_or_a_deletion_forgets_the_throttle_count(): void
+    {
+        $account = $this->disabledAccount();
+        Cache::forever($account->retestThrottledKey(), 12);
+        $this->connection(['status' => true]);
+        $this->artisan('email:retest-disabled');
+        $this->assertNull(Cache::get($account->retestThrottledKey()));
+
+        Cache::forever($account->retestThrottledKey(), 5);
+        $account->fresh()->delete();
+        $this->assertNull(Cache::get($account->retestThrottledKey()));
     }
 }

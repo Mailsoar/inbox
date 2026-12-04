@@ -319,4 +319,20 @@ class MailboxLimitsTest extends TestCase
 
         $this->assertSame(2, (int) DB::table('email_connection_tracking')->value('connections_count'));
     }
+
+    public function test_a_login_lockout_is_not_paused_as_a_throttle_by_the_connection_check(): void
+    {
+        // « Too many login failures » : identifiants refusés, la boîte à mot de passe finit
+        // désactivée au lieu d'être retentée toutes les 30 minutes (revue r33)
+        Mail::fake();
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->service(connection: ['success' => false, 'message' => 'AUTHENTICATIONFAILED Too many login failures']);
+
+        foreach (range(1, 3) as $run) {
+            $this->artisan('email:check-connections');
+            $this->travel(21)->minutes();
+        }
+
+        $this->assertFalse((bool) $this->account->fresh()->is_active);
+    }
 }

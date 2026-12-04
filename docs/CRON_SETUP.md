@@ -49,8 +49,9 @@ son filet de sécurité s'il est arrêté.
     - abandonnées au lieu d'une 3e réactivation quand les 2 précédentes ont été suivies d'une
       nouvelle coupure en moins de 7 jours ;
     - une limitation du fournisseur met la boîte en pause sans compter comme un retest raté ;
-      abandon après 30 limitations d'affilée. Une limitation qui parle d'authentification
-      (« Too many login failures ») compte comme un échec.
+      abandon après 30 limitations d'affilée. Une réponse qui parle d'identifiants
+      refusés (« AUTHENTICATIONFAILED Too many login failures ») n'est une limitation nulle part :
+      la vérification désactive la boîte et le retest compte un échec.
 
     Une boîte désactivée à la main n'est jamais retestée : une réactivation par l'admin efface le
     motif de la désactivation automatique et remet les compteurs du retest à zéro ; une
