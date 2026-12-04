@@ -23,7 +23,7 @@ Application de test de placement d'emails permettant de vérifier où arrivent v
 ## Technologies
 
 - **Backend** : Laravel 11, PHP 8.2
-- **Base de données** : MySQL/MariaDB
+- **Base de données** : PostgreSQL
 - **Frontend** : Bootstrap 5, Chart.js
 - **Email** : IMAP, OAuth2 (Gmail, Outlook)
 - **Authentification** : Google OAuth pour admin
@@ -34,8 +34,8 @@ Application de test de placement d'emails permettant de vérifier où arrivent v
 
 ### Prérequis
 
-- PHP 8.2+
-- MySQL 5.7+ / MariaDB 10.3+
+- PHP 8.2+ (8.5 sur les serveurs)
+- PostgreSQL (client `psql` installé : la première migration charge le schéma avec)
 - Composer
 - Node.js & NPM (optionnel, pour recompiler les assets)
 
@@ -60,9 +60,11 @@ php artisan key:generate
 
 4. **Configurer la base de données dans `.env`**
 ```env
-DB_HOST=localhost
-DB_DATABASE=inbox_placement
-DB_USERNAME=your_username
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=inbox
+DB_USERNAME=inbox
 DB_PASSWORD=your_password
 ```
 
@@ -71,6 +73,9 @@ DB_PASSWORD=your_password
 php artisan migrate
 php artisan db:seed
 ```
+
+Sur une base vide, `migrate` charge d'abord le schéma `database/schema/pgsql-schema.sql`, puis
+joue les migrations plus récentes que lui.
 
 `db:seed` installe les données de référence relevées en production le 2026-12-04
 (`database/seeders/data/` : 18 fournisseurs, 12 systèmes anti-spam, 33 règles de filtrage). Il ne
@@ -85,6 +90,16 @@ chmod -R 775 storage bootstrap/cache
 7. **Lancer le serveur**
 ```bash
 php artisan serve
+```
+
+8. **Tests**
+
+Les tests tournent sur une base séparée, `inbox_testing` (imposée par `phpunit.xml`), qu'il faut
+créer une fois avec le même utilisateur que la base principale. Ils refusent de tourner si la
+configuration est en cache (`bootstrap/cache/config.php`) : lancer `php artisan config:clear`.
+```bash
+createdb inbox_testing
+php artisan test
 ```
 
 ## Configuration
@@ -119,9 +134,13 @@ RECAPTCHA_SECRET_KEY=
 MICROSOFT_CLIENT_ID=
 MICROSOFT_CLIENT_SECRET=
 
-# Calendly Integration
-CALENDLY_URL=https://calendly.com/pierre-mailsoar/talk-expert-test-deliverability
+# Lien « Parler à un expert » sous les résultats
+MAILSOAR_EXPERT_URL=https://calendly.com/pierre-mailsoar/talk-expert-test-deliverability
 ```
+
+La liste complète des clés lues (HubSpot, Slack, Microsoft, révélation des résultats, iframe
+`/standalone`…) est dans `.env.example`. Hors production, renseigner `GMAIL_REDIRECT_URI` et les
+canaux Slack : leurs défauts en dur visent la production.
 
 Un admin désactivé dans le panel ne peut plus se reconnecter et perd sa session en cours ; seul un
 super-admin de `GOOGLE_ALLOWED_EMAILS` est réactivé à la connexion.

@@ -97,19 +97,6 @@ Ajouter au crontab :
 * * * * * cd /path/to/project && php artisan emails:process >> /dev/null 2>&1
 ```
 
-### 3. Script de déploiement automatique
-
-```bash
-./scripts/deploy_orchestrator.sh
-```
-
-Ce script :
-- Exécute les migrations
-- Nettoie et reconstruit le cache
-- Vérifie les commandes
-- Crée les répertoires de logs
-- Affiche les instructions de configuration
-
 ## Monitoring
 
 ### Logs
@@ -119,7 +106,8 @@ Les logs sont stockés dans :
 - `storage/logs/metrics-cleanup.log` : Logs de nettoyage
 - `storage/logs/laravel-AAAA-MM-JJ.log` : Logs généraux (canal `daily`, un fichier par jour)
 
-Rotation automatique tous les 7 jours.
+Rotation automatique tous les 7 jours pour `laravel-*.log` seulement : les journaux des commandes
+planifiées grossissent sans rotation.
 
 ### Métriques en base de données
 
@@ -211,7 +199,8 @@ php artisan schedule:list
 
 - Les tokens OAuth sont chiffrés en base de données
 - Les logs ne contiennent pas d'informations sensibles
-- Rotation automatique des logs tous les 7 jours
+- Rotation automatique de `laravel-*.log` tous les 7 jours (canal `daily`) ; les journaux des
+  commandes planifiées ne tournent pas
 - Nettoyage automatique des métriques après 30 jours
 
 ## Troubleshooting

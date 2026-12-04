@@ -43,14 +43,6 @@ Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolète
 
 
 
-## T-005 [NORMAL][docs] Le README décrit MySQL/MariaDB, le projet tourne sur PostgreSQL
-
-`README.md` (section Installation) annonce MySQL 5.7+ / MariaDB, alors que `.env` utilise `pgsql`,
-que le schéma de base est `database/schema/pgsql-schema.sql` et que l'installation sur base vide
-passe par ce dump (2026-12-04).
-
-- Verifier : `grep -c -i 'mysql' README.md` (> 0 = ouvert)
-
 ## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
 
 `EmailProcessingOrchestrator.php:305`, `GenericImapService.php:166`, `ImapRealtimeService.php:318`,
@@ -373,30 +365,18 @@ Rapporté par ui-consistency-reviewer (audit du 2026-12-04), non revérifié :
 
 - Verifier : `ls lang/fr/validation.php 2>/dev/null | wc -l` (0 = ouvert pour la première puce ; les autres : manuel)
 
-## T-058 [BLOQUANT][docs] `.env.example` installe MySQL : une installation neuve échoue
+## T-059 [NORMAL][docs] Défauts de production en dur dans la configuration, journal des changements
 
-`.env.example:10-14` : `DB_CONNECTION=mysql`, port 3306, noms `pipi9999_*`. Sur base vide, `migrate`
-cherche `mysql-schema.sql` (absent) puis échoue sur les migrations incrémentales. Le README (`:69-73`)
-ne dit pas que le schéma de base se charge depuis `pgsql-schema.sql` sur une base vide, ni que les tests
-exigent `inbox_testing`. Complète T-005 (dont la preuve ne lit que le README). Revérifié le 2026-12-04.
+Reste de l'audit documentation du 2026-12-04 (clés d'environnement, Calendly, crons, rotation des
+logs, script de déploiement traités le 2026-12-04) :
+- défauts de production en dur : `GMAIL_REDIRECT_URI` (callback de production), canal Slack
+  technique, portail et propriétaires HubSpot (`config/services.php`). Un environnement de dev sans
+  ces clés écrit dans les outils de production dès qu'un jeton est présent ;
+- `EMAIL_RETENTION_DAYS` documenté mais lu nulle part ;
+- les journaux des commandes planifiées (`appendOutputTo`) ne tournent pas ;
+- `CHANGELOG.md` arrêté au 2025-01-06.
 
-- Verifier : `grep -c '^DB_CONNECTION=mysql' .env.example` (1 = ouvert)
-
-## T-059 [NORMAL][docs] Configuration et exploitation mal documentées
-
-Rapporté par documentation-maintainer (audit du 2026-12-04), non revérifié :
-- ~30 clés d'environnement lues mais non documentées (`HUBSPOT_*`, `RECAPTCHA_*`, `MICROSOFT_*`,
-  `SPAM_ALERT_*`, `STANDALONE_FRAME_ANCESTORS`, `MAILSOAR_EXPERT_URL`, `RESULTS_REVEAL_*`…), avec des
-  valeurs par défaut de production en dur (canal Slack, portail HubSpot) ;
-- `GMAIL_REDIRECT_URI` vaut par défaut le callback de production (`config/services.php:78`) (PLAUSIBLE) ;
-- le README ne documente que `GOOGLE_ALLOWED_EMAILS`, alors que tout compte de `GOOGLE_ALLOWED_DOMAINS`
-  (mailsoar.com par défaut) entre dans l'admin ;
-- `CALENDLY_URL` et `openCalendly()` n'existent pas (la clé est `MAILSOAR_EXPERT_URL`) ;
-- rotation des logs annoncée (`docs/ORCHESTRATOR.md:214`) avec `LOG_CHANNEL=single` ;
-- mauvais fichier de log indiqué (`docs/CRON_SETUP.md:52`), chemins `pipi9999`, `--timeout=55` contre
-  50, `scripts/deploy_orchestrator.sh` absent, `CHANGELOG.md` arrêté au 2025-01-06.
-
-- Verifier : `grep -c 'CALENDLY_URL' README.md` (> 0 = ouvert pour cette puce ; les autres : manuel)
+- Verifier : `grep -c "inbox.mailsoar.com/oauth/gmail/callback" config/services.php` (> 0 = ouvert pour la première puce)
 
 ## T-060 [NORMAL][outillage] Restes du portage AEDA et angles morts de l'outillage
 

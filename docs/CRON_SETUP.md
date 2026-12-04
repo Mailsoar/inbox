@@ -2,21 +2,19 @@
 
 ## Configuration Actuelle (Fonctionnelle)
 
-Le cron utilise maintenant le binaire PHP correct en mode CLI :
+Les serveurs sont gérés par Laravel Forge : le planificateur est une tâche planifiée Forge du site
+(onglet « Scheduler »), lancée chaque minute :
 
 ```bash
-* * * * * cd /home/pipi9999/inbox.mailsoar.com && /usr/local/bin/php -f artisan schedule:run >> storage/logs/cron.log 2>&1
+php8.5 /home/forge/<site>/current/artisan schedule:run
 ```
 
 ## Points Importants
 
-1. **Binaire PHP** : `/usr/local/bin/php` (mode CLI)
-   - Ne PAS utiliser `/usr/bin/php` qui peut être en mode CGI
-   - L'option `-f` force l'exécution du fichier
+1. **Binaire PHP** : celui de la version du site (`php8.5`), en mode CLI
+2. **Chemin** : `current/`, le lien que Forge fait pointer sur la release déployée
 
-2. **Répertoire de travail** : Toujours faire `cd` vers le répertoire du projet avant d'exécuter artisan
-
-3. **Logs** : Les logs sont écrits dans `storage/logs/cron.log`
+3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans `app/Console/Kernel.php`)
 
 ## Tâches Planifiées
 
@@ -51,7 +49,7 @@ Pour vérifier que le cron fonctionne :
 
 ```bash
 # Voir les logs du cron
-tail -f storage/logs/cron.log
+tail -f storage/logs/email-processing-optimized.log storage/logs/email-queue-processing.log
 
 # Voir les logs de l'orchestrateur
 tail -f storage/logs/email-processing.log
@@ -66,14 +64,15 @@ Si le cron ne fonctionne pas :
 
 1. Vérifier que PHP est en mode CLI :
    ```bash
-   /usr/local/bin/php -r "echo PHP_SAPI . PHP_EOL;"
+   php8.5 -r "echo PHP_SAPI . PHP_EOL;"
    # Doit afficher : cli
    ```
 
 2. Tester manuellement :
    ```bash
-   cd /home/pipi9999/inbox.mailsoar.com
-   /usr/local/bin/php artisan schedule:run
+   cd /home/forge/<site>/current
+   php8.5 artisan schedule:list
+   php8.5 artisan schedule:run
    ```
 
 3. Vérifier les permissions :
