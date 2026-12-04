@@ -86,8 +86,12 @@ class GmailService extends BaseEmailService
                 $labels[] = 'category:social';
             } elseif (stripos($folderName, 'Forums') !== false) {
                 $labels[] = 'category:forums';
-            } elseif (stripos($folderName, 'INBOX') !== false && ! stripos($folderName, '(')) {
+            } elseif (stripos($folderName, 'INBOX') !== false && ! str_contains($folderName, '(')) {
                 $labels[] = 'in:inbox';
+            } elseif (! str_starts_with($folderName, '[Gmail]')) {
+                // Libellé personnel (boîte additionnelle) : cherché par son nom, il n'était jamais
+                // cherché faute de mot-clé reconnu (T-046). Gmail écrit espaces et / en tirets.
+                $labels[] = 'label:'.preg_replace('/[\s\/]+/', '-', mb_strtolower(trim($folderName)));
             }
         }
 

@@ -116,7 +116,22 @@ class CheckEmailConnectionsCommand extends Command
                 if ($account->provider === 'gmail' && $account->auth_type === 'oauth') {
                     $oauthService = new OAuthTokenService;
 
-                    if (! $oauthService->refreshGmailToken($account) && $oauthService->lastError) {
+                    if ($oauthService->refreshGmailToken($account)) {
+                        // Jeton renouvelé : un second essai, sinon la boîte restait « failed » alors
+                        // qu'elle répond (T-046)
+                        $gate->record($account);
+                        $retry = EmailServiceFactory::make($account->fresh())->testConnection();
+                        if ($retry['success'] ?? $retry['status'] ?? false) {
+                            $account->forceFill(['last_connection_check' => now(), 'connection_status' => 'success',
+                                'connection_error' => null])->save();
+                            $successCount++;
+                            $this->info("✓ Connection successful after token refresh for: {$account->email}");
+                            $this->recordSuccess($account);
+
+                            continue;
+                        }
+                        $errorMessage = $retry['error'] ?? $errorMessage;
+                    } elseif ($oauthService->lastError) {
                         $errorMessage = $oauthService->lastError;
                     }
                 }

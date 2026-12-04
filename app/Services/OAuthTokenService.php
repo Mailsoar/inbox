@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\EmailAccount;
 use App\Services\EmailServices\ImapConnections;
 use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -15,6 +17,59 @@ class OAuthTokenService
      * (commande, alerte) au lieu d'un « Unknown connection error ».
      */
     public ?string $lastError = null;
+
+    /**
+     * Le dernier échec est-il passager (réseau, 5xx, 429, rafraîchissement concurrent) ? Il ne doit
+     * alors pas être classé refus d'authentification, qui met la boîte en pause (T-046).
+     */
+    public bool $lastFailureTransient = false;
+
+    /** Classe un échec HTTP du fournisseur : 5xx et 429 sont passagers. */
+    private function noteFailure($response): void
+    {
+        $this->lastError = $this->describeFailure($response);
+        $this->lastFailureTransient = $response->serverError() || $response->status() === 429;
+    }
+
+    /**
+     * Un seul rafraîchissement à la fois par boîte (démon, planificateur, réparation, contrôle) : un
+     * second échange du même refresh token Microsoft, rotatif, pouvait invalider le premier. Celui qui
+     * attend reprend le jeton que l'autre vient d'obtenir au lieu d'en redemander un (T-046).
+     */
+    private function underRefreshLock(EmailAccount $account, \Closure $refresh): bool
+    {
+        $this->lastError = null;
+        $this->lastFailureTransient = false;
+        $before = $account->last_token_refresh ? Carbon::parse($account->last_token_refresh) : null;
+
+        try {
+            return Cache::lock('oauth-refresh:'.$account->id, 60)->block(20, function () use ($account, $refresh, $before) {
+                $account->refresh();
+                $refreshedMeanwhile = $account->last_token_refresh
+                    && (! $before || Carbon::parse($account->last_token_refresh)->gt($before));
+                if ($refreshedMeanwhile && ! $this->needsRefresh($account)) {
+                    return true;
+                }
+
+                return $refresh();
+            });
+        } catch (LockTimeoutException) {
+            $this->lastError = 'Rafraîchissement du jeton déjà en cours';
+            $this->lastFailureTransient = true;
+
+            return false;
+        }
+    }
+
+    public function refreshGmailToken(EmailAccount $account): bool
+    {
+        return $this->underRefreshLock($account, fn () => $this->requestGmailToken($account));
+    }
+
+    public function refreshMicrosoftToken(EmailAccount $account): bool
+    {
+        return $this->underRefreshLock($account, fn () => $this->requestMicrosoftToken($account));
+    }
 
     /** Motif d'échec renvoyé par le fournisseur : description, sinon code. */
     private function describeFailure($response): string
@@ -42,9 +97,8 @@ class OAuthTokenService
     /**
      * Refresh Gmail OAuth token
      */
-    public function refreshGmailToken(EmailAccount $account): bool
+    private function requestGmailToken(EmailAccount $account): bool
     {
-        $this->lastError = null;
 
         if (! $account->oauth_refresh_token) {
             $this->lastError = 'Aucun refresh token : reconnecter la boîte';
@@ -79,7 +133,7 @@ class OAuthTokenService
                 return true;
             }
 
-            $this->lastError = $this->describeFailure($response);
+            $this->noteFailure($response);
             Log::error('Gmail token refresh failed', [
                 'email' => $account->email,
                 'response' => $response->body(),
@@ -88,7 +142,9 @@ class OAuthTokenService
             return false;
 
         } catch (\Exception $e) {
+            // Réseau, délai : passager
             $this->lastError = $e->getMessage();
+            $this->lastFailureTransient = true;
             Log::error('Exception during Gmail token refresh', [
                 'email' => $account->email,
                 'error' => $e->getMessage(),
@@ -101,9 +157,8 @@ class OAuthTokenService
     /**
      * Refresh Microsoft OAuth token
      */
-    public function refreshMicrosoftToken(EmailAccount $account): bool
+    private function requestMicrosoftToken(EmailAccount $account): bool
     {
-        $this->lastError = null;
 
         if (! $account->oauth_refresh_token) {
             $this->lastError = 'Aucun refresh token : reconnecter la boîte';
@@ -150,7 +205,7 @@ class OAuthTokenService
                 return true;
             }
 
-            $this->lastError = $this->describeFailure($response);
+            $this->noteFailure($response);
             Log::error('Microsoft token refresh failed', [
                 'email' => $account->email,
                 'response' => $response->body(),
@@ -159,7 +214,9 @@ class OAuthTokenService
             return false;
 
         } catch (\Exception $e) {
+            // Réseau, délai : passager
             $this->lastError = $e->getMessage();
+            $this->lastFailureTransient = true;
             Log::error('Exception during Microsoft token refresh', [
                 'email' => $account->email,
                 'error' => $e->getMessage(),
@@ -205,6 +262,7 @@ class OAuthTokenService
             return true;
 
         } catch (\Exception $e) {
+            $this->lastError = $e->getMessage();
             Log::warning('IMAP connection test failed', [
                 'email' => $account->email,
                 'account_id' => $account->id,

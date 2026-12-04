@@ -1,0 +1,123 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EmailAccount;
+use App\Models\EmailProvider;
+use App\Models\Test;
+use App\Services\EmailServiceFactory;
+use App\Services\EmailServices\EmailServiceInterface;
+use App\Services\EmailServices\GmailService;
+use App\Services\EmailServices\MailboxUnavailableException;
+use App\Services\OAuthTokenService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * Robustesse des fournisseurs (T-046) : rafraîchissement unique, échec passager, réparation vérifiée,
+ * libellés Gmail personnels.
+ */
+class ProviderRobustnessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'services.gmail.client_id' => 'gid', 'services.gmail.client_secret' => 'gsecret',
+            'services.microsoft.client_id' => 'mid', 'services.microsoft.client_secret' => 'msecret',
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        EmailServiceFactory::resolveUsing(null);
+        parent::tearDown();
+    }
+
+    private function gmailAccount(array $attributes = []): EmailAccount
+    {
+        return EmailAccount::create($attributes + [
+            'email' => 'box@gmail.example', 'provider' => 'gmail', 'auth_type' => 'oauth', 'is_active' => true,
+            'oauth_token' => encrypt('old'), 'oauth_refresh_token' => encrypt('refresh'), 'oauth_expires_at' => now()->subMinute(),
+        ]);
+    }
+
+    public function test_a_provider_outage_during_token_refresh_is_not_an_authentication_failure(): void
+    {
+        Http::fake(['oauth2.googleapis.com/*' => Http::response(['error' => 'backendError'], 503)]);
+        $account = $this->gmailAccount();
+        $provider = EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 1]);
+        $account->folderMappings()->create(['email_provider_id' => $provider->id, 'folder_name' => 'INBOX', 'folder_type' => 'inbox']);
+        $test = Test::create(['unique_id' => 'MS-RBS001', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+
+        try {
+            (new GmailService($account))->searchForTests([$test]);
+            $this->fail('Une indisponibilité était attendue');
+        } catch (MailboxUnavailableException $e) {
+            // Une panne passagère de Google ne met pas la boîte en pause comme un jeton révoqué
+            $this->assertFalse($e->authFailure);
+        }
+    }
+
+    public function test_a_token_refreshed_by_another_process_is_reused(): void
+    {
+        Http::fake();
+        $stale = $this->gmailAccount(['last_token_refresh' => now()->subHour()]);
+        // Un autre processus vient de rafraîchir : la ligne en base a un jeton neuf
+        EmailAccount::whereKey($stale->id)->update(['last_token_refresh' => now(), 'oauth_expires_at' => now()->addHour()]);
+
+        $this->assertTrue((new OAuthTokenService)->refreshGmailToken($stale));
+
+        // Pas de second échange du refresh token
+        Http::assertNothingSent();
+    }
+
+    public function test_a_repaired_microsoft_account_is_successful_only_if_imap_opens(): void
+    {
+        Http::fake(['login.microsoftonline.com/*' => Http::response(['access_token' => 'new', 'expires_in' => 3600])]);
+        $account = EmailAccount::create(['email' => 'box@outlook.example', 'provider' => 'outlook', 'auth_type' => 'oauth',
+            'is_active' => true, 'connection_status' => 'failed', 'oauth_token' => encrypt('old'),
+            'oauth_refresh_token' => encrypt('refresh')]);
+
+        // La garde des tests refuse la session IMAP : la connexion échoue
+        $this->artisan('microsoft:repair-accounts', ['--force' => true]);
+
+        $this->assertSame('failed', $account->fresh()->connection_status);
+        $this->assertStringContainsString('Jeton renouvelé mais connexion IMAP refusée', $account->fresh()->connection_error);
+    }
+
+    public function test_a_gmail_box_that_answers_after_token_refresh_is_marked_successful(): void
+    {
+        Mail::fake();
+        Http::fake(['oauth2.googleapis.com/*' => Http::response(['access_token' => 'new', 'expires_in' => 3600])]);
+        $account = $this->gmailAccount(['connection_status' => 'success']);
+        $service = \Mockery::mock(EmailServiceInterface::class);
+        $service->shouldReceive('testConnection')->andReturn(['status' => false, 'error' => 'Unknown connection error'], ['status' => true]);
+        EmailServiceFactory::resolveUsing(fn () => $service);
+
+        $this->artisan('email:check-connections');
+
+        $this->assertSame('success', $account->fresh()->connection_status);
+    }
+
+    public function test_a_personal_gmail_label_is_searched(): void
+    {
+        Http::fake(['gmail.googleapis.com/*' => Http::response(['messages' => []])]);
+        $account = $this->gmailAccount(['oauth_token' => encrypt('token'), 'oauth_expires_at' => now()->addHour()]);
+        $provider = EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 1]);
+        foreach (['INBOX' => 'inbox', 'Clients/Newsletters VIP' => 'additional_inbox'] as $folder => $type) {
+            $account->folderMappings()->create(['email_provider_id' => $provider->id, 'folder_name' => $folder, 'folder_type' => $type]);
+        }
+        $test = Test::create(['unique_id' => 'MS-RBS002', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+
+        (new GmailService($account->fresh()))->searchForTests([$test]);
+
+        Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'label:clients-newsletters-vip'));
+    }
+}

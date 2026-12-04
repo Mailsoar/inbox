@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\EmailAccount;
+use App\Services\MailboxConnectionGate;
 use App\Services\OAuthTokenService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -70,14 +71,27 @@ class RepairMicrosoftAccounts extends Command
             }
 
             if ($this->tokenService->refreshMicrosoftToken($account)) {
-                $account->update([
-                    'connection_status' => 'success',
-                    'connection_error' => null,
-                    'last_connection_check' => now(),
-                ]);
-                $this->info('  ✓ Token refreshed successfully');
+                // Un jeton renouvelé ne prouve pas que la boîte s'ouvre : « success » seulement après
+                // une connexion IMAP réussie, comptée par la porte comme un relevé (T-046)
+                $gate = app(MailboxConnectionGate::class);
+                if (in_array($deferral = $gate->deferral($account), ['backoff', 'cap'], true)) {
+                    $this->info("  ✓ Token refreshed, IMAP check deferred ({$deferral})");
 
-                continue;
+                    continue;
+                }
+                $gate->record($account);
+                if ($this->tokenService->testImapConnection($account)) {
+                    $account->update([
+                        'connection_status' => 'success',
+                        'connection_error' => null,
+                        'last_connection_check' => now(),
+                    ]);
+                    $this->info('  ✓ Token refreshed and IMAP connection successful');
+
+                    continue;
+                }
+                $this->tokenService->lastError = 'Jeton renouvelé mais connexion IMAP refusée : '
+                    .($this->tokenService->lastError ?? 'motif inconnu');
             }
 
             $failures++;

@@ -29,6 +29,7 @@ abstract class BaseEmailService implements EmailServiceInterface
             return;
         }
 
+        $this->tokenService->lastFailureTransient = false;
         if ($this->account->provider === 'outlook') {
             // For Microsoft accounts, use the comprehensive test and repair system
             $valid = $this->tokenService->testAndRepairConnection($this->account);
@@ -37,9 +38,13 @@ abstract class BaseEmailService implements EmailServiceInterface
             $valid = $this->tokenService->ensureValidToken($this->account);
         }
 
-        // Un jeton non renouvelable n'est pas « aucun email » : l'appelant le sait (T-044)
+        // Un jeton non renouvelable n'est pas « aucun email » : l'appelant le sait (T-044). Un échec
+        // passager (réseau, 5xx du fournisseur) n'est pas un refus : pas de pause de la boîte (T-046)
         if (! $valid) {
-            throw new MailboxUnavailableException('Jeton OAuth invalide ou non renouvelable', authFailure: true);
+            $transient = $this->tokenService->lastFailureTransient;
+            throw new MailboxUnavailableException($transient
+                ? 'Renouvellement du jeton OAuth impossible pour l\'instant : '.$this->tokenService->lastError
+                : 'Jeton OAuth invalide ou non renouvelable', authFailure: ! $transient);
         }
     }
 

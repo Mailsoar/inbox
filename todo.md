@@ -26,21 +26,6 @@ Fichier unique des items ouverts qui survivent à une session. Règles reprises 
 
 Rien n'est reporté « à plus tard » hors de ce fichier : ce qui est trouvé y entre comme item.
 
-## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
-
-Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
-- aucun verrou autour du rafraîchissement Microsoft (`OAuthTokenService.php:99`), quatre chemins concurrents ;
-- `microsoft:repair-accounts` marque `success` sans tester IMAP (`RepairMicrosoftAccounts.php:70`) ;
-- `email:check-connections` garde `failed` même si le rafraîchissement Gmail réussit (`:102`) ;
-- Outlook ne se déconnecte pas sur les chemins d'erreur hors recherche (`getEmail`, `getEmailsFromFolder`) ;
-- webklex charge le corps (RFC822.TEXT pose \Seen) puis remet chaque message non lu : un processus
-  tué entre les deux laisse des messages lus ; la relecture sans corps (lot 4) réduit le cas ;
-- un échec temporaire du rafraîchissement du jeton Google (réseau, 5xx) est classé échec
-  d'authentification (`ensureValidToken` ne distingue pas) et met la boîte en pause ;
-- traduction des dossiers Gmail par sous-chaîne : une boîte additionnelle non reconnue n'est jamais cherchée.
-
-- Verifier : manuel : relire chaque puce (les appels Gmail bornés et le 429 sont faits au lot 4)
-
 ## T-049 [NORMAL][perf] Index unique de user_preferences.email sensible à la casse
 
 Reste de l'item « requêtes lourdes » (le reste est corrigé) : l'index unique

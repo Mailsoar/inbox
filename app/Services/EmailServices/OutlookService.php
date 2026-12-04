@@ -459,6 +459,9 @@ class OutlookService extends BaseEmailService
             \Log::error('Outlook getEmail error: '.$e->getMessage());
 
             return null;
+        } finally {
+            // Erreur ou retour anticipé compris : pas de session laissée ouverte (T-046)
+            $this->disconnect();
         }
     }
 
@@ -612,6 +615,9 @@ class OutlookService extends BaseEmailService
             ]);
 
             return [];
+        } finally {
+            // Erreur ou retour anticipé compris : pas de session laissée ouverte (T-046)
+            $this->disconnect();
         }
     }
 
