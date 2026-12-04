@@ -2,9 +2,6 @@
 
 namespace App\Services\DomainAuthentication;
 
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
-
 /**
  * Analyse la configuration BIMI d'un domaine.
  *
@@ -24,9 +21,12 @@ class BimiAnalyzer
 
     private const RECOMMENDED_LOGO_BYTES = 32768;
 
-    private const TIMEOUT = 5;
+    private SafeFetcher $fetcher;
 
-    public function __construct(private DnsResolver $dns) {}
+    public function __construct(private DnsResolver $dns, ?SafeFetcher $fetcher = null)
+    {
+        $this->fetcher = $fetcher ?? new SafeFetcher;
+    }
 
     /**
      * @param  array  $dmarc  Résultat de DmarcAnalyzer, pour le prérequis
@@ -285,30 +285,10 @@ class BimiAnalyzer
         return str_contains($der, "\x06\x08\x2b\x06\x01\x05\x05\x07\x01\x0c");
     }
 
-    /** Récupération plafonnée, une seule tentative, erreurs absorbées. */
+    /** Récupération plafonnée, une seule tentative, erreurs absorbées, réseau interne exclu (T-011). */
     private function fetch(string $url, int $maxBytes, ?string &$contentType = null): ?string
     {
-        $contentType = null;
-
-        try {
-            $response = Http::timeout(self::TIMEOUT)
-                ->connectTimeout(self::TIMEOUT)
-                ->withOptions(['allow_redirects' => ['max' => 3]])
-                ->get($url);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $contentType = $response->header('Content-Type') ?: null;
-            $body = $response->body();
-
-            return strlen($body) > $maxBytes ? substr($body, 0, $maxBytes) : $body;
-        } catch (\Throwable $e) {
-            Log::debug('[BimiAnalyzer] fetch failed', ['url' => $url, 'error' => $e->getMessage()]);
-
-            return null;
-        }
+        return $this->fetcher->fetch($url, $maxBytes, $contentType);
     }
 
     /** @return array<string, string> */

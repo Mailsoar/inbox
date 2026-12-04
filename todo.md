@@ -63,16 +63,6 @@ retirer Sanctum, ou ajouter la table au dump.
 
 
 
-## T-011 [BLOQUANT][sécurité] SSRF via les URL BIMI lues dans le DNS
-
-`app/Services/DomainAuthentication/BimiAnalyzer.php:279-300` récupère les URL `l=`/`a=` d'un
-enregistrement DNS contrôlé par le testeur, avec redirections, après un simple contrôle du préfixe
-`https://`. Confirmé par l'audit du 2026-12-04 (laravel-security-reviewer) : jusqu'à 3 redirections
-(Guzzle suit https→http), aucun filtre d'IP privée/loopback/link-local, et le plafond de taille
-(`:296`) ne s'applique qu'après lecture complète du corps. Oracle d'accessibilité via
-`bimi_logo_unreachable`. Non revérifié par moi.
-
-- Verifier : `grep -n "https://" app/Services/DomainAuthentication/BimiAnalyzer.php` (manuel : lire 279-300 et chercher un filtre d'IP privées)
 
 ## T-012 [NORMAL][rgpd] Données personnelles dans les journaux, lisibles par le rôle admin
 
