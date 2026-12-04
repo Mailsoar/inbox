@@ -146,25 +146,6 @@ performance le 2026-12-04, non revérifié.
 
 
 
-## T-033 [NORMAL][rgpd] Opposition au contact commercial, durée de la fiche HubSpot : à décider
-
-Le 2026-12-04, journaux, Slack (adresse masquée), `.env.example`, `GmailService`, `GenericImapService`
-et preuve de consentement (texte enregistré au moment du choix, table `marketing_consents`) sont
-corrigés. Restent deux décisions :
-- `lang/fr/messages.php:15` promet un droit d'opposition au contact commercial ; rien ne l'enregistre et
-  chaque alerte crée ou met à jour le lead HubSpot (`HubSpotLeadService.php`, `syncSpamLead`).
-  La désinscription marketing (T-013) ne couvre pas ce cas : intérêt légitime, pas consentement.
-- La fiche HubSpot garde taux de spam, score, domaine et URL au-delà de la rétention de 7 jours, sans
-  mention dans les textes (`HubSpotLeadService.php`, `properties`).
-- Désinscription (revue r3, PLAUSIBLE) : `withdrawMarketingConsent` passe `mailsoar_marketing_consent`
-  à false et la base légale à l'intérêt légitime, sans toucher au statut d'abonnement HubSpot. Si les
-  listes marketing ne filtrent pas sur cette propriété, la personne continue de recevoir les emails.
-  À vérifier dans HubSpot (construction des listes), ou désabonner via l'API des préférences.
-- Consentements antérieurs à la table `marketing_consents` dont les tests sont déjà purgés : présents
-  seulement dans HubSpot, sans lien de désinscription dans « mes tests ».
-
-- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
-
 ## T-034 [NORMAL][métier] Durées annoncées au visiteur différentes des durées réelles
 
 - Historique « 30 derniers jours / 50 tests » (`lang/*/messages.php:95-96,356,435-436`,
@@ -509,5 +490,8 @@ du 2026-12-04 :
   retrait, rien ne les purge ; un premier consentement peut être enregistré pour l'adresse d'un
   autre (double opt-in ?) ; `HubSpotLeadService::contactIdFor` non testé ; le filet du garde-fou
   refuse aussi `grep`, `gh --body`, `python3 -c` qui citent une commande artisan gardée.
+- Consentements antérieurs à `marketing_consents` dont les tests étaient déjà purgés : présents
+  seulement dans HubSpot, sans lien de désinscription dans « mes tests » (la désinscription HubSpot
+  reste possible : les listes filtrent sur `mailsoar_marketing_consent`).
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
