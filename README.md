@@ -195,13 +195,13 @@ Le scheduler gère automatiquement :
 - **Toutes les 20 min** : vérification des connexions (production seulement)
 - **Toutes les 30 min** : rafraîchissement des jetons OAuth (production seulement)
 - **Toutes les heures** : réparation des comptes Microsoft (production seulement)
-
-Ces trois tâches se connectent aux boîtes du panel ; le dev relie les mêmes boîtes et ne les lance
-pas (`->environments(['production'])`), pour ne pas doubler les connexions comptées par les
-fournisseurs.
 - **2h00** : suppression des tests expirés et purge des données personnelles expirées
 - **3h00** : nettoyage des métriques
 - **23h55** : archivage des métriques du jour
+
+Les trois tâches « production seulement » se connectent aux boîtes du panel ; le dev
+(`APP_ENV=local`) relie les mêmes boîtes et ne les lance pas (`->environments(['production'])`),
+pour ne pas doubler les connexions comptées par les fournisseurs. Voir `docs/CRON_SETUP.md`.
 
 ## Intégrations externes
 

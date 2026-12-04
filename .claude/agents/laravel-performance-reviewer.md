@@ -192,7 +192,8 @@ go negative and be clamped to 0, so the cadence would stay at 10 s forever) and
 file lock, local to one host). No Horizon, no Supervisor config in the repo. Queues in use:
 `email-addresses` (`ProcessEmailAddressJob.php:50`), `domain-analysis`
 (`AnalyzeSendingDomainJob`, `ShouldBeUnique` per test for 600 s), `alerts` (`SendSpamAlertJob`).
-One list, `WatchEmailsCommand::QUEUES`, for the daemon and the scheduler fallback.
+Two orders of the same three queues: `WatchEmailsCommand::QUEUES` for the daemon, and
+`WatchEmailsCommand::FALLBACK_QUEUES` (`alerts` first) for the scheduler fallback.
 `retry_after` = `QUEUE_RETRY_AFTER` (180 s) on every connection, above the longest job timeout
 (`ProcessEmailAddressJob` 120 s, one try).
 Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `available_at`.
@@ -207,7 +208,8 @@ Index on `jobs`: only `(queue)` (`database/schema/pgsql-schema.sql:1803`), not `
   `--max-memory=256` MB (`:76`).
 - The scheduler (`app/Console/Kernel.php:13-70`) is the safety net: `emails:process-optimized`
   every 5 min (`withoutOverlapping(10)`), `emails:process-addresses --timeout=50` every 5 min,
-  which runs `queue:work --tries=1` on the same three queues (`WatchEmailsCommand::QUEUES`).
+  which runs `queue:work --tries=1` on the same three queues, `alerts` first
+  (`WatchEmailsCommand::FALLBACK_QUEUES`); a job's own `$tries` still wins over `--tries`.
 - `routes/console.php` holds only `inspire`. `docs/CRON_SETUP.md` describes the daemon and the
   scheduler as they are.
 - `emails:process` and `EmailProcessingOrchestrator` were deleted (T-053).
@@ -298,7 +300,7 @@ the schema and the expected volume instead.
 
 ### 3. Jobs and queues
 - New job: which queue, and **who drains it**? If it is not in `WatchEmailsCommand::QUEUES` and
-  not in `ProcessEmailAddresses`, nothing runs it. If it is only in the daemon, it stops when the
+  `FALLBACK_QUEUES`, nothing runs it. If it is only in the daemon, it stops when the
   daemon stops.
 - `ShouldBeUnique` + `uniqueFor` vs the cadence: a lock longer than the cadence silently drops
   dispatches; a hand-rolled duplicate check on top is cost without benefit.

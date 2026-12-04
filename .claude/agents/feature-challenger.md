@@ -198,7 +198,7 @@ Answer, with `file:line` for every claim about the repository:
 4. **What must be decided by the user, not guessed?** Every business rule you would otherwise invent
    — a threshold, a delay, a placement category, who sees what, FR wording — becomes a question.
 5. **What is the cost?** Files, migrations (PostgreSQL + `database/schema/pgsql-schema.sql`), review
-   agents the change will route to, tests to write while the suite is red, and the risk of touching
+   agents the change will route to, tests to write (the suite is green: keep it so), and the risk of touching
    a mailbox provider (OAuth tokens, quotas) on the only environment there is.
 
 ## Project facts you need (true on 2026-12-04, re-check before relying on one)

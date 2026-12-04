@@ -17,9 +17,10 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
    `app/Console/Kernel.php`)
 4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
-   `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main
-   (`kill -TERM` du processus, Forge le relance ; voir `.claude/workflows.md`). Il relève les boîtes
-   et draine les files `email-addresses`, `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
+   `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main, par
+   l'API ou l'interface Forge, ou par un `kill -TERM` du processus que Supervisor relance (voir
+   `.claude/workflows.md`). Il relève les boîtes et draine les files `email-addresses`,
+   `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
 
 ## Tâches Planifiées
 
@@ -30,15 +31,20 @@ son filet de sécurité s'il est arrêté.
 
 - **Toutes les 5 minutes** :
   - Traitement des emails (orchestrateur) : `emails:process-optimized`
-  - Traitement des files du démon (`email-addresses`, `domain-analysis`, `alerts` : relevés,
-    analyses de domaine, alertes Slack, retraits de consentement HubSpot) :
-    `emails:process-addresses --timeout=50`
+  - Traitement des files du démon, alertes d'abord (`alerts`, `email-addresses`,
+    `domain-analysis` : alertes Slack et retraits de consentement HubSpot, relevés, analyses de
+    domaine ; `WatchEmailsCommand::FALLBACK_QUEUES`) : `emails:process-addresses --timeout=50`
 
 - **Production seulement** (`->environments(['production'])`) : ces tâches se connectent aux
   boîtes du panel, que le dev relie aussi ; les lancer sur les deux doublerait les connexions.
   - toutes les 30 minutes : rafraîchissement des jetons OAuth (`oauth:refresh-tokens`) ;
   - toutes les 20 minutes : vérification des connexions (`email:check-connections`) ;
   - toutes les heures : réparation des comptes Microsoft (`microsoft:repair-accounts`).
+
+  Le dev tourne en `APP_ENV=local`, la production en `APP_ENV=production`. Sur le dev, un jeton OAuth
+  n'est renouvelé que lorsqu'un test interroge la boîte, et l'état de connexion de l'admin n'est
+  plus mis à jour ; un dev resté inutilisé environ 90 jours perd les jetons Microsoft (reconnecter
+  la boîte).
 
 - **Quotidien** :
   - 02h00 : Suppression des tests expirés et purge des données personnelles expirées

@@ -299,8 +299,10 @@ private/loopback/link-local addresses (including after redirect), no response bo
 
 ## Project facts (true on 2026-12-04, re-check)
 
-- Laravel 10.50 (`php artisan --version`), PHP 8.5, PostgreSQL; `.env` has `APP_ENV=production`
-  and points at the live dev database `inbox`.
+- Laravel 10.50 (`php artisan --version`), PHP 8.5, PostgreSQL; `.env` has `APP_ENV=local`
+  (`APP_DEBUG=false`, since 2026-12-04, T-004) and points at the live dev database `inbox`;
+  production (`inbox.mailsoar.com`, another server) runs `APP_ENV=production`, which is what
+  `->environments(['production'])` in `app/Console/Kernel.php` relies on.
 - Session driver `file`, lifetime 120 min, `encrypt => false`, `same_site => lax`,
   `secure => env('SESSION_SECURE_COOKIE')` (`config/session.php`).
 - reCAPTCHA v3 via `TestController::verifyRecaptcha` (`:868`), threshold 0.5 on test creation.

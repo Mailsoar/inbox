@@ -246,9 +246,10 @@ non-throwing single-test wrapper for other callers.
 the provider's `max_connections_per_hour`, `interval` while the last search is younger than
 3600/cap seconds (provider by `email_provider_id`, else by `provider` name). `backoff` and `cap`
 write `check_error` only on waiting pivots not read recently: never read, or last read longer ago
-than `MailboxConnectionGate::staleAfterSeconds` (two cadence intervals, 300 s minimum); the box
-then shows as unreachable. A box read within that window keeps counting (the email is just not
-there yet), and `interval` never writes it.
+than `MailboxConnectionGate::staleAfterSeconds` (two cadence intervals, 300 s minimum), or whose
+test ends (`timeout_at`) before `MailboxConnectionGate::resumesAt` (end of the backoff, next hour
+for the cap); the box then shows as unreachable. Otherwise a box read within that window keeps
+counting (the email is just not there yet), and `interval` never writes it.
 It records one connection per search and sets `backoff_until` (`connection_backoff_minutes`,
 default 30) on an authentication failure or when the message matches a throttle pattern
 (`MailboxConnectionGate::isThrottle`: `rate limit`, `[LIMIT]`, `too many`, `HTTP 429`, `throttl`,
@@ -260,8 +261,10 @@ no longer connected, or a webklex `RuntimeException` whose message is one of
 write`); any other `RuntimeException` only skips the folder or message. Tests cannot open a real IMAP session: `tests/TestCase`
 points `ImapConnections::resolveUsing` at a closure that throws.
 
-**Connection health.** `email:check-connections` every 20 min, production only (dev links the
-same boxes since 2026-12-04; `oauth:refresh-tokens` and `microsoft:repair-accounts` likewise)
+**Connection health.** `email:check-connections` every 20 min, production only (dev, APP_ENV=local,
+links the same boxes since 2026-12-04; `oauth:refresh-tokens` and `microsoft:repair-accounts`
+likewise). On dev a token is refreshed only when a search runs (`ensureValidToken`), and the admin
+connection status is not refreshed; a dev idle for ~90 days loses its Microsoft refresh tokens
 (`CheckEmailConnectionsCommand.php`): only `is_active` accounts; a box in backoff
 (`backoff_until`) is skipped. Each failure is counted first (`recordFailure`); an OAuth account is
 marked `failed` but never deactivated; a password account is deactivated after

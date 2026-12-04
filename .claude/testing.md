@@ -12,6 +12,6 @@
   `database/schema/pgsql-schema.sql` puis les migrations).
 - Lancer : `php artisan test` (toute la suite), `php artisan test tests/Unit/XTest.php` (un fichier).
 - **Tests d'abord** : un test qui reproduit le défaut, rouge sur l'ancien code, puis le correctif.
-- La suite est rouge : les anciens échecs sont ceux de T-001 (les compter avec `php artisan test`).
-  Le pre-push la refusera rouge à partir de `SUITE_ENFORCE_FROM`.
+- La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
+  refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

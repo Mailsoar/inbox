@@ -53,12 +53,13 @@ Après un changement de code servi :
   ci-dessous) ; les `queue:work` qu'il lance meurent seuls à chaque cycle.
 - démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire ;
   le redémarrer après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
-  sur l'API Forge, ou depuis l'interface Forge).
+  sur l'API Forge, ou depuis l'interface Forge ; un `kill -TERM` du processus revient au même :
+  Supervisor le relance, en quelques minutes).
 
 ## Migrations
 
 - Compatibles PostgreSQL ; `down()` défait réellement `up()`.
-- `php artisan migrate --force` sur la base vivante (APP_ENV=production) uniquement sur accord de
+- `php artisan migrate --force` sur la base vivante `inbox` (APP_ENV=local) uniquement sur accord de
   l'utilisateur, après la revue du commit qui porte la migration.
 - Une base vide se monte depuis `database/schema/pgsql-schema.sql` : une migration qui crée ou modifie
   une table de base doit garder ce dump cohérent (mais jamais `schema:dump` sur la base vivante sans
