@@ -51,19 +51,6 @@ passe par ce dump (2026-12-04).
 
 - Verifier : `grep -c -i 'mysql' README.md` (> 0 = ouvert)
 
-## T-006 [NORMAL][base] `personal_access_tokens` marquée migrée mais absente du schéma
-
-Le dump `database/schema/pgsql-schema.sql` enregistre la migration Sanctum
-`2019_12_14_000001_create_personal_access_tokens_table` comme exécutée sans créer la table. Rien ne
-l'utilise aujourd'hui (aucun `HasApiTokens`), mais toute future API Sanctum échouerait. Décider :
-retirer Sanctum, ou ajouter la table au dump.
-
-- Verifier : `grep -c 'CREATE TABLE public.personal_access_tokens' database/schema/pgsql-schema.sql` (0 = ouvert)
-
-
-
-
-
 ## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
 
 `EmailProcessingOrchestrator.php:305`, `GenericImapService.php:166`, `ImapRealtimeService.php:318`,
