@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailProvider;
+use App\Services\EmailServices\ImapConnections;
 use Illuminate\Http\Request;
 
 class ProviderController extends Controller
@@ -204,14 +205,7 @@ class ProviderController extends Controller
                 ],
             ]);
 
-            $connection = @stream_socket_client(
-                $imapAddress,
-                $errno,
-                $errstr,
-                10,
-                STREAM_CLIENT_CONNECT,
-                $context
-            );
+            $connection = ImapConnections::openSocket($imapAddress, $errno, $errstr, 10, $context);
 
             if ($connection) {
                 // Lire la bannière du serveur IMAP
@@ -244,14 +238,7 @@ class ProviderController extends Controller
                 $smtpProtocol = ($provider->smtp_encryption === 'ssl') ? 'ssl://' : '';
                 $smtpAddress = $smtpProtocol.$provider->smtp_host.':'.$provider->smtp_port;
 
-                $connection = @stream_socket_client(
-                    $smtpAddress,
-                    $errno,
-                    $errstr,
-                    10,
-                    STREAM_CLIENT_CONNECT,
-                    $context ?? null
-                );
+                $connection = ImapConnections::openSocket($smtpAddress, $errno, $errstr, 10, $context ?? null);
 
                 if ($connection) {
                     // Lire la bannière SMTP

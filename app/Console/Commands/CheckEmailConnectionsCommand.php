@@ -5,10 +5,10 @@ namespace App\Console\Commands;
 use App\Mail\ConnectionErrorAlert;
 use App\Models\EmailAccount;
 use App\Services\EmailServiceFactory;
+use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\LoggerService;
 use App\Services\MailboxConnectionGate;
 use App\Services\OAuthTokenService;
-use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -43,11 +43,13 @@ class CheckEmailConnectionsCommand extends Command
 
         $this->info("Checking {$totalAccounts} active accounts...");
 
+        $gate = app(MailboxConnectionGate::class);
+
         foreach ($accounts as $account) {
-            // Boîte en pause après une limitation : la tester l'aggrave et la ferait désactiver pour
-            // une limite passagère (revue r12)
-            if ($account->backoff_until && Carbon::parse($account->backoff_until)->isFuture()) {
-                $this->info("Skipping account in backoff: {$account->email}");
+            // Boîte en pause après une limitation, ou plafond horaire consommé : la tester l'aggrave
+            // et la ferait désactiver pour une limite passagère (revue r12, T-065)
+            if (in_array($deferral = $gate->deferral($account), ['backoff', 'cap'], true)) {
+                $this->info("Skipping account ({$deferral}): {$account->email}");
 
                 continue;
             }
@@ -58,7 +60,8 @@ class CheckEmailConnectionsCommand extends Command
                 // Create email service for this account
                 $emailService = EmailServiceFactory::make($account);
 
-                // Test connection
+                // Connexion comptée dans la cadence et le plafond horaire, comme un relevé (T-065)
+                $gate->record($account);
                 $result = $emailService->testConnection();
 
                 if (! (isset($result['success']) ? $result['success'] : ($result['status'] ?? false))) {
@@ -123,6 +126,11 @@ class CheckEmailConnectionsCommand extends Command
                     'error' => $errorMessage,
                     'trace' => $e->getTraceAsString(),
                 ]);
+
+                // Limitation du fournisseur : même pause que sur le chemin des relevés (T-065)
+                if (MailboxConnectionGate::isThrottle($errorMessage)) {
+                    $gate->backOffAfterFailure($account, new MailboxUnavailableException($errorMessage));
+                }
 
                 // Compté avant toute désactivation : un compte désactivé n'est plus vérifié, et
                 // désactivé au premier échec il n'atteignait jamais le seuil d'alerte (T-020)

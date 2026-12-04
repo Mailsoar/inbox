@@ -192,7 +192,9 @@ class SpamAlertService
         return Test::whereKeyNot($test->id)
             ->whereNotNull('spam_alert_slack_ts')
             ->where('spam_alert_sent_at', '>=', now()->subDays((int) config('mailsoar.spam_alert.thread_days')))
-            ->whereRaw('LOWER(sending_domain) = ?', [$domain])
+            // Égalité simple, servie par tests_sending_domain_index : le domaine est écrit en
+            // minuscules (AnalyzeSendingDomainJob), aucune ligne en casse mixte en production (T-065)
+            ->where('sending_domain', $domain)
             ->latest('spam_alert_sent_at')
             ->value('spam_alert_slack_ts');
     }

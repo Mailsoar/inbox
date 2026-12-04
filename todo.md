@@ -108,18 +108,3 @@ du 2026-12-04 :
   refuser à tort le statut de propriétaire vérifié, jamais l'accorder).
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
-
-## T-065 [NORMAL][boîtes] Connexions comptées hors de la porte, cache des corps, garde de test
-
-Revue r13 (2026-12-04) :
-- `email:check-connections` se connecte sans `MailboxConnectionGate::record` ni pause sur une
-  limitation : la cadence et le plafond sous-comptent les connexions réelles ;
-- l'intervalle 3600/plafond − 5 s laisse passer plafond + 1 relevés dans une heure (le report
-  « cap » n'écrit plus d'erreur sur une boîte déjà lue, revue r13) ;
-- cache `imap-body-ids:*` : une entrée par message, 6 h, jamais supprimée physiquement avec le
-  driver `file` (PLAUSIBLE) ;
-- la garde « aucune connexion IMAP réelle en test » ne couvre que `ImapConnections` : les
-  `new ClientManager` d'`OAuthTokenService` et du test fournisseur admin y échappent ;
-- `SpamAlertService` cherche le fil sur `LOWER(sending_domain)`, sans index fonctionnel.
-
-- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée

@@ -60,6 +60,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         ImapConnections::resolveUsing(fn () => throw new RuntimeException('Connexion IMAP réelle interdite pendant les tests'));
+        ImapConnections::guardSocketsUsing(fn () => throw new RuntimeException('Connexion réelle interdite pendant les tests'));
         // Règles MX : pas de résolution DNS réelle, aucun MX sauf ce qu'un test déclare (T-064)
         FilterRule::$mxResolver = fn () => [];
         // DNS inverse du serveur d'envoi : requête « en échec », jamais le réseau (T-054)
@@ -69,6 +70,7 @@ abstract class TestCase extends BaseTestCase
     protected function tearDown(): void
     {
         ImapConnections::resolveUsing(null);
+        ImapConnections::guardSocketsUsing(null);
         FilterRule::$mxResolver = null;
         SendingServerInspector::$resolver = null;
         parent::tearDown();

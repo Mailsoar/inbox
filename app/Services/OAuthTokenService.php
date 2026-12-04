@@ -3,10 +3,10 @@
 namespace App\Services;
 
 use App\Models\EmailAccount;
+use App\Services\EmailServices\ImapConnections;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Webklex\PHPIMAP\ClientManager;
 
 class OAuthTokenService
 {
@@ -192,8 +192,8 @@ class OAuthTokenService
                 'authentication' => 'oauth',
             ];
 
-            $cm = new ClientManager;
-            $client = $cm->make($config);
+            // Même point d'injection que les services : pas de session réelle en test (T-065)
+            $client = ImapConnections::make($account, $config);
             $client->connect();
             $client->disconnect();
 

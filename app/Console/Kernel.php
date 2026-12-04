@@ -77,6 +77,12 @@ class Kernel extends ConsoleKernel
             ->dailyAt('02:00')
             ->timezone('Europe/Paris')
             ->appendOutputTo(storage_path('logs/tests-cleanup.log'));
+
+        // Entrées expirées du cache fichier jamais relues (corps de messages IMAP), T-065
+        $schedule->command('cache:prune-files')
+            ->dailyAt('04:00')
+            ->timezone('Europe/Paris')
+            ->appendOutputTo(storage_path('logs/cache-prune.log'));
     }
 
     /**

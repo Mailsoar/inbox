@@ -10,6 +10,7 @@ use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\EmailServiceInterface;
 use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\MailboxConnectionGate;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -244,5 +245,35 @@ class MailboxLimitsTest extends TestCase
             $this->artisan('email:check-connections');
         }
         $this->assertTrue($this->account->fresh()->is_active);
+    }
+
+    public function test_the_connection_check_is_counted_by_the_gate_and_respects_the_cap(): void
+    {
+        // Le contrôle de connexion se connectait hors de la porte : cadence et plafond sous-comptés (T-065)
+        Mail::fake();
+        $this->travelTo(now()->startOfHour()->addMinute());
+        $this->service();
+
+        $this->artisan('email:check-connections');
+        $this->assertSame(1, (int) DB::table('email_connection_tracking')->value('connections_count'));
+
+        // Plafond de l'heure consommé : pas de connexion de plus
+        DB::table('email_connection_tracking')->update(['connections_count' => 3]);
+        $checkedAt = $this->account->fresh()->last_connection_check;
+        $this->travel(5)->minutes();
+        $this->artisan('email:check-connections');
+        $this->assertSame(3, (int) DB::table('email_connection_tracking')->value('connections_count'));
+        $this->assertEquals($checkedAt, $this->account->fresh()->last_connection_check);
+    }
+
+    public function test_a_throttled_connection_check_pauses_the_box(): void
+    {
+        Mail::fake();
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->service(connection: ['status' => false, 'error' => '[LIMIT] too many connections']);
+
+        $this->artisan('email:check-connections');
+
+        $this->assertTrue(Carbon::parse($this->account->fresh()->backoff_until)->isFuture());
     }
 }

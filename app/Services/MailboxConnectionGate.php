@@ -23,7 +23,12 @@ class MailboxConnectionGate
     /** Motifs d'une limitation imposée par le fournisseur (IMAP, Microsoft, Google, quotas Gmail). */
     private const THROTTLE_PATTERNS = ['rate limit', 'ratelimit', '[limit]', 'too many', 'http 429', 'throttl', '[unavailable]', 'limitexceeded', 'quota'];
 
-    /** Tolérance sur l'intervalle : les passages du démon ne tombent jamais pile. */
+    /**
+     * Tolérance sur l'intervalle : les passages du démon ne tombent jamais pile. Décision (T-065) :
+     * elle permet plafond + 1 connexions sur une heure glissante, jamais sur l'heure d'horloge que
+     * compte `cap` ; sans elle, un passage arrivé 1 s trop tôt attendrait une minute de plus, et la
+     * cadence réelle tomberait sous le plafond configuré.
+     */
     private const INTERVAL_SLACK_SECONDS = 5;
 
     /** La boîte peut-elle être relevée maintenant ? */

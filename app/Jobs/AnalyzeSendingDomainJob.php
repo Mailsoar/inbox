@@ -82,7 +82,7 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
         }
 
         $test->forceFill([
-            'sending_domain' => $analysis['domain'] ?? null,
+            'sending_domain' => isset($analysis['domain']) ? strtolower($analysis['domain']) : null,
             'domain_analysis' => $analysis,
             'domain_analyzed_at' => now(),
         ])->save();
