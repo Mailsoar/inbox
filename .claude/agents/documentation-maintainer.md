@@ -226,10 +226,10 @@ setup) and no doc is a finding.
 README is the operator's entry point and is materially stale. When a diff touches a topic it
 covers, report the stale lines of that topic (not the whole file every time):
 
-- **Technologies** (`README.md:23-31`): says Laravel 11, PHP 8.2, MySQL/MariaDB, Bootstrap 5,
-  sessions in database. Reality: Laravel 10.50 (`php artisan --version`), PHP 8.5, PostgreSQL
-  (`DB_CONNECTION=pgsql`, `database/schema/pgsql-schema.sql`), Blade + Tailwind
-  (`tailwind.config.js`), `SESSION_DRIVER=file`.
+- **Technologies** (`README.md`, section Technologies): must match Laravel 10.50
+  (`php artisan --version`), PHP 8.5, PostgreSQL (`DB_CONNECTION=pgsql`,
+  `database/schema/pgsql-schema.sql`), Blade + Tailwind for public pages (`tailwind.config.js`),
+  Bootstrap for the admin, cache and sessions on `file`, queue on `database`.
 - **Configuration** (`:85-112`): env variables list; check any new `env()` key in `config/` is
   listed (e.g. `STANDALONE_FRAME_ANCESTORS`, `SPAM_ALERT_*`, HubSpot keys in `config/services.php`,
   `GOOGLE_ALLOWED_DOMAINS`). `EMAIL_RETENTION_DAYS` is listed but read nowhere in `app/`.

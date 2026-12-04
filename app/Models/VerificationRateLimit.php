@@ -32,8 +32,8 @@ class VerificationRateLimit extends Model
     private static function limitFor(string $type): int
     {
         return $type === 'email'
-            ? (int) config('mailsoar.rate_limit_per_email', 10)
-            : (int) config('mailsoar.rate_limit_per_ip', 20);
+            ? (int) config('mailsoar.rate_limit_per_email', 50)
+            : (int) config('mailsoar.rate_limit_per_ip', 100);
     }
 
     /** La ligne de cette adresse ou IP ; une seule par (identifier, type), index unique oblige. */

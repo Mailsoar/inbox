@@ -24,10 +24,10 @@ Application de test de placement d'emails permettant de vérifier où arrivent v
 
 - **Backend** : Laravel 10, PHP 8.2+ (8.5 sur les serveurs)
 - **Base de données** : PostgreSQL
-- **Frontend** : Bootstrap 5, Chart.js
+- **Frontend** : Blade + Tailwind (pages publiques), Bootstrap 5 et Chart.js (admin)
 - **Email** : IMAP, OAuth2 (Gmail, Outlook)
 - **Authentification** : Google OAuth pour admin
-- **Cache & Session** : Database driver
+- **Cache & Session** : fichiers (`file`)
 - **Queue** : Database driver pour jobs asynchrones
 
 ## Installation

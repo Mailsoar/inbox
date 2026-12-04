@@ -559,7 +559,7 @@ class TestController extends Controller
     {
         // L'email peut venir soit de l'URL query string, soit du formulaire POST
         $email = $request->input('email') ?? $request->query('email');
-        if (! $email) {
+        if (! is_string($email) || $email === '') {
             return redirect()->route('test.request-access');
         }
 

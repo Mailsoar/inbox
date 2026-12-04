@@ -172,4 +172,11 @@ class TestOwnershipTest extends TestCase
     {
         $this->get('/my-tests?email[]=alice@example.com')->assertOk();
     }
+
+    public function test_an_email_array_on_the_code_page_is_not_a_server_error(): void
+    {
+        $this->get('/my-tests/verify?email[]=alice@example.com')->assertRedirect(route('test.request-access'));
+        $this->post('/my-tests/verify', ['email' => ['alice@example.com'], 'code' => '123456'])
+            ->assertRedirect(route('test.request-access'));
+    }
 }

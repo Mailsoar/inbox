@@ -216,8 +216,8 @@ In rough order of what they cost:
      script (`.claude/hooks/lib/*`, `scripts/plan-review-route.sh`).
 4. **A fact about the stack or environment that is false.** Versions from `composer.lock` and
    `php -v`, not from prose (true on 2026-12-04: Laravel `v10.50.4`, PHP 8.5, PostgreSQL,
-   Blade + Tailwind; `README.md:25-27` claims Laravel 11 / PHP 8.2 / MySQL / Bootstrap — a `.claude/`
-   document that copies README is the finding). Database names from `.env` (`DB_DATABASE` key only —
+   Blade + Tailwind; README's Technologies section is the operator-facing copy — a `.claude/`
+   document that contradicts `composer.lock` is the finding). Database names from `.env` (`DB_DATABASE` key only —
    never print other `.env` values), `phpunit.xml` and `tests/TestCase.php`.
 5. **A count or list presented as exhaustive.** "the N agents", "the only commands that write",
    "the scheduled tasks are A, B, C". Count the real thing. Known trap: `docs/ORCHESTRATOR.md`
