@@ -64,6 +64,10 @@ class NoRealConnectionsTest extends TestCase
         Cache::put('fresh', 'y', 3600);
         Cache::forever('kept', 'z');
         $this->travel(10)->minutes();
+        // Écrits il y a plus d'une minute : un fichier tout juste réécrit (verrou repris) est laissé
+        foreach (File::allFiles($path) as $file) {
+            touch($file->getPathname(), time() - 600);
+        }
 
         $this->artisan('cache:prune-files')->assertSuccessful();
 

@@ -14,6 +14,7 @@ use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\OptimizedEmailCheckService;
 use App\Services\SendingServerInspector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -295,7 +296,7 @@ class MailboxCheckTest extends TestCase
 
         // Requête en échec : non vérifiable, hors de la note plutôt qu'un échec
         SendingServerInspector::$resolver = fn () => false;
-        $this->assertNull(SendingServerInspector::forwardConfirmed('198.51.100.7'));
+        $this->assertNull(SendingServerInspector::forwardConfirmed('198.51.100.8'));
     }
 
     public function test_the_ip_seen_by_the_receiver_wins_over_lower_hops_and_ipv6_is_read(): void
@@ -315,5 +316,19 @@ class MailboxCheckTest extends TestCase
         $this->assertSame('2a00:1450:4864:20::25', $server['sending_ip']);
         $this->assertSame('mail.brand.example', $server['sending_hostname']);
         $this->assertTrue($server['reverse_dns_valid']);
+    }
+
+    public function test_a_postfix_ipv6_hop_bounds_the_receiver_block_and_a_dns_failure_is_not_cached(): void
+    {
+        // Forme Postfix [IPv6:…] : le bloc du récepteur s'arrête à ce saut, les en-têtes de
+        // l'expéditeur restent hors des filtres détectés (revue r20)
+        $headers = "X-Receiver: yes\r\nReceived: from mail.brand.example (mail.brand.example [IPv6:2a00:1450:4864:20::25]) by mx.example\r\n"
+            ."X-Spam-Status: No\r\n";
+        $this->assertStringNotContainsString('X-Spam-Status', SendingServerInspector::receiverBlock($headers));
+
+        // Requête en échec : non mémorisée, l'email suivant réessaie
+        SendingServerInspector::$resolver = fn () => false;
+        $this->assertNull(SendingServerInspector::forwardConfirmed('2a00:1450:4864:20::25'));
+        $this->assertFalse(Cache::has('rdns:2a00:1450:4864:20::25'));
     }
 }

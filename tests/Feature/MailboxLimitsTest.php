@@ -218,13 +218,17 @@ class MailboxLimitsTest extends TestCase
         Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
         $this->service(connection: ['status' => false, 'error' => 'AUTHENTICATE failed']);
 
+        // Un contrôle toutes les 20 minutes, comme le planificateur : la cadence (3 par heure) est respectée
+        $this->travelTo(now()->startOfHour()->addMinute());
         $this->artisan('email:check-connections');
         $this->assertTrue($this->account->fresh()->is_active);
 
+        $this->travel(21)->minutes();
         $this->artisan('email:check-connections');
         $this->assertTrue($this->account->fresh()->is_active);
         Http::assertSent(fn ($request) => str_contains((string) $request['text'], 'Mailbox disconnected'));
 
+        $this->travel(21)->minutes();
         $this->artisan('email:check-connections');
         $this->assertFalse($this->account->fresh()->is_active);
     }
@@ -275,5 +279,18 @@ class MailboxLimitsTest extends TestCase
         $this->artisan('email:check-connections');
 
         $this->assertTrue(Carbon::parse($this->account->fresh()->backoff_until)->isFuture());
+    }
+
+    public function test_a_box_read_just_now_is_not_checked_again(): void
+    {
+        // Le relevé vient de passer : un contrôle prendrait sur le budget horaire et retarderait le
+        // relevé suivant des résultats (revue r20)
+        Mail::fake();
+        $this->service();
+        app(MailboxConnectionGate::class)->record($this->account);
+
+        $this->artisan('email:check-connections');
+
+        $this->assertSame(1, (int) DB::table('email_connection_tracking')->value('connections_count'));
     }
 }

@@ -31,7 +31,10 @@ class PruneFileCacheCommand extends Command
             $handle = @fopen($file->getPathname(), 'r');
             $expires = $handle ? fread($handle, 10) : false;
             $handle && fclose($handle);
-            if ($expires !== false && ctype_digit($expires) && (int) $expires < now()->getTimestamp()) {
+            // Fichier réécrit il y a moins d'une minute (verrou repris entre la lecture et
+            // l'effacement) : laissé, il sera relu au prochain passage (revue r20)
+            if ($expires !== false && ctype_digit($expires) && (int) $expires < now()->getTimestamp()
+                && @filemtime($file->getPathname()) < time() - 60) {
                 $deleted += (int) @unlink($file->getPathname());
             }
         }

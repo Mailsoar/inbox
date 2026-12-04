@@ -47,7 +47,7 @@ class SendingServerInspector
     {
         $unfolded = (string) preg_replace('/\r?\n[ \t]+/', ' ', $headers);
         $ip = self::senderIp($unfolded);
-        if ($ip && preg_match('/^Received:[^\n]*[\[( ]'.preg_quote($ip, '/').'[\]) ][^\n]*$/mi', $unfolded, $m, PREG_OFFSET_CAPTURE)) {
+        if ($ip && preg_match('/^Received:[^\n]*(?:[\[( ]|\[IPv6:)'.preg_quote($ip, '/').'[\]) ][^\n]*$/mi', $unfolded, $m, PREG_OFFSET_CAPTURE)) {
             return substr($unfolded, 0, $m[0][1] + strlen($m[0][0]));
         }
 
@@ -85,7 +85,7 @@ class SendingServerInspector
     /** Nom annoncé (HELO) dans le saut Received qui porte l'IP. */
     private static function heloName(string $unfolded, string $ip): ?string
     {
-        return preg_match('/^Received:\s*from\s+([A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\n]*[\[( ]'.preg_quote($ip, '/').'[\]) ]/mi', $unfolded, $m)
+        return preg_match('/^Received:\s*from\s+([A-Za-z0-9.-]+\.[A-Za-z]{2,})[^\n]*(?:[\[( ]|\[IPv6:)'.preg_quote($ip, '/').'[\]) ]/mi', $unfolded, $m)
             ? strtolower(rtrim($m[1], '.')) : null;
     }
 
@@ -105,11 +105,17 @@ class SendingServerInspector
      */
     private static function reverseDns(string $ip): array
     {
-        if (self::$resolver) {
-            return self::lookUpReverse($ip);
+        // Un échec DNS (verdict null) n'est pas mémorisé : l'email suivant réessaie (revue r20)
+        $cached = Cache::get('rdns:'.$ip);
+        if (is_array($cached)) {
+            return $cached;
+        }
+        $result = self::lookUpReverse($ip);
+        if ($result[0] !== null) {
+            Cache::put('rdns:'.$ip, $result, 3600);
         }
 
-        return Cache::remember('rdns:'.$ip, 3600, fn () => self::lookUpReverse($ip));
+        return $result;
     }
 
     private static function lookUpReverse(string $ip): array

@@ -62,13 +62,21 @@ class PublicTestPreview
     {
         $size = max(1, (int) config('mailsoar.default_test_size', 25));
         $ids = $this->reservedAccountIds();
-        $accounts = $ids === [] ? collect()
-            : EmailAccount::where('is_active', true)->whereIn('id', $ids)->get();
+        // Boîtes réservées encore actives, dans l'ordre de la réservation : le visiteur a pu leur
+        // écrire, elles restent ; une boîte désactivée n'emporte plus toute la liste (revue r20)
+        $kept = $ids === [] ? collect() : EmailAccount::where('is_active', true)->whereIn('id', $ids)->get()
+            ->sortBy(fn (EmailAccount $account) => array_search((int) $account->id, $ids, true))->take($size)->values();
         $wanted = min($size, EmailAccount::where('is_active', true)->count());
 
-        if ($ids === [] || $accounts->count() !== count($ids) || count($ids) < $wanted) {
-            $accounts = app(TestService::class)->selectAccountsForTest('mixed', $size);
-            session([self::ACCOUNTS_KEY => $accounts->pluck('id')->map(fn ($id) => (int) $id)->all()]);
+        $accounts = $kept;
+        if ($kept->count() < $wanted) {
+            // Complément tiré par la même règle ; il en rend assez même s'il recoupe la réservation
+            $accounts = $kept->concat(app(TestService::class)->selectAccountsForTest('mixed', $size)
+                ->whereNotIn('id', $kept->pluck('id'))->take($wanted - $kept->count()));
+        }
+        $newIds = $accounts->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        if ($newIds !== $ids) {
+            session([self::ACCOUNTS_KEY => $newIds]);
         }
 
         return EloquentCollection::make($accounts->all())->load('emailProvider')

@@ -51,6 +51,7 @@ son filet de sécurité s'il est arrêté.
 - **Quotidien** :
   - 02h00 : Suppression des tests expirés et purge des données personnelles expirées
   - 03h00 : Nettoyage des métriques
+  - 04h00 : Purge des entrées expirées du cache fichier (`cache:prune-files`)
   - 23h55 : Archivage des métriques
 
 ## Vérification

@@ -287,7 +287,7 @@ class SpamAlertService
             ['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => 'Visitor report'], 'url' => route('test.results', ['unique_id' => $test->unique_id])],
         ];
 
-        if (is_array($crm)) {
+        if (is_array($crm) && $this->hubspot->contactUrl($crm['id'])) {
             $buttons[] = ['type' => 'button', 'text' => ['type' => 'plain_text', 'text' => 'HubSpot contact'], 'url' => $this->hubspot->contactUrl($crm['id'])];
         }
 

@@ -272,4 +272,33 @@ class PublicTestCreationTest extends TestCase
 
         $this->assertSame(0, $lookups);
     }
+
+    public function test_a_deactivated_box_does_not_reshuffle_the_shown_list(): void
+    {
+        // Le visiteur a écrit aux boîtes montrées : une boîte désactivée est remplacée, les autres restent (revue r20)
+        config(['mailsoar.default_test_size' => 3]);
+        foreach (range(0, 5) as $i) {
+            EmailAccount::create(['email' => "seed{$i}@example.com", 'provider' => 'gmail',
+                'account_type' => $i % 2 ? 'b2b' : 'b2c', 'is_active' => true]);
+        }
+        $shown = collect($this->get('/?lang=fr')->viewData('seedList'))->pluck('email');
+        EmailAccount::where('email', $shown->first())->update(['is_active' => false]);
+
+        $again = collect($this->get('/?lang=fr')->viewData('seedList'))->pluck('email');
+
+        $this->assertCount(3, $again);
+        $this->assertSame($shown->slice(1)->sort()->values()->all(), $again->intersect($shown)->sort()->values()->all());
+    }
+
+    public function test_a_lowered_test_size_shortens_the_reservation(): void
+    {
+        config(['mailsoar.default_test_size' => 4]);
+        foreach (range(0, 5) as $i) {
+            EmailAccount::create(['email' => "seed{$i}@example.com", 'provider' => 'gmail', 'is_active' => true]);
+        }
+        $this->get('/?lang=fr');
+        config(['mailsoar.default_test_size' => 2]);
+
+        $this->assertCount(2, $this->get('/?lang=fr')->viewData('seedList'));
+    }
 }

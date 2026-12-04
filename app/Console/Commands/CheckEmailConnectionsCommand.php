@@ -46,9 +46,10 @@ class CheckEmailConnectionsCommand extends Command
         $gate = app(MailboxConnectionGate::class);
 
         foreach ($accounts as $account) {
-            // Boîte en pause après une limitation, ou plafond horaire consommé : la tester l'aggrave
-            // et la ferait désactiver pour une limite passagère (revue r12, T-065)
-            if (in_array($deferral = $gate->deferral($account), ['backoff', 'cap'], true)) {
+            // Boîte en pause après une limitation, plafond horaire consommé, ou boîte relevée à
+            // l'instant (le relevé réussi la marque déjà « success ») : la tester l'aggrave, consomme le
+            // budget horaire et retarde le relevé suivant des résultats (revue r12, T-065, revue r20)
+            if ($deferral = $gate->deferral($account)) {
                 $this->info("Skipping account ({$deferral}): {$account->email}");
 
                 continue;
@@ -85,8 +86,17 @@ class CheckEmailConnectionsCommand extends Command
                 $errorMessage = $e->getMessage();
                 $this->error("✗ Connection failed for {$account->email}: {$errorMessage}");
 
-                // For Microsoft accounts, try to repair the connection first
-                if ($account->provider === 'outlook' && $account->auth_type === 'oauth') {
+                // Limitation du fournisseur : pause tout de suite, sans tentative de réparation qui
+                // ouvrirait d'autres sessions (T-065, revue r20)
+                $throttled = MailboxConnectionGate::isThrottle($errorMessage);
+                if ($throttled) {
+                    $gate->backOffAfterFailure($account, new MailboxUnavailableException($errorMessage));
+                }
+
+                // For Microsoft accounts, try to repair the connection first ; la réparation ouvre une
+                // session IMAP, comptée par la porte (revue r20)
+                if (! $throttled && $account->provider === 'outlook' && $account->auth_type === 'oauth') {
+                    $gate->record($account);
                     $this->info('  🔧 Attempting automatic repair for Microsoft account...');
 
                     $oauthService = new OAuthTokenService;
@@ -113,7 +123,7 @@ class CheckEmailConnectionsCommand extends Command
 
                 // Le service Gmail ne remonte que « Unknown connection error » :
                 // le refus de Google (ex. token révoqué) dit quoi faire.
-                if ($account->provider === 'gmail' && $account->auth_type === 'oauth') {
+                if (! $throttled && $account->provider === 'gmail' && $account->auth_type === 'oauth') {
                     $oauthService = new OAuthTokenService;
 
                     if ($oauthService->refreshGmailToken($account)) {
@@ -141,11 +151,6 @@ class CheckEmailConnectionsCommand extends Command
                     'error' => $errorMessage,
                     'trace' => $e->getTraceAsString(),
                 ]);
-
-                // Limitation du fournisseur : même pause que sur le chemin des relevés (T-065)
-                if (MailboxConnectionGate::isThrottle($errorMessage)) {
-                    $gate->backOffAfterFailure($account, new MailboxUnavailableException($errorMessage));
-                }
 
                 // Compté avant toute désactivation : un compte désactivé n'est plus vérifié, et
                 // désactivé au premier échec il n'atteignait jamais le seuil d'alerte (T-020)

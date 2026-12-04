@@ -26,6 +26,8 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
   `phpunit.xml` aux tests, qui videraient alors la base vivante (`RefreshDatabase`). La garde refuse
   tout lancement de tests tant que `bootstrap/cache/config.php` existe — `php artisan config:clear` —,
   et tout lancement après un `cd` qu'elle ne sait pas lire (`cd "$X"`, `cd $(…)`, `cd -`) : écrire le chemin.
+  Limite : un lanceur d'un autre checkout dont le chemin, entre guillemets, contient une espace
+  n'est pas vérifié (voir l'en-tête de la garde) ; écrire ces chemins sans espace.
 - **Le schéma de base n'est pas dans les migrations** : les tables d'origine ont été créées hors
   migrations. Une base vide se monte depuis `database/schema/pgsql-schema.sql` (chargé par Laravel
   seulement si AUCUNE migration n'a tourné). Toute nouvelle migration doit être compatible PostgreSQL

@@ -151,4 +151,12 @@ class MarketingConsentTest extends TestCase
 
         $this->assertTrue(MarketingConsent::isActiveFor('alice@example.com'));
     }
+
+    public function test_without_a_portal_no_hubspot_link_is_built(): void
+    {
+        // Hors production sans clé : pas de lien « //record » cassé (revue r20)
+        config(['services.hubspot.portal_id' => null]);
+
+        $this->assertNull(app(HubSpotLeadService::class)->contactUrl('123'));
+    }
 }

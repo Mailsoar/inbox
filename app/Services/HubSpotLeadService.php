@@ -76,7 +76,9 @@ class HubSpotLeadService
 
     private function ownerName(?string $ownerId): ?string
     {
-        return collect(config('services.hubspot.lead_owners'))->firstWhere('id', $ownerId)['name'] ?? null;
+        // Sans propriétaire (ids absents hors production), aucun nom : firstWhere(null) rendait le premier
+        return $ownerId === null || $ownerId === '' ? null
+            : collect(config('services.hubspot.lead_owners'))->firstWhere('id', $ownerId)['name'] ?? null;
     }
 
     private function languageOf(Test $test): string
@@ -84,8 +86,13 @@ class HubSpotLeadService
         return $test->language === 'fr' ? 'fr' : 'en';
     }
 
-    public function contactUrl(string $contactId): string
+    /** Lien vers la fiche, ou null sans portail configuré (hors production sans clé, revue r20). */
+    public function contactUrl(string $contactId): ?string
     {
+        if (! config('services.hubspot.portal_id')) {
+            return null;
+        }
+
         return sprintf(
             'https://%s/contacts/%s/record/0-1/%s',
             config('services.hubspot.ui_domain'),

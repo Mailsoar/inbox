@@ -67,7 +67,7 @@ class GdprEraseCommand extends Command
         }
 
         foreach ($hubspotIds as $contactId) {
-            $this->warn('Fiche HubSpot à effacer à la main : '.$hubspot->contactUrl((string) $contactId));
+            $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}"));
         }
         $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam).');
 

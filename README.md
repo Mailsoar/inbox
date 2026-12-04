@@ -180,6 +180,9 @@ php artisan metrics:archive [--date=YYYY-MM-DD]
 
 # Nettoyer les métriques
 php artisan metrics:clean [--days=30]
+
+# Supprimer les entrées expirées du cache fichier (corps de messages IMAP jamais relus)
+php artisan cache:prune-files
 ```
 
 ## Planification (Cron)
@@ -197,6 +200,7 @@ Le scheduler gère automatiquement :
 - **Toutes les heures** : réparation des comptes Microsoft (production seulement)
 - **2h00** : suppression des tests expirés et purge des données personnelles expirées
 - **3h00** : nettoyage des métriques
+- **4h00** : purge des entrées expirées du cache fichier (`cache:prune-files`)
 - **23h55** : archivage des métriques du jour
 
 Les trois tâches « production seulement » se connectent aux boîtes du panel ; le dev
