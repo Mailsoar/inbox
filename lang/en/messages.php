@@ -480,6 +480,8 @@ return [
 
     // General
     'general' => [
+        'header_cta' => 'Talk to an expert',
+        'header_cta_url' => 'https://meetings-eu1.hubspot.com/lawrence-heslin/site',
         'admin_title' => 'Sign in',
         'admin_subtitle' => 'Continue with your Google account.',
         'admin_google' => 'Continue with Google',

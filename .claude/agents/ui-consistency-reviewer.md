@@ -287,7 +287,11 @@ key unused or missing, enumerate the values the variable can take.
 - Every removed key: `grep -rn` for its uses, dynamic ones included, before accepting removal.
 - Visitor-facing literals in Blade, in inline JS (`T = @json($jsLabels)` pattern in
   `welcome.blade.php` is the way to pass translated labels to JS), in controller JSON/flash
-  messages, validation messages and emails: all must go through `__()`.
+  messages, validation messages and emails: all must go through `__()`. French validation
+  messages live in `lang/fr/validation.php` (attribute names under `attributes`); there is no
+  `lang/en/validation.php`, English comes from the framework.
+- The visitor's language is kept in the session under `language` only (T-057); a new reader of
+  `session('locale')` reads nothing.
 - Inline `app()->getLocale() === 'fr'` branches (`welcome.blade.php:5,13` for title and meta,
   `layouts/public.blade.php:58`, the language switch in `layouts/app.blade.php:148-151`) are
   tolerated for titles, meta and the switch itself; for body text, ask for a key.

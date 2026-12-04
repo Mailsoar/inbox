@@ -179,6 +179,7 @@ Inbox — Free email inbox placement test by MailSoar
 
                 <form id="test-form" novalidate>
                     @csrf
+                    <label for="visitor_email" class="sr-only">{{ __('messages.home.email_placeholder') }}</label>
                     <input type="email" id="visitor_email" name="visitor_email" class="input"
                            placeholder="{{ __('messages.home.email_placeholder') }}"
                            autocomplete="email" required>
@@ -199,7 +200,7 @@ Inbox — Free email inbox placement test by MailSoar
                         <span>{{ __('messages.home.marketing_consent') }}</span>
                     </label>
 
-                    <div data-error class="hidden rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive mt-4"></div>
+                    <div data-error role="alert" class="hidden rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive mt-4"></div>
 
                     <div class="mt-6 flex flex-col sm:flex-row gap-3 items-center">
                         <p class="text-xs text-muted-foreground flex-1">

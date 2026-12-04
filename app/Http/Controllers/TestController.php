@@ -810,14 +810,15 @@ class TestController extends Controller
         // 1. Vérifier le paramètre de requête
         if ($request->has('lang') && in_array($request->query('lang'), ['fr', 'en'])) {
             $lang = $request->query('lang');
-            session(['locale' => $lang]);
+            // Une seule clé de session pour la langue, celle du reste du parcours (T-057)
+            session(['language' => $lang]);
 
             return $lang;
         }
 
         // 2. Vérifier la session
-        if (session()->has('locale')) {
-            return session('locale');
+        if (session()->has('language')) {
+            return session('language');
         }
 
         // 3. Vérifier la préférence sauvegardée (si email disponible)

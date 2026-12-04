@@ -484,6 +484,8 @@ return [
 
     // Général
     'general' => [
+        'header_cta' => 'Être recontacté',
+        'header_cta_url' => 'https://www.mailsoar.com/fr/contact/',
         'admin_title' => 'Connexion',
         'admin_subtitle' => 'Continuez avec votre compte Google.',
         'admin_google' => 'Continuer avec Google',

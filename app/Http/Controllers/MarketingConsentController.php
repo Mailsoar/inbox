@@ -18,7 +18,7 @@ class MarketingConsentController extends Controller
         $email = mb_strtolower(trim((string) $request->query('email')));
         $language = in_array($request->query('lang'), ['fr', 'en'], true)
             ? $request->query('lang')
-            : (session('locale') ?? session('language') ?? 'fr');
+            : (session('language') ?? 'fr');
         app()->setLocale($language);
 
         if ($request->isMethod('get')) {

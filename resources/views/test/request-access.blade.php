@@ -21,7 +21,7 @@
 
         @if (request()->get('expired'))
             <div class="rounded-lg border border-amber-200 bg-amber-50 text-amber-800 px-4 py-3 text-sm mb-4">
-                {{ __('messages.verification.session_expired') }}
+                {{ __('messages.my_tests.session_expired') }}
             </div>
         @endif
 

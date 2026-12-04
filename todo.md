@@ -81,27 +81,6 @@ retirer les lecteurs.
 
 - Verifier : `grep -rn "reverse_dns_valid\|spam_scores" app/Jobs app/Services/EmailServices | wc -l` (0 = ouvert)
 
-## T-056 [BLOQUANT][ui] Après chaque expiration CSRF, le visiteur voit la clé brute `messages.verification.session_expired`
-
-`resources/views/test/request-access.blade.php:24` appelle `messages.verification.session_expired` ; la
-clé vit sous `my_tests` (`lang/en/messages.php:458`, `lang/fr/messages.php:462`). Toute 419 passe par
-`errors/419.blade.php:4` → `/my-tests?expired=1`. Revérifié le 2026-12-04.
-
-- Verifier : `grep -c 'messages.verification.session_expired' resources/views/test/request-access.blade.php` (> 0 = ouvert)
-
-## T-057 [NORMAL][ui] Parcours public en français : validation, pied de page, langue
-
-Rapporté par ui-consistency-reviewer (audit du 2026-12-04), non revérifié :
-- pas de `lang/fr/validation.php` : erreurs de validation en anglais (`TestController.php:557,631`) ;
-- pied de page public : « Privacy policy » / « Legal notice » et URL anglaises en dur
-  (`layouts/public.blade.php:96-97`) ;
-- langue en session sous deux clés, `language` et `locale` (`TestController.php:842`, `HomeController`) ;
-- `errors/419.blade.php` renvoie toute expiration (admin compris) vers `/my-tests` ;
-- champ email sans `<label>` et zone d'erreur sans `role="alert"` (`welcome.blade.php:182,200`) ;
-- libellé du bouton d'en-tête en ternaire FR/EN dans le layout (`:67`).
-
-- Verifier : `ls lang/fr/validation.php 2>/dev/null | wc -l` (0 = ouvert pour la première puce ; les autres : manuel)
-
 ## T-059 [NORMAL][docs] Défauts de production en dur dans la configuration, journal des changements
 
 Reste de l'audit documentation du 2026-12-04 (clés d'environnement, Calendly, crons, rotation des

@@ -62,9 +62,9 @@
                 <div class="wp-block-button">
                     <div class="uagb-button__wrapper">
                         <a class="uagb-buttons-repeater wp-block-button__link"
-                           href="{{ $fr ? 'https://www.mailsoar.com/fr/contact/' : 'https://meetings-eu1.hubspot.com/lawrence-heslin/site' }}"
+                           href="{{ __('messages.general.header_cta_url') }}"
                            rel="noopener" target="_blank" role="button">
-                            <div class="uagb-button__link">{{ $fr ? 'Être recontacté' : 'Talk to an expert' }}</div>
+                            <div class="uagb-button__link">{{ __('messages.general.header_cta') }}</div>
                             <span class="uagb-button__icon uagb-button__icon-position-after">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" aria-hidden="true" focusable="false"><path d="M438.6 278.6l-160 160C272.4 444.9 264.2 448 256 448s-16.38-3.125-22.62-9.375c-12.5-12.5-12.5-32.75 0-45.25L338.8 288H32C14.33 288 .0016 273.7 .0016 256S14.33 224 32 224h306.8l-105.4-105.4c-12.5-12.5-12.5-32.75 0-45.25s32.75-12.5 45.25 0l160 160C451.1 245.9 451.1 266.1 438.6 278.6z"/></svg>
                             </span>
@@ -93,8 +93,8 @@
         <div class="ms-footer__inner">
             <p>&copy; {{ date('Y') }} <a href="https://www.mailsoar.com" rel="noopener" target="_blank">MailSoar</a></p>
             <p class="flex items-center gap-4">
-                <a href="https://www.mailsoar.com/privacy-policy/" rel="noopener" target="_blank">Privacy policy</a>
-                <a href="https://www.mailsoar.com/legal-notice/" rel="noopener" target="_blank">Legal notice</a>
+                <a href="{{ __('messages.home.privacy_policy_url') }}" rel="noopener" target="_blank">{{ __('messages.home.privacy_policy') }}</a>
+                <a href="{{ __('messages.home.legal_notice_url') }}" rel="noopener" target="_blank">{{ __('messages.home.legal_notice') }}</a>
                 <a href="{{ route('admin.dashboard') }}" rel="nofollow">{{ __('messages.general.login') }}</a>
             </p>
         </div>
