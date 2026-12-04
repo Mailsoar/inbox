@@ -349,12 +349,6 @@ class TestAdminController extends Controller
         }
 
         try {
-            // Analyse de domaine close sans données (échec) : relancée (revue r16)
-            if ($test->domain_analyzed_at !== null && $test->domain_analysis === null) {
-                $test->forceFill(['domain_analyzed_at' => null])->save();
-                AnalyzeSendingDomainJob::dispatch($test->id);
-            }
-
             // Déterminer si on doit effacer les résultats existants
             $clearExisting = request()->get('clear', false);
 
@@ -395,7 +389,16 @@ class TestAdminController extends Controller
             $test->status = 'in_progress';
             // Même délai qu'un test neuf (T-054)
             $test->timeout_at = now()->addMinutes((int) config('mailsoar.email_check_timeout_minutes', 30));
+            // Analyse de domaine close sans données (échec) : rouverte, et relancée après l'effacement
+            // éventuel des résultats ; sans résultat, le prochain email reçu la relancera (revues r16, r17)
+            $reopenAnalysis = $test->domain_analyzed_at !== null && $test->domain_analysis === null;
+            if ($reopenAnalysis) {
+                $test->domain_analyzed_at = null;
+            }
             $test->save();
+            if ($reopenAnalysis) {
+                AnalyzeSendingDomainJob::dispatch($test->id);
+            }
 
             // Les jobs ProcessEmailAddressJob vont automatiquement traiter ce test
             // car il est maintenant in_progress avec un timeout_at dans le futur

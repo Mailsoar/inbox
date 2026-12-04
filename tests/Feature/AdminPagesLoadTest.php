@@ -216,4 +216,18 @@ class AdminPagesLoadTest extends TestCase
         $this->assertSame(1, $stats['total_accounts']);
         $this->assertSame(1, $stats['received_count']);
     }
+
+    public function test_an_admin_cannot_cancel_a_test_that_just_finished(): void
+    {
+        $this->seedTests(1);
+        $test = Test::first();
+        $test->forceFill(['status' => 'in_progress'])->save();
+        $stale = Test::first();
+        // Terminé entre l'affichage de la liste et le clic (revue r17)
+        $test->forceFill(['status' => 'completed'])->save();
+
+        $this->actingAs($this->admin(), 'admin')->patch(route('admin.tests.cancel', $stale))->assertSessionHas('error');
+
+        $this->assertSame('completed', $test->fresh()->status);
+    }
 }

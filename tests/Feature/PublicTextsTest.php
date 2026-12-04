@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
@@ -59,5 +60,17 @@ class PublicTextsTest extends TestCase
 
         // Nom accessible du champ : un libellé, pas l'adresse d'exemple (revue r15)
         $this->get('/?lang=fr')->assertSee('<label for="visitor_email" class="sr-only">Votre adresse email</label>', false);
+    }
+
+    public function test_an_expired_page_without_session_language_follows_the_browser(): void
+    {
+        // Chemin réel : jeton CSRF refusé par le middleware, page rendue par le gestionnaire d'exceptions
+        $this->app['env'] = 'local';
+        Route::post('/__csrf-probe', fn () => 'ok')->middleware('web');
+
+        $page = $this->withHeader('Accept-Language', 'fr-FR,fr;q=0.9')->post('/__csrf-probe');
+
+        $page->assertStatus(419);
+        $this->assertStringContainsString('<html lang="fr">', $page->getContent());
     }
 }

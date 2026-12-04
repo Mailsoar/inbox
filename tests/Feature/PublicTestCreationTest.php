@@ -212,12 +212,12 @@ class PublicTestCreationTest extends TestCase
     {
         Log::spy();
         $pdo = new \PDOException('SQLSTATE[23502]: Not null violation');
-        $pdo->errorInfo = ['22P02', 7, "ERROR:  invalid input syntax for type inet: \"198.51.100.7x\"\nDETAIL:  Failing row contains (1, MS-ABC123, 198.51.100.7)."];
+        $pdo->errorInfo = ['22003', 7, "ERROR:  value \"198.51.100.7\" is out of range for column \"visitor_ip\"\nDETAIL:  Failing row contains (1, MS-ABC123, 198.51.100.7)."];
         $this->successfulCreation(new QueryException('pgsql', 'insert into tests values (?, ?)', ['MS-ABC123', '198.51.100.7'], $pdo));
 
         $this->createTest()->assertJson(['success' => false]);
 
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context = []) => $message === '[TEST_CREATE] Test creation failed'
-            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'invalid input syntax for type inet'));
+            && ! str_contains(json_encode($context), '198.51.100.7') && str_contains($context['error'], 'column "visitor_ip"'));
     }
 }

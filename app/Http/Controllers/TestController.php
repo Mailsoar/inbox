@@ -263,9 +263,10 @@ class TestController extends Controller
                 // cite toutes les valeurs liées, IP comprise, et Postgres les répète dans DETAIL : seuls
                 // le SQLSTATE et la première ligne de l'erreur sont gardés (revue r14)
                 $error = $e instanceof QueryException
-                    // valeur citée après « : » retirée jusqu'à la fin de ligne (« invalid input syntax for
-                    // type inet: "…" ») ; noms de colonne et de contrainte gardés (revues r15, r16)
-                    ? $e->getCode().' '.preg_replace('/:\s*".*$/', ': "…"', (string) strtok((string) ($e->errorInfo[2] ?? ''), "\n"))
+                    // toute chaîne entre guillemets masquée (valeur refusée, quelle que soit sa place), sauf
+                    // le nom qui suit column/constraint/relation/table/index/type (revues r15 à r17)
+                    ? $e->getCode().' '.preg_replace('/(?<!column |constraint |relation |table |index |type )"[^"]*"/', '"…"',
+                        (string) strtok((string) ($e->errorInfo[2] ?? ''), "\n"))
                     : $e->getMessage();
                 Log::error('[TEST_CREATE] Test creation failed', [
                     'exception' => get_class($e),
