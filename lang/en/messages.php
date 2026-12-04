@@ -9,7 +9,6 @@ return [
         'hero_description' => 'Test how your emails land across :providers — with full authentication compliance — in under 3 minutes.',
         'email_label' => 'Your email address',
         'email_placeholder' => 'your@email.com',
-        'email_label' => 'Your email address',
         'email_help' => "We'll use it to link the test to you and let you find your results later.",
         // Notice d'information (sans case) : le suivi des résultats repose sur
         // l'intérêt légitime, seul le marketing demande un consentement.
