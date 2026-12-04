@@ -391,7 +391,7 @@
                                                 <li>
                                                     <form action="{{ route('admin.tests.force-recheck', $test->id) }}" method="POST" 
                                                           class="recheck-form"
-                                                          data-confirm="Êtes-vous sûr de vouloir re-vérifier le test <strong>#{{ $test->unique_id }}</strong> ?<br>Cette action recherchera les emails manquants."
+                                                          data-confirm="Êtes-vous sûr de vouloir re-vérifier le test #{{ $test->unique_id }} ?&#10;Cette action recherchera les emails manquants."
                                                           data-action="Re-vérifier"
                                                           data-btn-class="btn-info">
                                                         @csrf
@@ -404,7 +404,7 @@
                                                 <li>
                                                     <form action="{{ route('admin.tests.force-recheck', $test->id) }}?clear=1" method="POST"
                                                           class="recheck-form"
-                                                          data-confirm="Êtes-vous sûr de vouloir effectuer une re-vérification complète du test <strong>#{{ $test->unique_id }}</strong> ?<br><strong class='text-danger'>⚠️ Cela effacera tous les résultats existants.</strong>"
+                                                          data-confirm="Êtes-vous sûr de vouloir effectuer une re-vérification complète du test #{{ $test->unique_id }} ?&#10;⚠️ Cela effacera tous les résultats existants."
                                                           data-action="Re-vérifier complètement"
                                                           data-btn-class="btn-warning">
                                                         @csrf
@@ -438,7 +438,7 @@
                                                 <li>
                                                     <form action="{{ route('admin.tests.destroy', $test->id) }}" 
                                                           method="POST" 
-                                                          data-confirm="Êtes-vous sûr de vouloir supprimer le test <strong>#{{ $test->unique_id }}</strong> ?<br>Cette action est irréversible."
+                                                          data-confirm="Êtes-vous sûr de vouloir supprimer le test #{{ $test->unique_id }} ?&#10;Cette action est irréversible."
                                                           data-action="Supprimer"
                                                           data-btn-class="btn-danger">
                                                         @csrf

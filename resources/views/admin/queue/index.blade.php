@@ -136,7 +136,7 @@
                         @foreach($pendingJobs as $queue)
                         <li>
                             <form action="{{ route('admin.queue.clear', $queue->queue) }}" method="POST" 
-                                  data-confirm="Êtes-vous sûr de vouloir vider la queue <strong>{{ $queue->queue }}</strong> ?<br>Cette action supprimera <strong>{{ $queue->count }}</strong> job(s) en attente.">
+                                  data-confirm="Êtes-vous sûr de vouloir vider la queue {{ $queue->queue }} ?&#10;Cette action supprimera {{ $queue->count }} job(s) en attente.">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="dropdown-item">
@@ -153,7 +153,7 @@
                 
                 @if(!$failedJobs->isEmpty())
                 <form action="{{ route('admin.queue.clear-failed') }}" method="POST" class="d-inline"
-                      data-confirm="Êtes-vous sûr de vouloir supprimer tous les jobs échoués ?<br>Cette action est irréversible.">
+                      data-confirm="Êtes-vous sûr de vouloir supprimer tous les jobs échoués ?&#10;Cette action est irréversible.">
                     @csrf
                     @method('DELETE')
                     <button type="submit" class="btn btn-admin btn-danger">
@@ -234,7 +234,7 @@
                         </td>
                         <td class="text-center">
                             <form action="{{ route('admin.queue.cancel', $job['id']) }}" method="POST" class="d-inline"
-                                  data-confirm="Êtes-vous sûr de vouloir annuler ce job ?<br><strong>Compte:</strong> {{ $job['test_id'] ?? 'N/A' }}">
+                                  data-confirm="Êtes-vous sûr de vouloir annuler ce job ?&#10;Compte: {{ $job['test_id'] ?? 'N/A' }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Annuler ce job">

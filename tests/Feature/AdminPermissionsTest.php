@@ -170,6 +170,25 @@ class AdminPermissionsTest extends TestCase
         $this->assertSame('viewer', $target->fresh()->role);
     }
 
+    public function test_manage_admins_cannot_demote_or_deactivate_a_wider_account(): void
+    {
+        $manager = AdminUser::create([
+            'name' => 'Manager', 'email' => 'manager@example.com', 'role' => 'viewer',
+            'is_active' => true, 'permissions' => ['manage_admins'],
+        ]);
+        $target = $this->admin('admin', 'target@example.com');
+
+        $this->actingAs($manager, 'admin')
+            ->put(route('admin.users.update', $target), ['role' => 'viewer', 'is_active' => '1'])
+            ->assertForbidden();
+        $this->actingAs($manager, 'admin')
+            ->postJson(route('admin.users.toggle-active', $target))
+            ->assertForbidden();
+
+        $this->assertSame('admin', $target->fresh()->role);
+        $this->assertTrue($target->fresh()->is_active);
+    }
+
     public function test_saving_keeps_permissions_the_editor_cannot_grant(): void
     {
         $manager = AdminUser::create([

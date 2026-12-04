@@ -18,7 +18,8 @@ class OAuthController extends Controller
      */
     public function redirectToGmail(Request $request)
     {
-        // Si un account_id est fourni, on réauthentifie un compte existant
+        // Si un account_id est fourni, on réauthentifie un compte existant ; sinon c'est un ajout
+        session()->forget('oauth_reauth_account_id');
         if ($request->has('account_id')) {
             $account = EmailAccount::findOrFail($request->account_id);
             session(['oauth_reauth_account_id' => $account->id]);
@@ -73,7 +74,9 @@ class OAuthController extends Controller
             ]);
 
             // Vérifier si c'est une réauthentification
-            $reauthAccountId = session('oauth_reauth_account_id');
+            // Consommé à chaque retour, quelle qu'en soit l'issue : resté en session, il faisait d'un
+            // ajout suivant une réauthentification de l'ancien compte (revue de de951c1)
+            $reauthAccountId = session()->pull('oauth_reauth_account_id');
             if ($reauthAccountId) {
                 $emailAccount = EmailAccount::findOrFail($reauthAccountId);
 
@@ -151,7 +154,8 @@ class OAuthController extends Controller
      */
     public function redirectToMicrosoft(Request $request)
     {
-        // Si un account_id est fourni, on réauthentifie un compte existant
+        // Si un account_id est fourni, on réauthentifie un compte existant ; sinon c'est un ajout
+        session()->forget('oauth_reauth_account_id');
         if ($request->has('account_id')) {
             $account = EmailAccount::findOrFail($request->account_id);
             session(['oauth_reauth_account_id' => $account->id]);
@@ -214,7 +218,9 @@ class OAuthController extends Controller
             ]);
 
             // Vérifier si c'est une réauthentification
-            $reauthAccountId = session('oauth_reauth_account_id');
+            // Consommé à chaque retour, quelle qu'en soit l'issue : resté en session, il faisait d'un
+            // ajout suivant une réauthentification de l'ancien compte (revue de de951c1)
+            $reauthAccountId = session()->pull('oauth_reauth_account_id');
             if ($reauthAccountId) {
                 $emailAccount = EmailAccount::findOrFail($reauthAccountId);
 

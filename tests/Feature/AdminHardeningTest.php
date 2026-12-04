@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AdminUser;
 use App\Models\EmailAccount;
 use App\Models\MarketingConsent;
+use App\Models\Test;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -75,5 +76,24 @@ class AdminHardeningTest extends TestCase
         $this->actingAs($admin, 'admin')->get(route('admin.email-accounts.edit', $account))->assertOk();
         $this->get(route('standalone.home'))->assertOk()
             ->assertSee('["https:\/\/www.mailsoar.com"]', false);
+    }
+
+    public function test_confirmation_messages_are_plain_text(): void
+    {
+        // La fenêtre de confirmation affiche le message en texte brut (textContent) : une balise
+        // s'y verrait telle quelle (revue de c40b3c9)
+        Test::create([
+            'unique_id' => 'MS-CNF001', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDay(),
+        ]);
+        $admin = $this->superAdmin();
+
+        foreach (['admin.tests.index', 'admin.queue.index'] as $route) {
+            $html = $this->actingAs($admin, 'admin')->get(route($route))->assertOk()->getContent();
+            preg_match_all('/data-confirm="([^"]*)"/', $html, $m);
+            foreach ($m[1] as $message) {
+                $this->assertStringNotContainsString('<', html_entity_decode($message), "$route : $message");
+            }
+        }
     }
 }

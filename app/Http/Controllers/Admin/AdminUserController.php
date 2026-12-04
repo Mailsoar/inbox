@@ -61,6 +61,12 @@ class AdminUserController extends Controller
             abort(403, 'Only a super admin can manage super admin accounts.');
         }
 
+        // Ni toucher un compte dont le rôle dépasse ses propres permissions : le rétrograder lui
+        // retirerait des droits que l'éditeur n'a pas (revue de e6a6837)
+        if ($admin->id !== $currentAdmin->id && ! $currentAdmin->canGrantRole($admin->role)) {
+            abort(403, 'You cannot manage an account with permissions you do not have.');
+        }
+
         // Ni rôle plus large que ses propres permissions, pour soi comme pour un autre (T-025)
         if (is_string($request->input('role')) && $request->input('role') !== $admin->role
             && ! $currentAdmin->canGrantRole($request->input('role'))) {
@@ -142,6 +148,13 @@ class AdminUserController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Only a super admin can manage super admin accounts.',
+            ], 403);
+        }
+
+        if ($admin->id !== $currentAdmin->id && ! $currentAdmin->canGrantRole($admin->role)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You cannot manage an account with permissions you do not have.',
             ], 403);
         }
 

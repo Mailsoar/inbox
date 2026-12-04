@@ -665,6 +665,10 @@ class TestController extends Controller
                     'expires_at' => now()->addDays($expirationDays),
                 ]);
 
+                // La session ouverte par le code est liée à cet appareil : le révoquer la coupe aussi
+                // (revue de 24f8dfa)
+                session(['verified_token' => 'trusted_device_'.$trustedDevice->token]);
+
                 // Créer le cookie sécurisé
                 // Utiliser la même configuration que les sessions pour la cohérence
                 $isSecure = config('session.secure', false);

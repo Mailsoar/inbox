@@ -29,6 +29,10 @@ class SafeFetcherTest extends TestCase
             'literal ip' => ['https://127.0.0.1/logo.svg', ['127.0.0.1']],
             'other port' => ['https://bimi.example.org:8443/logo.svg', ['93.184.216.34']],
             'credentials' => ['https://user:pass@bimi.example.org/logo.svg', ['93.184.216.34']],
+            'carrier-grade nat' => ['https://bimi.example.org/logo.svg', ['100.64.1.1']],
+            'benchmark range' => ['https://bimi.example.org/logo.svg', ['198.18.0.1']],
+            'ipv6 documentation' => ['https://bimi.example.org/logo.svg', ['2001:db8::1']],
+            'nat64' => ['https://bimi.example.org/logo.svg', ['64:ff9b::a00:1']],
         ];
     }
 

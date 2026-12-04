@@ -142,4 +142,18 @@ class TestOwnershipTest extends TestCase
         $this->get('/test/MS-ABC123/results')->assertRedirect('/MS-ABC123')->assertStatus(301);
         $this->get('/test/MS-ABC123')->assertRedirect('/MS-ABC123')->assertStatus(301);
     }
+
+    public function test_revoking_the_device_ends_the_session_opened_by_the_code(): void
+    {
+        EmailVerification::create([
+            'email' => 'alice@example.com', 'code' => '424242', 'ip_address' => '203.0.113.7',
+            'expires_at' => now()->addHour(),
+        ]);
+        $this->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => '424242'])
+            ->assertRedirect(route('test.my-tests-authenticated'));
+
+        TrustedDevice::where('email', 'alice@example.com')->delete();
+
+        $this->get(route('test.my-tests-authenticated'))->assertRedirect(route('test.request-access'));
+    }
 }

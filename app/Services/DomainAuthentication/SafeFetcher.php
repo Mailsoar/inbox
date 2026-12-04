@@ -5,6 +5,7 @@ namespace App\Services\DomainAuthentication;
 use Closure;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * Récupère une URL fournie par un tiers (les URL BIMI l= et a= viennent d'un DNS que le testeur
@@ -14,13 +15,19 @@ use Illuminate\Support\Facades\Log;
  * - la connexion est épinglée sur l'adresse vérifiée (CURLOPT_RESOLVE) : pas de seconde
  *   résolution qu'un DNS malveillant pourrait faire pointer ailleurs ;
  * - aucune redirection suivie ;
- * - le corps est lu en flux et coupé au plafond, jamais téléchargé en entier.
+ * - un corps qui dépasse le plafond interrompt le transfert (pas de téléchargement sans fin).
+ * Pas d'option `stream` : elle fait passer Guzzle par son gestionnaire de flux, qui ignore
+ * CURLOPT_RESOLVE, et la connexion n'était plus épinglée (revue de 088c479).
  */
 class SafeFetcher
 {
     private const TIMEOUT = 5;
 
-    private const CHUNK = 8192;
+    /** Marge au-delà du plafond avant d'interrompre : le corps est ensuite coupé au plafond. */
+    private const SLACK = 8192;
+
+    /** Plages que FILTER_FLAG_NO_PRIV/RES_RANGE laissent passer (revue de 088c479). */
+    private const EXTRA_BLOCKED = ['100.64.0.0/10', '198.18.0.0/15', '2001:db8::/32', '64:ff9b::/96'];
 
     /** @var Closure(string): array<int, string> */
     private Closure $resolver;
@@ -54,8 +61,13 @@ class SafeFetcher
                 ->connectTimeout(self::TIMEOUT)
                 ->withOptions([
                     'allow_redirects' => false,
-                    'stream' => true,
                     'curl' => [CURLOPT_RESOLVE => ["{$host}:443:{$ip}"]],
+                    // Interrompt le transfert dès que le plafond est dépassé, annoncé ou reçu
+                    'progress' => function ($total, $received) use ($maxBytes) {
+                        if ($total > $maxBytes + self::SLACK || $received > $maxBytes + self::SLACK) {
+                            throw new \RuntimeException('response too large');
+                        }
+                    },
                 ])
                 ->get($url);
 
@@ -64,14 +76,8 @@ class SafeFetcher
             }
 
             $contentType = $response->header('Content-Type') ?: null;
-            $stream = $response->toPsrResponse()->getBody();
-            $body = '';
-            while (! $stream->eof() && strlen($body) < $maxBytes) {
-                $body .= $stream->read(min(self::CHUNK, $maxBytes - strlen($body)));
-            }
-            $stream->close();
 
-            return $body;
+            return substr($response->body(), 0, $maxBytes);
         } catch (\Throwable $e) {
             Log::debug('[SafeFetcher] fetch failed', ['host' => $host, 'error' => $e->getMessage()]);
 
@@ -102,7 +108,8 @@ class SafeFetcher
         }
 
         foreach ($ips as $ip) {
-            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)
+                || IpUtils::checkIp($ip, self::EXTRA_BLOCKED)) {
                 return null;
             }
         }

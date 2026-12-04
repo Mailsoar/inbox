@@ -84,6 +84,35 @@ class OAuthCallbackTest extends TestCase
         $this->assertSame('oauth', $account->auth_type);
     }
 
+    public function test_a_failed_reauth_does_not_turn_the_next_add_into_a_reauth(): void
+    {
+        $old = EmailAccount::create(['email' => 'old@gmail.com', 'provider' => 'gmail', 'is_active' => true]);
+        $this->fakeGmailUser('other@gmail.com');
+        $admin = $this->admin();
+
+        // Réauthentification de old@ abandonnée sur un autre compte Google : refusée
+        $this->actingAs($admin, 'admin')
+            ->withSession(['oauth_state' => 's1', 'oauth_provider' => 'gmail', 'oauth_reauth_account_id' => $old->id])
+            ->get('/oauth/gmail/callback?code=abc&state=s1');
+        $this->assertNull(session('oauth_reauth_account_id'));
+
+        // Ajout d'une nouvelle boîte ensuite : enregistrée comme nouvelle
+        $this->actingAs($admin, 'admin')->get(route('oauth.gmail.connect'));
+        $state = session('oauth_state');
+        $this->get('/oauth/gmail/callback?code=abc&state='.$state)->assertRedirect();
+
+        $this->assertNotNull(EmailAccount::where('email', 'other@gmail.com')->first());
+    }
+
+    public function test_connect_without_account_id_forgets_a_stale_reauth(): void
+    {
+        $this->actingAs($this->admin(), 'admin')
+            ->withSession(['oauth_reauth_account_id' => 42])
+            ->get(route('oauth.gmail.connect'));
+
+        $this->assertNull(session('oauth_reauth_account_id'));
+    }
+
     public function test_connect_sends_the_session_state_to_the_provider(): void
     {
         $response = $this->actingAs($this->admin(), 'admin')->get(route('oauth.gmail.connect'));
