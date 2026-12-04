@@ -255,15 +255,31 @@ while IFS=$'\t' read -r bypass dir c; do
     # worktree, tests lancés dans un autre checkout), pas seulement dans $INBOX_ROOT (T-060)
     # Et dans le répertoire de la commande elle-même ($dir, après un `cd`) ou celui de son artisan
     # (`php /autre/artisan test`) : la session seule laissait passer les deux (revue r15).
+    # Répertoire inconnu (`?` : `cd "$X"`, `cd -`…) : refusé, on ne peut pas vérifier (revue r16).
+    # Jetons lus sans glob (`read -ra`), seulement pour un lancement de tests ; phpunit/pest appelés
+    # par leur chemin comptent comme artisan.
     cached_config=0
-    config_roots=("$INBOX_ROOT" "$cwd" "$dir")
-    for tok in $c; do
-        [[ "$tok" == */artisan ]] || continue
-        [[ "$tok" == /* ]] && config_roots+=("${tok%/artisan}") || config_roots+=("$dir/${tok%/artisan}")
-    done
-    for root in "${config_roots[@]}"; do
-        [[ -n "$root" && -f "$root/bootstrap/cache/config.php" ]] && cached_config=1
-    done
+    if (( test_run )); then
+        config_roots=("$INBOX_ROOT" "$cwd")
+        if [[ "$dir" == "?" ]]; then
+            cached_config=1
+        elif [[ -n "$dir" && "$dir" != "-" ]]; then
+            config_roots+=("$dir")
+        fi
+        read -ra toks <<<"$c"
+        for tok in "${toks[@]}"; do
+            case "$tok" in
+                */artisan) root="${tok%/artisan}" ;;
+                */vendor/bin/phpunit|*/vendor/bin/pest) root="${tok%/vendor/bin/*}" ;;
+                *) continue ;;
+            esac
+            [[ "$root" == /* ]] || root="${dir#-}/$root"
+            config_roots+=("$root")
+        done
+        for root in "${config_roots[@]}"; do
+            [[ -n "$root" && -f "$root/bootstrap/cache/config.php" ]] && cached_config=1
+        done
+    fi
     if (( test_run && cached_config )); then
         hard+="  - test suite with bootstrap/cache/config.php present: the cached config ignores phpunit.xml, the tests would run (and RefreshDatabase wipe) the live database inbox. Run « php artisan config:clear » first"$'\n'
         hook_log "refused (no bypass): test run with a cached config — ${cmd:0:200}"
