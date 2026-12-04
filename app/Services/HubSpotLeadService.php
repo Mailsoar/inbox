@@ -180,7 +180,7 @@ class HubSpotLeadService
         ]])->throw();
     }
 
-    /** Identifiant de la fiche de cette adresse, ou null (non configuré, absente). */
+    /** Identifiant de la fiche de cette adresse, ou null (non configuré, absente) ; lève une exception si HubSpot répond en erreur. */
     public function contactIdFor(string $email): ?string
     {
         if (! $this->isConfigured()) {

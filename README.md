@@ -104,8 +104,9 @@ GOOGLE_CLIENT_SECRET=
 GOOGLE_ALLOWED_DOMAINS=example.com       # domaines admis, séparés par des virgules
 GOOGLE_ALLOWED_EMAILS=admin@example.com  # super-admins système : rôle super_admin, réactivés à chaque connexion
 
-# reCAPTCHA v3 (formulaires publics) : les DEUX clés ou aucune. Configuré, un jeton valide est exigé
-# pour créer un test et demander un code « mes tests » ; Google injoignable = refus.
+# reCAPTCHA v3 (formulaires publics) : les DEUX clés ou aucune (une seule = toute demande refusée).
+# Configuré, un jeton valide est exigé pour créer un test et demander un code « mes tests » ;
+# Google injoignable = refus.
 RECAPTCHA_SITE_KEY=
 RECAPTCHA_SECRET_KEY=
 
@@ -132,6 +133,14 @@ php artisan oauth:refresh-tokens
 
 # Vérifier les connexions
 php artisan email:check-connections
+```
+
+### Démon
+```bash
+# Relevé des boîtes et files de jobs (email-addresses, domain-analysis, alerts) ; à faire tourner
+# en continu (Forge : processus de fond). Les alertes Slack et les retraits de consentement HubSpot
+# passent par la file alerts ; le planificateur la vide aussi toutes les 10 minutes en secours.
+php artisan emails:watch
 ```
 
 ### Maintenance

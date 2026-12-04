@@ -198,15 +198,14 @@ Report against a GDPR article only when the change actually bears on it, and nam
 
 ## Third-party transfers (verified on 2026-12-04, re-check)
 
-- **HubSpot** (`app/Services/HubSpotLeadService.php`), called only from
-  `SpamAlertService.php:123` when a finished test crosses the spam threshold. It creates or updates
-  a contact keyed by `visitor_email` for EVERY alerted tester, consent or not: without consent it
-  sets `hs_legal_basis = 'Legitimate interest – prospect/lead'` and `mailsoar_marketing_consent =
-  'false'` only when empty (`:131-139`); with consent it stores the first consent date, source and
-  the exact checkbox text (`:121-129`). Consent is never downgraded ("non ne remplace jamais oui").
-  Also sent: spam rate, score, sending domain, public report URL and admin URL (`:84-93`). Portal on
-  `app-eu1.hubspot.com` by default (`config/services.php:46`).
-- **Slack** (`SpamAlertService.php:275-279`): the alert message carries the tester's email in clear.
+- **HubSpot** (`app/Services/HubSpotLeadService.php`): `syncSpamLead` from `SpamAlertService` when a
+  finished test crosses the spam threshold (contact created or updated for EVERY alerted tester:
+  legitimate interest without consent); `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
+  (queue `alerts`) on unsubscribe; `contactIdFor` from `gdpr:erase`. Consent and its proof (date,
+  text) are read from `marketing_consents`, never from the test; a withdrawal sets the property to
+  false and the basis to legitimate interest (the HubSpot subscription status is NOT touched: T-033).
+  Also sent: spam rate, score, sending domain, public report URL and admin URL.
+- **Slack** (`SpamAlertService`): masked address (`a***@domain`), consent read from `marketing_consents`.
 - **Google reCAPTCHA** (`TestController.php:870`): visitor token and IP context to Google.
 - **Gmail API / Microsoft Graph / IMAP**: received emails are read from MailSoar's seed mailboxes;
   the content stays in the providers' mailboxes after processing — ask whether a change deletes or
@@ -228,9 +227,10 @@ respect a "no" consent.
    rows (`MIN(marketing_consent_at)`), and `tests:clean` deletes those rows after
    `TEST_RETENTION_DAYS` (default 7). A change to either side must state where the consent proof
    lives after the test is purged (HubSpot copy only for alerted tests).
-4. Withdrawal: there is no unsubscribe/withdrawal path in the app on 2026-12-04 (re-check with
-   `grep -rni "unsubscribe\|withdraw" app routes resources`). A feature that uses consent should
-   say how it is withdrawn.
+4. Withdrawal: signed link `/unsubscribe` (GET confirms, POST withdraws; `lang` outside the signature),
+   shown in « mes tests ». A withdrawn consent is re-activated only from a session verified for
+   that address (`MarketingConsent::record(..., verifiedOwner)`). A feature that uses consent must
+   read `marketing_consents` (`MarketingConsent::isActiveFor`) and say how it is withdrawn.
 
 ## Checklist — retention and erasure
 
@@ -247,14 +247,13 @@ Scheduled in `app/Console/Kernel.php:54-69` (Europe/Paris):
   and failure rows.
 - `config('mailsoar.email_retention_days')` (`config/mailsoar.php:18`) is read nowhere in `app/`:
   a change that "relies on the 30-day email retention" relies on nothing.
-- NOT purged by any command: `email_verifications`, `trusted_devices` (only `active()` filters on
-  `expires_at`), `verification_rate_limits`, `rate_limits`, `failed_jobs` payloads, and the log
-  files. A change that adds personal data to one of these adds it forever.
-- Erasure on request: only `DELETE admin/tests/{test}` (`permission:delete_data`) exists, per test.
-  There is no "delete everything for this email" path; a change that spreads an email to a new
-  table should say how it is erased.
-- Retention announced to users: check `resources/views` and `lang/` for the stated duration when a
-  value changes (`grep -rn "jours\|days" lang/`), and README (`README.md:94-99`).
+- `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
+  finished `verification_rate_limits` and `user_preferences` with no test or device left. NOT purged:
+  `rate_limits`, `jobs`/`failed_jobs` payloads (the withdrawal job carries an address),
+  `marketing_consents` (no retention period yet, T-062), and the log files.
+- Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
+  preferences, quota rows, consent) prints the HubSpot contact to erase by hand; Slack by hand. A
+  change that spreads an email to a new table must add it there.
 
 ## Checklist — logs
 

@@ -31,6 +31,13 @@ class Kernel extends ConsoleKernel
             ->runInBackground()
             ->appendOutputTo(storage_path('logs/email-queue-processing.log'));
 
+        // Filet de sécurité de la file alerts (alertes Slack, retraits de consentement HubSpot) si le
+        // démon est arrêté : une désinscription ne doit pas attendre son retour (revue de 3558204)
+        $schedule->command('queue:work --queue=alerts --stop-when-empty --max-time=50 --tries=1')
+            ->everyTenMinutes()
+            ->withoutOverlapping(10)
+            ->runInBackground();
+
         // Rafraîchir les tokens OAuth toutes les 30 minutes
         $schedule->command('oauth:refresh-tokens')
             ->everyThirtyMinutes()

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 
 /**
@@ -28,11 +29,17 @@ class MarketingConsent extends Model
 
     /**
      * Enregistre un consentement donné maintenant. Un consentement déjà actif garde sa preuve
-     * d'origine ; un consentement retiré puis redonné est remplacé par le nouveau.
+     * d'origine. Un consentement retiré n'est remplacé par le nouveau que si $verifiedOwner :
+     * l'adresse a été vérifiée dans cette session (« mes tests ») ; sinon le retrait tient
+     * (revue de f9c3644). Dans sa propre transaction : le verrou de ligne n'a d'effet qu'ainsi.
      */
     public static function record(string $email, string $language, ?string $ip, bool $verifiedOwner = false): self
     {
-        $email = mb_strtolower(trim($email));
+        return DB::transaction(fn () => static::recordLocked(mb_strtolower(trim($email)), $language, $ip, $verifiedOwner));
+    }
+
+    private static function recordLocked(string $email, string $language, ?string $ip, bool $verifiedOwner): self
+    {
         // Ligne créée vide si absente : deux consentements simultanés ne se heurtent plus à
         // l'index unique (revue de f9c3644)
         static::query()->insertOrIgnore([

@@ -271,13 +271,13 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   (`FilterRule.php:128-137`, `CACHE_DRIVER=file`).
 
 **Public rate limits**
-- Test creation: `VerificationRateLimit::checkAndIncrement` per email and per IP, limits
-  `rate_limit_per_email|ip` = 50/100 in `config/mailsoar.php:9-10` (commented "Increased for
-  testing"), fallback defaults 10/20 in the model, window to end of day; on any exception it returns
-  `allowed => true` (`app/Models/VerificationRateLimit.php:75-80`) — fails open.
+- Test creation: `VerificationRateLimit::getRemaining` (check) then `record` (after success), per
+  normalized email and per IP, rows typed `test_email`/`test_ip`, window to end of day, limits
+  `rate_limit_per_email|ip` = 50/100 in `config/mailsoar.php` ("Increased for testing"; model
+  fallbacks 10/20: T-016). Check fails closed on error.
 - Access codes (`/my-tests`): `App\Services\VerificationRateLimiter` 3 per email, 5 per IP, rolling
-  24 h (`app/Services/VerificationRateLimiter.php:10-12`) — **same table, same keys** as the model
-  above, so the two counters overwrite each other's `attempts`/`reset_at`.
+  24 h, rows typed `email`/`ip` — separate from the quota since 433f0e9. A new code expires the
+  previous ones; 5 wrong codes per address lock for 15 min, a new code lifts the lock.
 
 **Mailbox cadence** (rules with a cost: provider connection quotas)
 - `emails:watch` relève every 10 s for the first 2 min, 30 s to 5 min, then 60 s

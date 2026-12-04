@@ -514,7 +514,7 @@ class TestController extends Controller
             }
 
             // Un seul code valable à la fois : les précédents expirent (revue de 433f0e9)
-            EmailVerification::where('email', $email)->whereNull('verified_at')
+            EmailVerification::whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->whereNull('verified_at')
                 ->where('expires_at', '>', now())->update(['expires_at' => now()]);
 
             // Générer et envoyer le code
