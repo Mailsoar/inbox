@@ -245,6 +245,9 @@ def unwrap(seg):
 
 def emit(text, cwd, depth, out, inherited_bypass=None):
     if depth > 3:
+        # Trop imbriqué pour être lu : refusé, jamais ignoré (revue de 34c7a96, HIGH : quatre
+        # `bash -c` emboîtés passaient sans contrôle)
+        out.append((inherited_bypass, cwd, '#too-deep'))
         return
     text, substitutions = scan(text)
     # Command substitution with backticks runs a command too.
@@ -434,9 +437,13 @@ def handle(seg, cwd, depth, out, inherited_bypass):
         return os.path.normpath(os.path.join(cwd, os.path.expanduser(target)))
     if name in SHELLS:
         for j, t in enumerate(cmd[1:], 1):
-            if re.match(r'^-[a-z]*c[a-z]*$', t) and j + 1 < len(cmd):
-                emit(cmd[j + 1], cwd, depth + 1, out, bypass)
+            # `-c`, `-ec`, `-Ec`, `-xc`… ; la chaîne peut suivre un `--`
+            if re.match(r'^-[A-Za-z]*c[A-Za-z]*$', t) and j + 1 < len(cmd):
+                k = j + 2 if cmd[j + 1] == '--' and j + 2 < len(cmd) else j + 1
+                emit(cmd[k], cwd, depth + 1, out, bypass)
                 break
+        # Filet : `bash <<< '…'`, `sh -s <<< '…'` et toute autre forme (revue de 34c7a96)
+        artisan_anywhere(cmd, cwd, depth, out, bypass)
         return cwd
     if name == 'git':
         gdir, configs, sub, args = git_argv(cmd, cwd)
@@ -476,6 +483,8 @@ def handle(seg, cwd, depth, out, inherited_bypass):
                 break
             j += 2 if cmd[j] in ('-d', '-c', '-z') else 1
         out.append((bypass, cwd, ' '.join(['php'] + cmd[j:])))
+        # Filet : options de php à valeur non reconnues (`--define x=1`, `-B x`) (revue de 34c7a96)
+        artisan_anywhere(cmd, cwd, depth, out, bypass)
         return cwd
     out.append((bypass, cwd, ' '.join([name] + cmd[1:]) if name == 'artisan' else ' '.join(cmd)))
     if name != 'artisan':
@@ -493,7 +502,7 @@ def artisan_anywhere(cmd, cwd, depth, out, bypass):
     for k, t in enumerate(cmd[1:], 1):
         if re.match(r'^([^\s]*/)?artisan$', t):
             out.append((bypass, cwd, ' '.join(['php'] + cmd[k:])))
-        elif 'artisan' in t and re.search(r'\s', t) and depth < 8:
+        elif 'artisan' in t and re.search(r'\s', t):
             emit(t, cwd, depth + 1, out, bypass)
 
 
