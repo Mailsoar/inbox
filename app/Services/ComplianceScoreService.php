@@ -71,7 +71,7 @@ class ComplianceScoreService
             'dkim' => $this->evaluateEnum($results, 'dkim_result'),
             'dmarc' => $this->evaluateEnum($results, 'dmarc_result'),
             'reverse_dns' => $this->evaluateBoolean($results, 'reverse_dns_valid'),
-            'bimi' => $this->evaluateBoolean($results, 'bimi_present'),
+            'bimi' => $this->bimiCheck($test),
         ];
 
         // Sans aucun résultat exploitable, on ne présente pas un score trompeur.
@@ -167,9 +167,6 @@ class ComplianceScoreService
         foreach (self::BONUS as $key => $points) {
             if (($checks[$key]['total'] ?? 0) > 0) {
                 $score += $points * $checks[$key]['ratio'];
-            } elseif ($key === 'bimi' && $this->bimiIsPublished($test)) {
-                // Le DNS fait foi quand l'en-tête ne dit rien.
-                $score += $points;
             }
         }
 
@@ -225,6 +222,22 @@ class ComplianceScoreService
         return ($test->domain_analysis['dmarc']['policy'] ?? null) === 'none';
     }
 
+    /**
+     * BIMI d'après l'analyse DNS du domaine : rien n'écrit `bimi_present`, dont le défaut `false`
+     * faisait lire un échec sur chaque boîte et masquait le repli DNS du bonus (T-054).
+     *
+     * @return array{status:string, ratio:float, passed:int, total:int}
+     */
+    private function bimiCheck(Test $test): array
+    {
+        if (! isset($test->domain_analysis['bimi'])) {
+            return ['status' => 'none', 'ratio' => 0.0, 'passed' => 0, 'total' => 0];
+        }
+        $published = $this->bimiIsPublished($test);
+
+        return ['status' => $published ? 'pass' : 'fail', 'ratio' => $published ? 1.0 : 0.0, 'passed' => (int) $published, 'total' => 1];
+    }
+
     private function bimiIsPublished(Test $test): bool
     {
         return ! empty($test->domain_analysis['bimi']['configured']);
@@ -233,8 +246,7 @@ class ComplianceScoreService
     /**
      * Écarte les recommandations que le diagnostic DNS dément.
      *
-     * Les verdicts lus dans les en-têtes sont incomplets — `bimi_present` n'est
-     * par exemple jamais renseigné par le chemin de traitement courant. Quand le
+     * Les verdicts lus dans les en-têtes peuvent être incomplets. Quand le
      * DNS montre un mécanisme correctement publié, il fait foi : recommander de
      * le mettre en place serait faux et décrédibiliserait le reste — sauf si toutes les boîtes
      * ont rapporté un échec pour ce mécanisme.

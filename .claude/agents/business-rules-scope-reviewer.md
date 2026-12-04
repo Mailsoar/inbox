@@ -217,12 +217,16 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `database/schema/pgsql-schema.sql:958`).
 - `timeout_at` = creation + `mailsoar.email_check_timeout_minutes` (30); `expires_at` = creation +
   `mailsoar.test_retention_days` (7). Computed twice: `app/Models/Test.php:56-62` and
-  `app/Services/TestService.php:37-38`.
+  `app/Services/TestService.php:37-38`; an admin recheck re-opens the test for the same duration.
+- Score enrichment: BIMI comes from the DNS analysis (`domain_analysis.bimi.configured`); nothing
+  writes `bimi_present`, `reverse_dns_valid`, `sending_ip`, `spam_scores` or
+  `spam_filters_detected` on the live path (open item T-054), so the rDNS bonus never applies and
+  the dashboard filter coverage reads 0.
 - Timed out = `pending` or `in_progress` with `timeout_at` past: one definition
   (`Test::scopeTimedOut`/`isTimedOut`), so `isFinished()` is true as soon as the deadline passes;
   the sweep (`Test::markOverdueAsTimedOut`) never overwrites a test completed or cancelled meanwhile.
-- `completed` on the live path when no ACTIVE box is still awaited and at least one email arrived
-  (`Test::syncReceivedAndComplete`, called by the job and by each scheduler pass; status re-read
+- `in_progress` when the first email arrives, `completed` on the live path when no ACTIVE box is
+  still awaited and at least one email arrived (`Test::syncReceivedAndComplete`, called by the job and by each scheduler pass; status re-read
   under lock so a cancelled test stays cancelled). The only other writer is the manual
   `FixTestStatus` repair command.
 - Results shown at `ceil(seeds × results_reveal_ratio)` (0.8) or `results_reveal_delay_seconds`

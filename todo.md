@@ -69,24 +69,17 @@ seule), fusionner les doublons éventuels, puis remplacer l'index.
 - Verifier : manuel : `select lower(email) from user_preferences group by 1 having count(*) > 1` vide
   en production, puis index unique `LOWER(email)` présent
 
-## T-054 [NORMAL][archi] Un seul propriétaire des statuts et un seul enregistreur des résultats
+## T-054 [NORMAL][archi] Colonnes d'enrichissement des résultats jamais écrites
 
-Synthèse d'architecture-steward (audit du 2026-12-04), non revérifiée :
-- `in_progress` n'est jamais posé sur le chemin vivant : le compteur « tests actifs » du tableau de bord
-  (`DashboardController.php:356`) reste à 0 ;
-- les colonnes d'enrichissement (`spam_scores`, `spam_filters_detected`, `bimi_present`,
-  `reverse_dns_valid`, `sending_ip`) ne sont écrites que par l'orchestrateur mort, mais lues par le
-  tableau de bord (`:326`) et le score (`ComplianceScoreService.php:71-72`) ;
-- le recheck admin fixe un timeout de 30 min en dur (`TestAdminController.php:413`) ;
-- le bouton « traiter la queue » lance `/usr/local/bin/php`, absent de cet hôte, et affiche un succès
-  (`QueueStatusController.php:77`).
-Ordre proposé : (1) supprimer le code mort (T-053) ; (2) un service `TestLifecycle` pour
-toutes les transitions (T-017) ; (3) un enregistreur unique des résultats (T-015) ; (4) une seule liste
-de files et une seule commande de worker (T-021) ; (5) l'analyse d'en-têtes hors de
-`EmailAccountController` et la fusion des limiteurs (T-016).
+Reste de l'item « un seul propriétaire des statuts » (statut `in_progress`, délai du recheck,
+BIMI lu dans le DNS : corrigés). Seul l'orchestrateur supprimé (T-053) écrivait `sending_ip`,
+`sending_hostname`, `reverse_dns_valid`, `spam_scores`, `spam_filters_detected` ; le chemin vivant
+(`ProcessEmailAddressJob`) ne les remplit pas. Effets : le bonus DNS inverse de la note ne
+s'applique jamais, la couverture des filtres anti-spam du tableau de bord reste à 0. Les calculer
+dans le job (IP d'envoi tirée des en-têtes `Received`, PTR, `HeaderAnalyzer` pour les filtres) ou
+retirer les lecteurs.
 
-- Verifier : `grep -rn 'updateProgress(' app | grep -vc 'function updateProgress'` (0 = ouvert : personne ne pose `in_progress`)
-
+- Verifier : `grep -rn "reverse_dns_valid\|spam_scores" app/Jobs app/Services/EmailServices | wc -l` (0 = ouvert)
 
 ## T-056 [BLOQUANT][ui] Après chaque expiration CSRF, le visiteur voit la clé brute `messages.verification.session_expired`
 

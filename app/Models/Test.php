@@ -99,6 +99,10 @@ class Test extends Model
             $done = ! $waiting && $received > 0 && in_array($current, ['pending', 'in_progress'], true);
             if ($done) {
                 $this->status = 'completed';
+            } elseif ($received > 0 && $current === 'pending') {
+                // Premier email arrivé : en cours, ce que comptent le tableau de bord et les
+                // métriques (T-054)
+                $this->status = 'in_progress';
             }
             $this->save();
 

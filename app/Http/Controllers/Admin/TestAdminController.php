@@ -394,7 +394,8 @@ class TestAdminController extends Controller
 
             // Mettre à jour le statut du test
             $test->status = 'in_progress';
-            $test->timeout_at = now()->addMinutes(30);
+            // Même délai qu'un test neuf (T-054)
+            $test->timeout_at = now()->addMinutes((int) config('mailsoar.email_check_timeout_minutes', 30));
             $test->save();
 
             // Les jobs ProcessEmailAddressJob vont automatiquement traiter ce test

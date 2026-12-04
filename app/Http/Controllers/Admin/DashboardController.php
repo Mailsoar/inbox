@@ -352,7 +352,8 @@ class DashboardController extends Controller
     {
         return [
             'total_tests_24h' => Test::where('created_at', '>=', $last24Hours)->count(),
-            'active_tests' => Test::where('status', 'in_progress')->count(),
+            // Tests ouverts, en attente du premier email ou en cours (T-054)
+            'active_tests' => Test::whereIn('status', Test::OPEN_STATUSES)->count(),
             'failed_tests_24h' => Test::where('created_at', '>=', $last24Hours)
                 ->whereIn('status', ['failed', 'cancelled'])
                 ->count(),
