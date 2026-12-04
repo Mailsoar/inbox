@@ -64,14 +64,6 @@ retirer Sanctum, ou ajouter la table au dump.
 
 
 
-## T-012 [NORMAL][rgpd] La page « Logs » lit un fichier que plus rien n'alimente
-
-Les codes de vérification, adresses de visiteurs, sujets d'emails et `imap_settings` ne sont plus
-journalisés (2026-12-04, T-008 et T-033) ; le `.env` est passé en `LOG_CHANNEL=daily`. Mais
-`Admin/LogsController.php` lit toujours `laravel.log` : la page « Logs » montre un journal figé.
-Rétention des fichiers quotidiens à fixer (`LOG_DAILY_DAYS`, 14 par défaut).
-- Verifier : `grep -c "logs/laravel.log" app/Http/Controllers/Admin/LogsController.php` (> 0 = ouvert)
-
 ## T-015 [NORMAL][architecture] Quatre copies de `determinePlacement`, deux de `parseEmailAuthentication`
 
 `EmailProcessingOrchestrator.php:305`, `GenericImapService.php:166`, `ImapRealtimeService.php:318`,

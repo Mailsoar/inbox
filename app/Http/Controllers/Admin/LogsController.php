@@ -7,26 +7,67 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 
+/**
+ * Page « Logs » de l'admin. Le canal est `daily` (config/logging.php, 7 jours) : un fichier par jour,
+ * `laravel-AAAA-MM-JJ.log`. La page lisait `laravel.log`, que plus rien n'alimentait (T-012).
+ * Seule la fin du fichier est lue (MAX_BYTES) : un journal de plusieurs centaines de Mo ne doit pas
+ * être chargé en mémoire à chaque affichage.
+ */
 class LogsController extends Controller
 {
+    private const MAX_BYTES = 5 * 1024 * 1024;
+
+    /** Le fichier du jour donné : quotidien d'abord, sinon l'ancien fichier unique. */
+    private function fileFor(string $date): ?string
+    {
+        foreach ([storage_path("logs/laravel-{$date}.log"), storage_path('logs/laravel.log')] as $file) {
+            if (File::exists($file)) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /** Les lignes de la fin du fichier, au plus MAX_BYTES ; la première, coupée, est écartée. */
+    private function tailLines(string $file): array
+    {
+        $size = filesize($file) ?: 0;
+        $handle = fopen($file, 'rb');
+        if ($size > self::MAX_BYTES) {
+            fseek($handle, -self::MAX_BYTES, SEEK_END);
+        }
+        $content = stream_get_contents($handle);
+        fclose($handle);
+        $lines = explode("\n", (string) $content);
+        if ($size > self::MAX_BYTES) {
+            array_shift($lines);
+        }
+
+        return $lines;
+    }
+
     public function index(Request $request)
     {
-        $logFile = storage_path('logs/laravel.log');
-        $logs = [];
+        // Une collection même sans fichier : la vue appelle ->count() (500 quand le fichier manquait)
+        $logs = collect();
         $totalLines = 0;
+        // Date validée : elle entre dans un nom de fichier
+        $date = $request->get('date');
+        $date = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : now()->format('Y-m-d');
         $filters = [
             'level' => $request->get('level', 'all'),
-            'date' => $request->get('date', now()->format('Y-m-d')),
+            'date' => $date,
             'search' => '', // Gardé pour compatibilité de la vue
         ];
+        $logFile = $this->fileFor($date);
 
-        if (File::exists($logFile)) {
-            // Lire le fichier de logs
-            $content = File::get($logFile);
-            $lines = explode("\n", $content);
+        if ($logFile) {
+            $lines = $this->tailLines($logFile);
             $totalLines = count($lines);
 
             // Parser les logs
+            $logs = [];
             $currentLog = null;
             foreach ($lines as $line) {
                 if (preg_match('/^\[([\d-]+\s[\d:]+)\]\s(\w+\.\w+):\s(.+)/', $line, $matches)) {
@@ -76,7 +117,7 @@ class LogsController extends Controller
 
     private function getLogStatistics(): array
     {
-        $logFile = storage_path('logs/laravel.log');
+        $logFile = $this->fileFor(now()->format('Y-m-d'));
         $stats = [
             'total' => 0,
             'today' => 0,
@@ -89,12 +130,11 @@ class LogsController extends Controller
             'recent_errors' => [],
         ];
 
-        if (! File::exists($logFile)) {
+        if (! $logFile) {
             return $stats;
         }
 
-        $content = File::get($logFile);
-        $lines = explode("\n", $content);
+        $lines = $this->tailLines($logFile);
         $today = now()->format('Y-m-d');
 
         foreach ($lines as $line) {
@@ -136,9 +176,8 @@ class LogsController extends Controller
     public function clear()
     {
         try {
-            $logFile = storage_path('logs/laravel.log');
-
-            if (File::exists($logFile)) {
+            // Tous les fichiers du canal : quotidiens et ancien fichier unique
+            foreach (File::glob(storage_path('logs/laravel*.log')) as $logFile) {
                 File::put($logFile, '');
             }
 
