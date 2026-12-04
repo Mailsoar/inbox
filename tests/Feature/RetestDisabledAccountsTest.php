@@ -6,11 +6,13 @@ use App\Models\EmailAccount;
 use App\Models\EmailProvider;
 use App\Services\EmailServiceFactory;
 use App\Services\EmailServices\EmailServiceInterface;
+use App\Services\EmailServices\MailboxUnavailableException;
 use App\Services\MailboxConnectionGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
+use Webklex\PHPIMAP\Exceptions\ImapServerErrorException;
 
 /**
  * Retest quotidien des boîtes désactivées par la vérification des connexions : réactivées si elles
@@ -225,8 +227,15 @@ class RetestDisabledAccountsTest extends TestCase
         // Identifiants refusés malgré « too many » ; panne passagère de l'annuaire Dovecot (revue r33)
         $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Too many login failures'));
         $this->assertTrue(MailboxConnectionGate::isThrottle('NO [UNAVAILABLE] Temporary authentication failure.'));
-        // Réglage de chiffrement, pas des identifiants refusés (revue r36)
-        $this->assertFalse(MailboxConnectionGate::isAuthRefusal('* CAPABILITY IMAP4rev1 LOGINDISABLED STARTTLS'));
+        // Réglage de chiffrement, pas des identifiants refusés : la réponse NO du serveur arrive telle
+        // quelle (ImapServerErrorException, non enveloppée par webklex) (revues r36, r37)
+        $encryption = MailboxUnavailableException::from(new ImapServerErrorException(
+            'TAG2 NO [PRIVACYREQUIRED] Plaintext authentication disallowed on non-secure (SSL/TLS) connections.'));
+        $this->assertFalse($encryption->authFailure);
+        $this->assertStringStartsWith('Boîte injoignable', $encryption->getMessage());
+        $refusal = MailboxUnavailableException::from(new ImapServerErrorException(
+            'TAG2 NO [AUTHENTICATIONFAILED] Authentication failed.'));
+        $this->assertTrue($refusal->authFailure);
     }
 
     public function test_throttled_retests_are_not_counted_and_keep_the_real_reason(): void
