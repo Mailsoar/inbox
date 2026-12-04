@@ -336,8 +336,10 @@ despite a docblock promising it never throws. Called from `EmailAccountControlle
 - **Outlook / Hotmail**: XOAUTH2 with an opaque (non-JWT) token; consumer accounts and tenants
   share the `common` endpoint unless `services.microsoft.tenant` says otherwise.
 - **Gmail**: API only; the search is built from the account's mapped folders turned into
-  Gmail queries (`in:spam`, `category:promotions|updates|social|forums`,
-  `GmailService.php:55-75`), so a tab is only seen if it is mapped.
+  Gmail queries (`GmailService::mappedLabelQuery`): a personal `additional_inbox` label first
+  (`label:` + letters, marks, digits, `_`, hyphens), then `in:spam`, `category:primary` for
+  « INBOX (Primary) », `category:promotions|updates|social|forums`, `in:inbox`; system folders
+  (TRASH, SENT, [Gmail]/…) are ignored. A tab is only seen if it is mapped.
 - **Yahoo**: app password, aggressive throttling on repeated logins.
 
 ## Investigate, don't connect

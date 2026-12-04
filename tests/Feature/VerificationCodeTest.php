@@ -162,7 +162,7 @@ class VerificationCodeTest extends TestCase
     {
         // Des IP multiples ne permettent pas de deviner le code : plafond par adresse sur 24 h
         $pending = $this->pendingCode('424242');
-        foreach (range(1, 20) as $i) {
+        foreach (range(1, 21) as $i) {
             $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
                 ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
         }
@@ -176,7 +176,7 @@ class VerificationCodeTest extends TestCase
         Mail::fake();
         config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
         $this->pendingCode('424242');
-        foreach (range(1, 20) as $i) {
+        foreach (range(1, 21) as $i) {
             $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
                 ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
         }
@@ -185,5 +185,25 @@ class VerificationCodeTest extends TestCase
         $code = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->value('code');
 
         $this->submit($code)->assertRedirect(route('test.my-tests-authenticated'));
+    }
+
+    public function test_a_code_request_does_not_reset_the_address_counter(): void
+    {
+        // N'importe qui peut demander un code pour l'adresse : la demande ne rend pas 20 essais (revue r22)
+        Mail::fake();
+        config(['services.recaptcha.secret' => null, 'services.recaptcha.site_key' => null]);
+        $this->pendingCode('424242');
+        foreach (range(1, 15) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.99'])->post('/my-tests', ['email' => 'alice@example.com']);
+        $fresh = EmailVerification::where('email', 'alice@example.com')->whereNull('verified_at')->latest('id')->first();
+        foreach (range(16, 21) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+
+        $this->assertTrue($fresh->fresh()->isExpired());
     }
 }

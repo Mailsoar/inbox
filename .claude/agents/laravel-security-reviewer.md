@@ -215,8 +215,11 @@ outbound payload; an encryption that is absent or silently skipped.
    stored in session and checked once (`OAuthController::hasValidState`, `hash_equals`, same
    provider). `oauth_reauth_account_id` is consumed at every callback. `/oauth/*/callback` is
    still listed in `VerifyCsrfToken::$except` (GET anyway).
-5. **Visitor "my tests" login.** `TestController::verifyCode` allows 5 wrong codes per address per
-   15 minutes (`RateLimiter`, key `verify-code:sha1(email)`; a new code lifts the lock), routes
+5. **Visitor "my tests" login.** `TestController::verifyCode` allows 5 wrong codes per address AND
+   IP per 15 minutes (`RateLimiter`, key `verify-code:sha1(email):sha1(ip)`; a new code lifts the
+   requester's lock only), and counts every attempt per address before the lookup
+   (`verify-code-address:sha1(email)`): past 20 the pending code is expired and the counter restarts,
+   so 20 guesses per issued code, 3 codes a day per address; routes
    carry `throttle:20,1`; codes live 1 hour and are never logged. `VerificationRateLimit::codeRequestRefusal` limits
    code REQUESTS (3 per address, 5 per IP, rolling 24 h). Read any change as a brute-force
    question: attempts per email, per IP, per code.

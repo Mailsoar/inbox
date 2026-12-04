@@ -49,10 +49,10 @@ class CheckEmailConnectionsCommand extends Command
             // Boîte en pause après une limitation, plafond horaire consommé, ou boîte relevée à
             // l'instant (le relevé réussi la marque déjà « success ») : la tester l'aggrave, consomme le
             // budget horaire et retarde le relevé suivant des résultats (revue r12, T-065, revue r20)
-            // Une boîte en échec n'est pas laissée sur 'interval' : son échec doit être compté et
+            // Une boîte en échec (pas une boîte jamais contrôlée) n'est pas laissée sur 'interval' : son échec doit être compté et
             // alerté même si le relevé la lit à chaque passage (revue r21)
             $deferral = $gate->deferral($account);
-            if ($deferral === 'interval' && $account->connection_status !== 'success') {
+            if ($deferral === 'interval' && in_array($account->connection_status, ['failed', 'error'], true)) {
                 $deferral = null;
             }
             if ($deferral) {

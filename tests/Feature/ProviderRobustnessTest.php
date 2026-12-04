@@ -143,4 +143,37 @@ class ProviderRobustnessTest extends TestCase
             return str_contains($q, '(category:primary OR label:x-in-anywhere)') && ! str_contains($q, 'trash');
         });
     }
+
+    public function test_a_forced_refresh_asks_for_a_new_token_and_keeps_the_callers_changes(): void
+    {
+        // Conversion d'un JWT : un jeton récent ne suffit pas, il en faut un autre ; les
+        // modifications non enregistrées de l'appelant restent à enregistrer (revue r22)
+        Http::fake(['login.microsoftonline.com/*' => Http::response(['access_token' => 'opaque', 'expires_in' => 3600])]);
+        $account = EmailAccount::create(['email' => 'box@outlook.example', 'provider' => 'outlook', 'auth_type' => 'oauth',
+            'is_active' => true, 'oauth_token' => encrypt('eyJjwt'), 'oauth_refresh_token' => encrypt('refresh'),
+            'oauth_expires_at' => now()->addHour(), 'last_token_refresh' => now()->subHour()]);
+        EmailAccount::whereKey($account->id)->update(['last_token_refresh' => now()]);
+        $account->connection_error = 'note non enregistrée';
+
+        $this->assertTrue((new OAuthTokenService)->refreshMicrosoftToken($account, force: true));
+
+        Http::assertSentCount(1);
+        // Toujours marquée modifiée sous le verrou, elle part avec l'enregistrement du jeton
+        $this->assertSame('note non enregistrée', $account->fresh()->connection_error);
+    }
+
+    public function test_a_personal_label_named_like_a_tab_is_searched_as_the_label(): void
+    {
+        Http::fake(['gmail.googleapis.com/*' => Http::response(['messages' => []])]);
+        $account = $this->gmailAccount(['oauth_token' => encrypt('token'), 'oauth_expires_at' => now()->addHour()]);
+        $provider = EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'type' => 'b2c', 'is_valid' => true, 'detection_priority' => 1]);
+        $account->folderMappings()->create(['email_provider_id' => $provider->id, 'folder_name' => 'Social Club', 'folder_type' => 'additional_inbox']);
+        $test = Test::create(['unique_id' => 'MS-RBS004', 'visitor_email' => 'a@example.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+
+        (new GmailService($account->fresh()))->searchForTests([$test]);
+
+        Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'label:social-club')
+            && ! str_contains(urldecode($request->url()), 'category:social'));
+    }
 }

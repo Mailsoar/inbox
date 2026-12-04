@@ -77,6 +77,14 @@ class GmailService extends BaseEmailService
             $folderName = $mapping->folder_name;
             $label = $this->personalLabel($mapping);
 
+            // Libellé personnel d'abord : un nom contenant « Social » ou « Spam » désigne ce libellé,
+            // pas l'onglet ou le dossier du même mot (revue r22)
+            if ($label !== null) {
+                $labels[] = 'label:'.$label;
+
+                continue;
+            }
+
             if (stripos($folderName, 'SPAM') !== false) {
                 $labels[] = 'in:spam';
             } elseif (stripos($folderName, 'Updates') !== false) {
@@ -91,8 +99,6 @@ class GmailService extends BaseEmailService
                 $labels[] = 'category:primary';
             } elseif (stripos($folderName, 'INBOX') !== false && ! str_contains($folderName, '(')) {
                 $labels[] = 'in:inbox';
-            } elseif ($label !== null) {
-                $labels[] = 'label:'.$label;
             }
         }
 
@@ -101,17 +107,19 @@ class GmailService extends BaseEmailService
 
     /**
      * Libellé personnel d'une boîte additionnelle, au format de la recherche Gmail (minuscules, tout
-     * caractère hors lettres et chiffres en tiret) ; null pour un dossier système (TRASH, SENT,
+     * caractère hors lettres, signes combinants, chiffres et _ en tiret) ; null pour un dossier système (TRASH, SENT,
      * [Gmail]/…) ou un autre type de dossier. Rien d'autre n'entre dans la requête (T-046, revue r21).
      */
     private function personalLabel($mapping): ?string
     {
         $name = trim((string) $mapping->folder_name);
-        if ($mapping->folder_type !== 'additional_inbox' || str_starts_with($name, '[Gmail]')
+        if ($mapping->folder_type !== 'additional_inbox' || str_starts_with($name, '[Gmail]') || str_starts_with(strtoupper($name), 'INBOX')
             || in_array(strtoupper($name), ['INBOX', 'TRASH', 'SENT', 'DRAFT', 'IMPORTANT', 'STARRED', 'UNREAD', 'SPAM', 'CHAT'], true)) {
             return null;
         }
-        $label = trim((string) preg_replace('/[^\p{L}\p{N}_]+/u', '-', mb_strtolower($name)), '-');
+        // Forme composée d'abord ; les signes combinants (devanagari, thaï, voyelles) restent (revue r22)
+        $name = class_exists(\Normalizer::class) ? (string) \Normalizer::normalize($name, \Normalizer::FORM_C) : $name;
+        $label = trim((string) preg_replace('/[^\p{L}\p{M}\p{N}_]+/u', '-', mb_strtolower($name)), '-');
 
         return $label === '' ? null : $label;
     }

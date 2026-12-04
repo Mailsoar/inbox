@@ -54,7 +54,7 @@ class OAuthTokenService
 
                     return false;
                 }
-                $account->forceFill($current->only($columns))->syncOriginal();
+                $account->forceFill($current->only($columns))->syncOriginalAttributes($columns);
                 $refreshedMeanwhile = $account->last_token_refresh
                     && (! $before || Carbon::parse($account->last_token_refresh)->gt($before));
                 // $force : l'appelant veut un autre jeton (conversion d'un JWT), pas seulement un jeton valide
@@ -405,6 +405,11 @@ class OAuthTokenService
 
                 return true;
             }
+        }
+
+        // Attente du verrou ou panne passagère du fournisseur : pas un échec de la boîte (revue r22)
+        if ($this->lastFailureTransient) {
+            return false;
         }
 
         // Still failing
