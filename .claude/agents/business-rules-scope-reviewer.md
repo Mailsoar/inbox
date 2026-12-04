@@ -218,10 +218,9 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
 - `timeout_at` = creation + `mailsoar.email_check_timeout_minutes` (30); `expires_at` = creation +
   `mailsoar.test_retention_days` (7). Computed twice: `app/Models/Test.php:56-62` and
   `app/Services/TestService.php:37-38`.
-- Inconsistency to know: the timeout sweeps act on `pending` AND `in_progress`
-  (`OptimizedEmailCheckService::checkAndMarkTimeouts`), but `Test::isTimedOut()`/`scopeTimedOut`
-  (`app/Models/Test.php:103-117`) consider `pending` only — so `isFinished()` is false for an
-  `in_progress` test past its deadline until a sweep runs.
+- Timed out = `pending` or `in_progress` with `timeout_at` past: one definition
+  (`Test::scopeTimedOut`/`isTimedOut`), so `isFinished()` is true as soon as the deadline passes;
+  the sweep (`Test::markOverdueAsTimedOut`) never overwrites a test completed or cancelled meanwhile.
 - `completed` on the live path when no ACTIVE box is still awaited and at least one email arrived
   (`Test::syncReceivedAndComplete`, called by the job and by each scheduler pass; status re-read
   under lock so a cancelled test stays cancelled). Dead writers still use received ≥ expected

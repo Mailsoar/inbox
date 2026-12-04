@@ -53,14 +53,6 @@ lot 4) et les verdicts d'authentification passent tous par `EmailAuthenticationP
 
 - Verifier : `grep -rl 'function determinePlacement' app | wc -l` (> 1 = ouvert)
 
-## T-017 [NORMAL][métier] Le statut `timeout` n'a pas la même définition partout
-
-Les balayages couvrent `pending` et `in_progress` (`OptimizedEmailCheckService::checkAndMarkTimeouts`), mais
-`Test::isTimedOut` et `scopeTimedOut` seulement `pending` (`Test.php:103-117`) ; quatre écrivains de
-`timeout`, cinq de `completed`. Rapporté par l'agent architecture-steward le 2026-12-04, non revérifié.
-
-- Verifier : `sed -n 100,120p app/Models/Test.php | grep -c in_progress` (0 = ouvert)
-
 ## T-018 [NORMAL][docs] Docs obsolètes : commandes IMAP IDLE inexistantes, orchestrateur non planifié
 
 `docs/IMAP_IDLE_SETUP.md:20-30` et `config/supervisor/imap-idle.conf:2` citent `imap:idle-listener` /

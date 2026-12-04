@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\MatchesEmail;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -135,10 +136,44 @@ class Test extends Model
         return $query->where('expires_at', '<=', now());
     }
 
+    /** Statuts d'un test encore en cours de relevé. */
+    public const OPEN_STATUSES = ['pending', 'in_progress'];
+
+    /**
+     * Seule définition du dépassement (T-017) : encore ouvert (pending OU in_progress) et
+     * `timeout_at` passé. Les balayages, la page publique et le score la partagent.
+     */
     public function scopeTimedOut($query)
     {
-        return $query->where('status', 'pending')
+        return $query->whereIn('status', self::OPEN_STATUSES)
             ->where('timeout_at', '<=', now());
+    }
+
+    /**
+     * Passe le test en `timeout` s'il est toujours ouvert, statut relu sous verrou : un test terminé
+     * ou annulé entre-temps n'est pas écrasé. L'observateur déclenche l'alerte spam. True si fait.
+     */
+    public function markTimedOut(): bool
+    {
+        return DB::transaction(function () {
+            $current = static::whereKey($this->getKey())->lockForUpdate()->value('status');
+            if (! in_array($current, self::OPEN_STATUSES, true)) {
+                return false;
+            }
+
+            $this->status = $current;
+            $this->syncOriginalAttribute('status');
+            $this->status = 'timeout';
+            $this->save();
+
+            return true;
+        });
+    }
+
+    /** Balaye les tests dépassés ; renvoie ceux passés en `timeout`. */
+    public static function markOverdueAsTimedOut(): Collection
+    {
+        return static::timedOut()->get()->filter(fn (self $test) => $test->markTimedOut())->values();
     }
 
     public function isComplete(): bool
@@ -148,7 +183,7 @@ class Test extends Model
 
     public function isTimedOut(): bool
     {
-        return $this->status === 'pending' && $this->timeout_at->isPast();
+        return in_array($this->status, self::OPEN_STATUSES, true) && $this->timeout_at?->isPast();
     }
 
     public function isExpired(): bool

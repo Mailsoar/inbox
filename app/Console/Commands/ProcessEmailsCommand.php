@@ -198,18 +198,11 @@ class ProcessEmailsCommand extends Command
      */
     private function updateTimedOutTests()
     {
-        $timeoutMinutes = config('mailsoar.email_check_timeout_minutes', 30);
-        $cutoffTime = now()->subMinutes($timeoutMinutes);
-
-        // Trouver et mettre à jour les tests en timeout
-        $timedOutTests = Test::whereIn('status', ['pending', 'in_progress'])
-            ->where('created_at', '<=', $cutoffTime)
-            ->get();
+        // Même définition que le balayage du planificateur : timeout_at, pas created_at (T-017)
+        $timedOutTests = Test::markOverdueAsTimedOut();
 
         if ($timedOutTests->isNotEmpty()) {
             foreach ($timedOutTests as $test) {
-                $test->status = 'timeout';
-                $test->save();
 
                 // Compter les emails non reçus (qui sont maintenant en timeout)
                 $timeoutCount = $test->emailAccounts()

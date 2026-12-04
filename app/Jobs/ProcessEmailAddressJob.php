@@ -101,8 +101,8 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
                 'test_ids' => $pendingTests->pluck('unique_id')->toArray(),
             ]);
 
-            // 2. Check and mark timeouts
-            $this->checkAndMarkTimeouts($pendingTests);
+            // 2. Les tests dépassés sont exclus par getPendingTests et passés en timeout par le
+            //    balayage du planificateur (Test::markOverdueAsTimedOut, T-017)
 
             // 3. Filter tests that need checking based on intervals
             $testsToCheck = $this->getTestsToCheck($pendingTests);
@@ -155,28 +155,6 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             })
             ->where('timeout_at', '>', now()) // Not yet timed out
             ->get();
-    }
-
-    /**
-     * Check and mark tests that have timed out
-     */
-    protected function checkAndMarkTimeouts($tests)
-    {
-        $timedOutTests = $tests->filter(function ($test) {
-            return $test->timeout_at <= now();
-        });
-
-        if ($timedOutTests->isNotEmpty()) {
-            Log::info('[ProcessEmailAddress] Marking tests as timeout', [
-                'account' => $this->emailAccount->email,
-                'timeout_count' => $timedOutTests->count(),
-                'test_ids' => $timedOutTests->pluck('unique_id')->toArray(),
-            ]);
-
-            foreach ($timedOutTests as $test) {
-                $test->update(['status' => 'timeout']);
-            }
-        }
     }
 
     /**

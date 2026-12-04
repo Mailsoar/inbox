@@ -212,12 +212,13 @@ These are the places where "add it next to the existing code" silently creates a
    stripped, DKIM aligned via `DmarcAnalyzer::organizationalDomain`). The instance parser methods
    (`parseAuthentication`, `parseSPF`…) remain for dead or admin callers: a new rule goes in
    `verdicts`, not in a copy.
-3. **Test status transitions.** `timeout` is written by `OptimizedEmailCheckService::checkAndMarkTimeouts`,
-   `ProcessEmailAddressJob.php:169`, `ProcessEmailsCommand.php:207` and `FixTestStatus.php:72`;
-   `completed` on the live path by `Test::syncReceivedAndComplete` (job and scheduler pass), and by
-   dead or manual writers: `Test::updateProgress`, `EmailProcessingOrchestrator`, `TestResultProcessor`.
-   The sweeps time out `pending` and `in_progress`, but `Test::scopeTimedOut`/`isTimedOut`
-   (`app/Models/Test.php:103-117`) consider `pending` only. Side effects hang on the transition via
+3. **Test status transitions.** The model owns them (T-017): `Test::OPEN_STATUSES` (pending,
+   in_progress), `scopeTimedOut`/`isTimedOut` (open and `timeout_at` past), `markTimedOut` and
+   `markOverdueAsTimedOut` (status re-read under lock; used by the scheduler sweep and
+   `ProcessEmailsCommand`), `syncReceivedAndComplete` for `completed` on the live path. Remaining
+   writers outside the model are manual or dead: `FixTestStatus` (repair command),
+   `Test::updateProgress`, `EmailProcessingOrchestrator`, `TestResultProcessor` (lot 7). A new
+   transition is a model method, not an inline `update(['status' => …])`. Side effects hang on the transition via
    `app/Observers/TestObserver.php` — a new side effect belongs there, not in one of the writers.
 4. **Test deadlines.** `timeout_at`/`expires_at` are computed in `Test::boot` (`app/Models/Test.php:56-62`)
    AND passed explicitly by `TestService::createTest` (`app/Services/TestService.php:37-38`).

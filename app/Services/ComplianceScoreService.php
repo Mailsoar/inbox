@@ -184,8 +184,7 @@ class ComplianceScoreService
      */
     private function placementScore(Test $test): ?float
     {
-        $finished = in_array($test->status, ['completed', 'timeout', 'cancelled'], true)
-            || $test->isTimedOut();
+        $finished = $test->isFinished();
 
         $scores = [];
 

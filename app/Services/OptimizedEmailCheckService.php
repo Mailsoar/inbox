@@ -115,16 +115,12 @@ class OptimizedEmailCheckService
      */
     protected function checkAndMarkTimeouts()
     {
-        $timedOutTests = Test::whereIn('status', ['pending', 'in_progress'])
-            ->where('timeout_at', '<=', now())
-            ->get();
+        $timedOutTests = Test::markOverdueAsTimedOut();
 
         if ($timedOutTests->isNotEmpty()) {
-            $this->output('Marking '.$timedOutTests->count().' tests as timeout', 'comment');
+            $this->output('Marked '.$timedOutTests->count().' tests as timeout', 'comment');
 
             foreach ($timedOutTests as $test) {
-                $test->update(['status' => 'timeout']);
-
                 Log::info('[OptimizedEmailCheck] Test marked as timeout', [
                     'test_id' => $test->unique_id,
                     'timeout_at' => $test->timeout_at,
