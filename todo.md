@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-062
+> Prochain ID : T-063
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -467,3 +467,28 @@ nouvelle connexion, ou toute rotation du secret client, en dépend. À faire : r
 créer une nouvelle inscription d'application (Entra ID, multi-tenant, IMAP.AccessAsUser.All +
 offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`.
 - Verifier : `grep -c '^MICROSOFT_CLIENT_ID=.' /home/forge/inbox-dev.myaeda.com/.env` (0 = ouvert)
+
+## T-062 [NORMAL][qualité] Constats LOW et NIT de la revue r2 (2026-12-04), non traités
+
+Rapportés par la revue groupée des commits de951c1 à c40b3c9, vérifiés par les agents sur le code
+du 2026-12-04 :
+- Verrou de code déclenchable par un tiers : 5 mauvais codes / 15 min tiennent la victime hors de
+  « mes tests » (`TestController::verifyCode`) ; le verrou devrait se compter par adresse ET par IP.
+- Quota contrôlé puis enregistré en deux temps : des créations parallèles le dépassent
+  (`TestController::store`, `VerificationRateLimit::record`).
+- `hd` comparé au domaine de l'adresse et non à `GOOGLE_ALLOWED_DOMAINS` (domaine secondaire d'un
+  même Workspace refusé ; sans effet avec un seul domaine).
+- Logique de verrou et `ownsTest()` dans `TestController` plutôt que dans un service.
+- Tests faibles : `SafeFetcherTest` (redirection, épinglage non testé hors réseau), reCAPTCHA valide
+  (n'affirme pas l'appel à Google), verrou (message et expiration des codes), callbacks OAuth à état
+  faux (aucune assertion sur la réponse).
+- NIT : `$normalizedEmail` calculé deux fois et replis de quota 10/50 divergents ;
+  `TrustedDevice.session_started_at` écrit mais plus lu ; `BimiAnalyzer` instancie `SafeFetcher`.
+- Docs : section « Sécurité » du README (sessions en base, soft delete : faux), CHANGELOG sans
+  entrée depuis 1.1.1, `CLAUDE.md` (règles de connexion admin), docblocks de `cancel()` et
+  `getRemaining()`.
+- Export CSV des inscrits : l'adresse qui commence par - + = @ est exportée préfixée d'une apostrophe.
+- `layouts/standalone.blade.php` : une origine avec `/` final est écartée sans message.
+- `renderTrack()` appelle `ownsTest()` à chaque affichage, même quand l'adresse n'est pas rendue.
+
+- Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
