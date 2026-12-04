@@ -227,15 +227,6 @@ class RetestDisabledAccountsTest extends TestCase
         // Identifiants refusés malgré « too many » ; panne passagère de l'annuaire Dovecot (revue r33)
         $this->assertFalse(MailboxConnectionGate::isThrottle('AUTHENTICATIONFAILED Too many login failures'));
         $this->assertTrue(MailboxConnectionGate::isThrottle('NO [UNAVAILABLE] Temporary authentication failure.'));
-        // Réglage de chiffrement, pas des identifiants refusés : la réponse NO du serveur arrive telle
-        // quelle (ImapServerErrorException, non enveloppée par webklex) (revues r36, r37)
-        $encryption = MailboxUnavailableException::from(new ImapServerErrorException(
-            'TAG2 NO [PRIVACYREQUIRED] Plaintext authentication disallowed on non-secure (SSL/TLS) connections.'));
-        $this->assertFalse($encryption->authFailure);
-        $this->assertStringStartsWith('Boîte injoignable', $encryption->getMessage());
-        $refusal = MailboxUnavailableException::from(new ImapServerErrorException(
-            'TAG2 NO [AUTHENTICATIONFAILED] Authentication failed.'));
-        $this->assertTrue($refusal->authFailure);
     }
 
     public function test_throttled_retests_are_not_counted_and_keep_the_real_reason(): void
@@ -359,5 +350,18 @@ class RetestDisabledAccountsTest extends TestCase
         Cache::forever($account->retestThrottledKey(), 5);
         $account->fresh()->delete();
         $this->assertNull(Cache::get($account->retestThrottledKey()));
+    }
+
+    public function test_plaintext_refused_is_an_encryption_setting_not_an_auth_failure(): void
+    {
+        // Réglage de chiffrement, pas des identifiants refusés : la réponse NO du serveur arrive telle
+        // quelle (ImapServerErrorException, non enveloppée par webklex) (revues r36, r37)
+        $encryption = MailboxUnavailableException::from(new ImapServerErrorException(
+            'TAG2 NO [PRIVACYREQUIRED] Plaintext authentication disallowed on non-secure (SSL/TLS) connections.'));
+        $this->assertFalse($encryption->authFailure);
+        $this->assertStringStartsWith('Boîte injoignable', $encryption->getMessage());
+        $refusal = MailboxUnavailableException::from(new ImapServerErrorException(
+            'TAG2 NO [AUTHENTICATIONFAILED] Authentication failed.'));
+        $this->assertTrue($refusal->authFailure);
     }
 }

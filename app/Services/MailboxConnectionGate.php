@@ -24,8 +24,9 @@ class MailboxConnectionGate
     /**
      * Identifiants refusés : jamais une limitation, même avec « too many » dans la réponse. Aucun
      * n'est contenu dans « Temporary authentication failure » (Dovecot, annuaire indisponible), qui
-     * reste une limitation par « [unavailable] ». LOGINDISABLED n'en est pas : le serveur exige
-     * STARTTLS ou TLS, un réglage de chiffrement, pas des identifiants refusés (revue r36).
+     * reste une limitation par « [unavailable] ». « NO [PRIVACYREQUIRED] Plaintext authentication
+     * disallowed » n'est pas un refus non plus : le serveur exige STARTTLS ou TLS, un réglage de
+     * chiffrement (revues r36, r37).
      */
     private const AUTH_MARKERS = ['authenticationfailed', 'authentication failed', 'login fail', 'invalid credentials'];
 
