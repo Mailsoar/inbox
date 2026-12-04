@@ -203,6 +203,12 @@ def unwrap(seg):
                     i += 1
                 elif base == 'nice' and opt == '-n':
                     i += 1
+                elif base == 'env' and opt in ('-u', '--unset', '-C', '--chdir'):
+                    i += 1  # `env -u + php …` lance php (revue de 99cc1b8)
+                elif base == 'ionice' and opt in ('-c', '-n', '-p', '-P', '-u'):
+                    i += 1
+                elif base == 'xargs' and opt in ('-n', '-L', '-P', '-s', '-I', '-d', '-E', '-a'):
+                    i += 1
                 elif base == 'flock' and opt in ('-w', '-E'):
                     i += 1
                 elif base == 'timeout' and opt in ('-k', '-s', '--kill-after', '--signal'):
@@ -377,7 +383,9 @@ def find_commands(cmd):
     while k < len(cmd):
         if cmd[k] in FIND_EXEC:
             j = k + 1
-            while j < len(cmd) and cmd[j] != '+' and cmd[j] not in FIND_EXEC:
+            # find ne termine sur `+` que juste après `{}` : `-exec env -u + php artisan …` lance
+            # bien `php` (revue de 99cc1b8, HIGH)
+            while j < len(cmd) and not (cmd[j] == '+' and cmd[j - 1] == '{}') and cmd[j] not in FIND_EXEC:
                 j += 1
             if j > k + 1:
                 cmds.append(cmd[k + 1:j])

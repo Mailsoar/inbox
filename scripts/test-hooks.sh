@@ -46,7 +46,9 @@ for c in "php artisan migrate:fresh" "php artisan db:w" "php artisan -n migrate:
          "diff <(ls) >(php artisan migrate:fresh)" "find . -maxdepth 0 -exec php artisan db:wipe \;" \
          "find . -execdir php artisan migrate:fresh {} +" "watch -n 5 php artisan db:wipe" \
          "find . -exec true {} + -exec php artisan db:wipe \\;" \
-         "find . -exec echo {} \\; -exec php artisan db:wipe \\;"; do
+         "find . -exec echo {} \\; -exec php artisan db:wipe \\;" \
+         "find . -maxdepth 0 -exec env -u + php artisan db:wipe {} \\;" \
+         "find . -exec nice -n + php artisan migrate:fresh {} \\;"; do
     expect "guard refuses: $c" 2 "$(guard "$c")"
 done
 for c in "php artisan migrate --force" "php artisan test" "vendor/bin/phpunit" "git status" "git log --oneline" \
