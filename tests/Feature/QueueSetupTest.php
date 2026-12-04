@@ -70,6 +70,7 @@ class QueueSetupTest extends TestCase
 
         $first->job->shouldHaveReceived('release')->with(60)->once();
         $last->job->shouldNotHaveReceived('release');
+        $this->assertNotNull($test->fresh()->domain_analyzed_at);
     }
 
     private function jobOnAttempt(int $testId, int $attempt): AnalyzeSendingDomainJob

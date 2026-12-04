@@ -72,7 +72,13 @@ class AnalyzeSendingDomainJob implements ShouldBeUnique, ShouldQueue
             // sans quoi l'analyse resterait « en cours » sur la page (revue r14). release() garde le verrou.
             if ($this->attempts() < $this->tries) {
                 $this->release(60);
+
+                return;
             }
+
+            // Dernier essai : l'analyse est close sans données, la page affiche les résultats sans le
+            // détail DNS au lieu de « analyse en cours » à chaque poll (revue r15)
+            $test->forceFill(['domain_analysis' => null, 'domain_analyzed_at' => now()])->save();
 
             return;
         }
