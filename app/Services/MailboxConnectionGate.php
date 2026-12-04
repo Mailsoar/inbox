@@ -75,6 +75,17 @@ class MailboxConnectionGate
         return max(300, $limit > 0 ? 2 * intdiv(3600, $limit) : 0);
     }
 
+    /**
+     * Quand la boîte pourra de nouveau être relevée : fin de la pause, ou heure suivante pour le
+     * plafond. Un test qui finit avant ne la reverra pas : il est signalé quoi qu'il en soit (revue r15).
+     */
+    public function resumesAt(EmailAccount $account, string $deferral): Carbon
+    {
+        return $deferral === 'backoff' && $account->backoff_until
+            ? Carbon::parse($account->backoff_until)
+            : now()->startOfHour()->addHour();
+    }
+
     /** Compte une connexion de l'heure en cours. */
     public function record(EmailAccount $account): void
     {
@@ -138,9 +149,12 @@ class MailboxConnectionGate
         return false;
     }
 
+    /** @var array<int, EmailProvider|null> fournisseur par boîte, le temps d'un relevé (revue r15) */
+    private array $providers = [];
+
     private function provider(EmailAccount $account): ?EmailProvider
     {
-        return $account->email_provider_id
+        return $this->providers[$account->id] ??= $account->email_provider_id
             ? EmailProvider::find($account->email_provider_id)
             : EmailProvider::where('name', $account->provider)->first();
     }

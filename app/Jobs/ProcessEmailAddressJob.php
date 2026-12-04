@@ -217,11 +217,15 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
             // simple cadence n'est pas une erreur. Seulement pour un test dont la boîte n'a pas été
             // lue récemment : jamais (revue r13), ou depuis plus de deux intervalles de sa cadence
             // (revue r14 : lue une fois puis en pause jusqu'à la fin du test, elle est injoignable,
-            // pas « non reçue »). Une lecture réussie efface l'erreur.
+            // pas « non reçue »), ou dont le test finit avant la reprise du relevé (revue r15). Une
+            // lecture réussie efface l'erreur.
             if ($deferral !== 'interval') {
                 $staleBefore = now()->subSeconds($gate->staleAfterSeconds($this->emailAccount));
+                $resumesAt = $gate->resumesAt($this->emailAccount, $deferral);
+                $endingFirst = $tests->filter(fn ($test) => $test->timeout_at && $test->timeout_at->lte($resumesAt))->pluck('id');
                 $pivot->whereNull('check_error')
-                    ->where(fn ($q) => $q->whereNull('last_checked_at')->orWhere('last_checked_at', '<', $staleBefore))
+                    ->where(fn ($q) => $q->whereNull('last_checked_at')->orWhere('last_checked_at', '<', $staleBefore)
+                        ->orWhereIn('test_id', $endingFirst))
                     ->update(['check_error' => $deferral === 'backoff'
                     ? 'Relevé suspendu : boîte en pause après une limitation ou un refus du fournisseur'
                     : 'Relevé suspendu : plafond horaire de connexions du fournisseur atteint']);
