@@ -186,15 +186,6 @@ business-rules-scope-reviewer (audit du 2026-12-04), non revérifié.
 
 - Verifier : manuel : une seule règle de placement (dénominateur, catégories comptées inbox) utilisée par le score, les barres, le titre et l'alerte
 
-## T-041 [BLOQUANT][boîtes] L'onglet Social de Gmail est refusé par la base : la boîte paraît « non reçue »
-
-`GmailService.php:154` pose `placement = 'social'` ; la contrainte `test_results_placement_check`
-(`pgsql-schema.sql:903`) n'accepte que inbox/spam/promotions/updates/forums/other. L'insertion échoue,
-l'erreur est avalée (`ProcessEmailAddressJob.php:381`), le pivot reste faux, la boîte est réinterrogée
-à chaque cycle jusqu'au timeout. Revérifié le 2026-12-04 (lecture du code et du dump).
-
-- Verifier : `grep 'test_results_placement_check' database/schema/pgsql-schema.sql | grep -c social` (0 = ouvert)
-
 ## T-042 [BLOQUANT][boîtes] Outlook et Yahoo ne lisent que les 200 / 50 messages les PLUS ANCIENS du jour
 
 `OutlookService.php:524-527` (`since()->limit(200)`) et `YahooService.php:521-529` (`limit(50)`), avec

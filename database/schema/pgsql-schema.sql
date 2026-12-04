@@ -900,7 +900,7 @@ CREATE TABLE public.test_results (
     updated_at timestamp(0) without time zone,
     CONSTRAINT test_results_dkim_result_check CHECK (((dkim_result)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'none'::character varying])::text[]))),
     CONSTRAINT test_results_dmarc_result_check CHECK (((dmarc_result)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'none'::character varying])::text[]))),
-    CONSTRAINT test_results_placement_check CHECK (((placement)::text = ANY ((ARRAY['inbox'::character varying, 'spam'::character varying, 'promotions'::character varying, 'updates'::character varying, 'forums'::character varying, 'other'::character varying])::text[]))),
+    CONSTRAINT test_results_placement_check CHECK (((placement)::text = ANY ((ARRAY['inbox'::character varying, 'spam'::character varying, 'promotions'::character varying, 'social'::character varying, 'updates'::character varying, 'forums'::character varying, 'other'::character varying])::text[]))),
     CONSTRAINT test_results_spf_result_check CHECK (((spf_result)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'softfail'::character varying, 'neutral'::character varying, 'none'::character varying, 'temperror'::character varying, 'permerror'::character varying])::text[])))
 );
 
@@ -2172,6 +2172,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 51	2026_12_04_130000_create_marketing_consents_table	25
 52	2026_12_04_140000_reset_shared_rate_limit_rows	26
 53	2026_12_04_150000_create_missing_personal_access_tokens_table	27
+54	2026_12_04_160000_allow_social_placement_on_test_results	28
 \.
 
 
@@ -2179,7 +2180,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 53, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 54, true);
 
 
 --
