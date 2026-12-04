@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
 use App\Models\EmailProvider;
+use Illuminate\Database\Seeder;
 
 class EmailProviderSeeder extends Seeder
 {

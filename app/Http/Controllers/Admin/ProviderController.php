@@ -138,11 +138,11 @@ class ProviderController extends Controller
         if ($request->filled('mx_patterns')) {
             $validated['mx_patterns'] = array_map('trim', explode("\n", $request->mx_patterns));
         }
-        
+
         // Nettoyer les intervalles de vérification
         if ($request->has('check_intervals')) {
-            $validated['check_intervals'] = array_values(array_filter($request->check_intervals, function($interval) {
-                return !empty($interval['max_age_minutes']) && !empty($interval['interval_minutes']);
+            $validated['check_intervals'] = array_values(array_filter($request->check_intervals, function ($interval) {
+                return ! empty($interval['max_age_minutes']) && ! empty($interval['interval_minutes']);
             }));
         }
 
@@ -171,7 +171,7 @@ class ProviderController extends Controller
 
     /**
      * Tester la configuration IMAP/SMTP d'un provider
-     * 
+     *
      * Ce test vérifie :
      * 1. La connectivité au serveur IMAP (port accessible)
      * 2. La bannière IMAP (réponse du serveur)
@@ -180,10 +180,10 @@ class ProviderController extends Controller
      */
     public function test(EmailProvider $provider)
     {
-        if (!$provider->imap_host) {
+        if (! $provider->imap_host) {
             return response()->json([
                 'success' => false,
-                'message' => 'Aucune configuration IMAP pour ce fournisseur'
+                'message' => 'Aucune configuration IMAP pour ce fournisseur',
             ]);
         }
 
@@ -194,17 +194,17 @@ class ProviderController extends Controller
         // Test IMAP
         try {
             $imapProtocol = ($provider->imap_encryption === 'ssl') ? 'ssl://' : '';
-            $imapAddress = $imapProtocol . $provider->imap_host . ':' . $provider->imap_port;
-            
+            $imapAddress = $imapProtocol.$provider->imap_host.':'.$provider->imap_port;
+
             // Contexte pour ignorer les erreurs de certificat si nécessaire
             $context = stream_context_create([
                 'ssl' => [
                     'verify_peer' => $provider->validate_cert,
                     'verify_peer_name' => $provider->validate_cert,
-                    'allow_self_signed' => !$provider->validate_cert
-                ]
+                    'allow_self_signed' => ! $provider->validate_cert,
+                ],
             ]);
-            
+
             $connection = @stream_socket_client(
                 $imapAddress,
                 $errno,
@@ -218,14 +218,14 @@ class ProviderController extends Controller
                 // Lire la bannière du serveur IMAP
                 stream_set_timeout($connection, 2);
                 $banner = fgets($connection, 1024);
-                
+
                 $messages[] = "✅ IMAP: Connexion réussie à {$provider->imap_host}:{$provider->imap_port}";
                 if ($banner) {
                     // Nettoyer et extraire le nom du serveur de la bannière
                     $cleanBanner = trim(str_replace(['* OK', '[', ']'], '', $banner));
-                    $messages[] = "   Serveur: " . substr($cleanBanner, 0, 50);
+                    $messages[] = '   Serveur: '.substr($cleanBanner, 0, 50);
                 }
-                
+
                 fclose($connection);
             } else {
                 $overallSuccess = false;
@@ -236,15 +236,15 @@ class ProviderController extends Controller
             }
         } catch (\Exception $e) {
             $overallSuccess = false;
-            $messages[] = "❌ IMAP: Erreur - " . $e->getMessage();
+            $messages[] = '❌ IMAP: Erreur - '.$e->getMessage();
         }
 
         // Test SMTP si configuré
         if ($provider->smtp_host) {
             try {
                 $smtpProtocol = ($provider->smtp_encryption === 'ssl') ? 'ssl://' : '';
-                $smtpAddress = $smtpProtocol . $provider->smtp_host . ':' . $provider->smtp_port;
-                
+                $smtpAddress = $smtpProtocol.$provider->smtp_host.':'.$provider->smtp_port;
+
                 $connection = @stream_socket_client(
                     $smtpAddress,
                     $errno,
@@ -258,24 +258,24 @@ class ProviderController extends Controller
                     // Lire la bannière SMTP
                     stream_set_timeout($connection, 2);
                     $banner = fgets($connection, 1024);
-                    
+
                     $messages[] = "✅ SMTP: Connexion réussie à {$provider->smtp_host}:{$provider->smtp_port}";
                     if ($banner && strpos($banner, '220') === 0) {
-                        $messages[] = "   Serveur prêt";
+                        $messages[] = '   Serveur prêt';
                     }
-                    
+
                     fclose($connection);
                 } else {
                     $messages[] = "⚠️ SMTP: Impossible de se connecter à {$provider->smtp_host}:{$provider->smtp_port}";
                 }
             } catch (\Exception $e) {
-                $messages[] = "⚠️ SMTP: Erreur - " . $e->getMessage();
+                $messages[] = '⚠️ SMTP: Erreur - '.$e->getMessage();
             }
         }
 
         return response()->json([
             'success' => $overallSuccess,
-            'message' => implode("\n", $messages)
+            'message' => implode("\n", $messages),
         ]);
     }
 

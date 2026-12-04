@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\AntispamSystem;
 use App\Models\EmailProvider;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 
 class MxDetectionService
@@ -15,10 +14,10 @@ class MxDetectionService
     public function analyzeEmail(string $email): array
     {
         $domain = strtolower(substr($email, strpos($email, '@') + 1));
-        
+
         // 1. Vérifier d'abord dans la base de providers
         $provider = EmailProvider::findByDomain($domain);
-        
+
         if ($provider) {
             // Si c'est un provider bloqué
             if ($provider->isBlocked()) {
@@ -26,10 +25,10 @@ class MxDetectionService
                     'valid' => false,
                     'blocked' => true,
                     'reason' => $this->getBlockedReason($provider),
-                    'provider' => $provider->toArray()
+                    'provider' => $provider->toArray(),
                 ];
             }
-            
+
             // Provider valide
             return [
                 'valid' => true,
@@ -37,40 +36,40 @@ class MxDetectionService
                 'confidence' => 'high',
                 'reason' => "Provider identifié : {$provider->display_name}",
                 'provider' => $provider->toArray(),
-                'detected_systems' => $this->getProviderAntispamSystems($provider)
+                'detected_systems' => $this->getProviderAntispamSystems($provider),
             ];
         }
-        
+
         // 2. Récupérer et analyser les enregistrements MX
         $mxRecords = $this->getMxRecords($domain);
-        
+
         if (empty($mxRecords)) {
             return [
                 'valid' => true,
                 'account_type' => 'b2b',
                 'confidence' => 'low',
                 'reason' => 'Aucun enregistrement MX trouvé',
-                'detected_systems' => []
+                'detected_systems' => [],
             ];
         }
-        
+
         // Analyser les enregistrements MX
         $analysis = $this->analyzeMxRecords($mxRecords);
-        
+
         // Déterminer le type de compte
         if ($analysis['provider']) {
             return [
-                'valid' => !$analysis['provider']->isBlocked(),
+                'valid' => ! $analysis['provider']->isBlocked(),
                 'blocked' => $analysis['provider']->isBlocked(),
                 'account_type' => $analysis['provider']->isB2C() ? 'b2c' : 'b2b',
                 'confidence' => 'high',
                 'reason' => $analysis['reason'],
                 'provider' => $analysis['provider']->toArray(),
                 'detected_systems' => $analysis['antispam_systems'],
-                'mx_records' => $mxRecords
+                'mx_records' => $mxRecords,
             ];
         }
-        
+
         // Par défaut, considérer comme B2B si domaine personnalisé
         return [
             'valid' => true,
@@ -78,38 +77,38 @@ class MxDetectionService
             'confidence' => 'medium',
             'reason' => 'Domaine professionnel détecté - Sélectionnez B2B pour ce type de domaine',
             'detected_systems' => $analysis['antispam_systems'] ?? [],
-            'mx_records' => $mxRecords
+            'mx_records' => $mxRecords,
         ];
     }
-    
+
     /**
      * Récupérer les enregistrements MX d'un domaine
      */
     private function getMxRecords(string $domain): array
     {
         $cacheKey = "mx_records:{$domain}";
-        
+
         // Utiliser le cache pour éviter des requêtes DNS répétées
         return Cache::remember($cacheKey, 3600, function () use ($domain) {
             $mxRecords = [];
-            
+
             if (getmxrr($domain, $mxHosts, $mxWeights)) {
                 // Combiner hosts et weights, puis trier par priorité
                 $combined = array_combine($mxHosts, $mxWeights);
                 asort($combined);
-                
+
                 foreach ($combined as $host => $weight) {
                     $mxRecords[] = [
                         'host' => $host,
-                        'priority' => $weight
+                        'priority' => $weight,
                     ];
                 }
             }
-            
+
             return $mxRecords;
         });
     }
-    
+
     /**
      * Analyser les enregistrements MX
      */
@@ -118,19 +117,19 @@ class MxDetectionService
         $detectedSystems = [];
         $provider = null;
         $reasons = [];
-        
+
         // Vérifier chaque enregistrement MX
         foreach ($mxRecords as $mx) {
             $mxHost = strtolower($mx['host']);
-            
+
             // Chercher un provider par MX
-            if (!$provider) {
+            if (! $provider) {
                 $provider = EmailProvider::findByMxRecord($mxHost);
                 if ($provider) {
                     $reasons[] = "Provider {$provider->display_name} détecté";
                 }
             }
-            
+
             // Vérifier les systèmes antispam
             $antispamSystems = AntispamSystem::active()->get();
             foreach ($antispamSystems as $system) {
@@ -138,20 +137,20 @@ class MxDetectionService
                     $detectedSystems[] = [
                         'id' => $system->id,
                         'name' => $system->name,
-                        'display_name' => $system->display_name
+                        'display_name' => $system->display_name,
                     ];
                     $reasons[] = "Filtre {$system->display_name} détecté";
                 }
             }
         }
-        
+
         return [
             'provider' => $provider,
             'antispam_systems' => $detectedSystems,
-            'reason' => !empty($reasons) ? implode(', ', array_unique($reasons)) : null
+            'reason' => ! empty($reasons) ? implode(', ', array_unique($reasons)) : null,
         ];
     }
-    
+
     /**
      * Obtenir la raison du blocage
      */
@@ -168,14 +167,14 @@ class MxDetectionService
                 return 'Provider non valide';
         }
     }
-    
+
     /**
      * Obtenir les systèmes antispam associés à un provider
      */
     private function getProviderAntispamSystems(EmailProvider $provider): array
     {
         $systems = [];
-        
+
         // Si c'est un provider antispam, l'ajouter
         if ($provider->type === 'antispam') {
             $antispamSystem = AntispamSystem::where('name', $provider->name)->first();
@@ -183,26 +182,26 @@ class MxDetectionService
                 $systems[] = [
                     'id' => $antispamSystem->id,
                     'name' => $antispamSystem->name,
-                    'display_name' => $antispamSystem->display_name
+                    'display_name' => $antispamSystem->display_name,
                 ];
             }
         }
-        
+
         return $systems;
     }
-    
+
     /**
      * Obtenir la recommandation pour un email
      */
     public function getRecommendation(string $email): array
     {
         $analysis = $this->analyzeEmail($email);
-        
+
         return [
             'recommended_type' => $analysis['account_type'],
             'confidence' => $analysis['confidence'],
             'reason' => $analysis['reason'],
-            'detected_systems' => $analysis['detected_systems'] ?? []
+            'detected_systems' => $analysis['detected_systems'] ?? [],
         ];
     }
 }

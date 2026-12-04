@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\EmailAccount;
 use App\Models\PlacementTest;
-use App\Models\TestResult;
 use App\Models\TestAuthentication;
+use App\Models\TestResult;
 use Illuminate\Support\Facades\Log;
 
 class TestResultProcessor
@@ -24,6 +24,7 @@ class TestResultProcessor
 
             if ($existingResult) {
                 Log::info("Result already exists for test {$test->unique_id} and email {$emailAccount->email}");
+
                 return;
             }
 
@@ -43,24 +44,24 @@ class TestResultProcessor
             ]);
 
             // Parse authentication headers
-            if (!empty($emailData['headers'])) {
+            if (! empty($emailData['headers'])) {
                 $this->parseAuthenticationHeaders($result, $emailData['headers']);
             }
 
             // Update test status
             $this->updateTestStatus($test);
 
-            Log::info("Email result processed successfully", [
+            Log::info('Email result processed successfully', [
                 'test_id' => $test->unique_id,
                 'email' => $emailAccount->email,
-                'placement' => $emailData['placement']
+                'placement' => $emailData['placement'],
             ]);
 
         } catch (\Exception $e) {
-            Log::error("Error processing email result", [
+            Log::error('Error processing email result', [
                 'test_id' => $test->unique_id,
                 'email' => $emailAccount->email,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
             throw $e;
         }
@@ -76,7 +77,7 @@ class TestResultProcessor
             'spf_result' => 'none',
             'dkim_result' => 'none',
             'dmarc_result' => 'none',
-            'raw_headers' => $headers
+            'raw_headers' => $headers,
         ];
 
         // Parse SPF
@@ -106,7 +107,7 @@ class TestResultProcessor
         // Extract authentication results header
         if (preg_match('/Authentication-Results:([^;]+(?:;[^;]+)*)/i', $headers, $matches)) {
             $authResults = $matches[1];
-            
+
             // Re-parse with more detail
             if (preg_match('/spf=(\w+)/i', $authResults, $spfMatch)) {
                 $authData['spf_result'] = strtolower($spfMatch[1]);
@@ -129,16 +130,16 @@ class TestResultProcessor
     {
         $expectedAccounts = $test->expected_accounts;
         $receivedCount = TestResult::where('test_id', $test->id)->count();
-        
+
         if ($receivedCount >= $expectedAccounts) {
             $test->update([
                 'status' => 'completed',
-                'completed_at' => now()
+                'completed_at' => now(),
             ]);
         } else {
             $test->update([
                 'status' => 'processing',
-                'results_count' => $receivedCount
+                'results_count' => $receivedCount,
             ]);
         }
     }

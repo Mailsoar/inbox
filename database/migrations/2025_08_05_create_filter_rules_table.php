@@ -17,7 +17,7 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->json('options')->nullable(); // Pour stocker des options comme normalize_gmail_dots, normalize_plus_alias
             $table->timestamps();
-            
+
             $table->index(['type', 'is_active']);
             $table->index('value');
         });

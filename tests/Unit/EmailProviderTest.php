@@ -2,10 +2,10 @@
 
 namespace Tests\Unit;
 
-use Tests\TestCase;
 use App\Models\EmailProvider;
 use App\Services\MxDetectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class EmailProviderTest extends TestCase
 {
@@ -21,7 +21,7 @@ class EmailProviderTest extends TestCase
             'display_name' => 'TempMail',
             'type' => 'temporary',
             'is_valid' => true,
-            'detection_priority' => 100
+            'detection_priority' => 100,
         ]);
 
         $this->assertTrue($provider->isBlocked());
@@ -37,7 +37,7 @@ class EmailProviderTest extends TestCase
             'display_name' => 'Gmail',
             'type' => 'b2c',
             'is_valid' => true,
-            'detection_priority' => 1
+            'detection_priority' => 1,
         ]);
 
         $this->assertFalse($provider->isBlocked());
@@ -54,16 +54,16 @@ class EmailProviderTest extends TestCase
             'display_name' => 'Gmail',
             'type' => 'b2c',
             'is_valid' => true,
-            'detection_priority' => 1
+            'detection_priority' => 1,
         ]);
 
         // Ajouter les patterns
         $provider->patterns()->create([
             'pattern' => 'gmail.com',
-            'pattern_type' => 'domain'
+            'pattern_type' => 'domain',
         ]);
 
-        $mxService = new MxDetectionService();
+        $mxService = new MxDetectionService;
         $result = $mxService->analyzeEmail('test@gmail.com');
 
         $this->assertTrue($result['valid']);
@@ -81,15 +81,15 @@ class EmailProviderTest extends TestCase
             'display_name' => 'Spammer Domain',
             'type' => 'blacklisted',
             'is_valid' => false,
-            'detection_priority' => 999
+            'detection_priority' => 999,
         ]);
 
         $provider->patterns()->create([
             'pattern' => 'spammer.com',
-            'pattern_type' => 'domain'
+            'pattern_type' => 'domain',
         ]);
 
-        $mxService = new MxDetectionService();
+        $mxService = new MxDetectionService;
         $result = $mxService->analyzeEmail('test@spammer.com');
 
         $this->assertFalse($result['valid']);

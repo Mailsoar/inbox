@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AntispamSystem;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class AntispamSystemController extends Controller
 {
@@ -17,7 +17,7 @@ class AntispamSystemController extends Controller
     {
         return view('admin.antispam-systems.index');
     }
-    
+
     /**
      * Show form to create new custom antispam system
      */
@@ -25,7 +25,7 @@ class AntispamSystemController extends Controller
     {
         return view('admin.antispam-systems.create');
     }
-    
+
     /**
      * Store new custom antispam system
      */
@@ -41,7 +41,7 @@ class AntispamSystemController extends Controller
             'name.regex' => 'Le nom doit contenir uniquement des lettres minuscules, chiffres et underscores.',
             'header_patterns.*.min' => 'Chaque pattern doit contenir au moins 3 caractères.',
         ]);
-        
+
         try {
             $system = AntispamSystem::create([
                 'name' => $request->name,
@@ -51,29 +51,29 @@ class AntispamSystemController extends Controller
                 'is_custom' => false,
                 'is_active' => true,
             ]);
-            
+
             Log::info('Custom antispam system created', [
                 'system_id' => $system->id,
                 'name' => $system->name,
             ]);
-            
+
             return redirect()
                 ->route('admin.antispam-systems.index')
                 ->with('success', 'Système anti-spam créé avec succès.');
-                
+
         } catch (\Exception $e) {
             Log::error('Error creating antispam system', [
                 'error' => $e->getMessage(),
                 'data' => $request->all(),
             ]);
-            
+
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Erreur lors de la création : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la création : '.$e->getMessage());
         }
     }
-    
+
     /**
      * Show form to edit antispam system
      */
@@ -81,7 +81,7 @@ class AntispamSystemController extends Controller
     {
         return view('admin.antispam-systems.edit', compact('antispamSystem'));
     }
-    
+
     /**
      * Update antispam system
      */
@@ -94,7 +94,7 @@ class AntispamSystemController extends Controller
             'header_patterns.*' => 'required|string|min:3',
             'is_active' => 'boolean',
         ]);
-        
+
         try {
             $antispamSystem->update([
                 'display_name' => $request->display_name,
@@ -103,19 +103,19 @@ class AntispamSystemController extends Controller
                 'mx_patterns' => array_filter($request->mx_patterns ?? []),
                 'is_active' => $request->boolean('is_active'),
             ]);
-            
+
             return redirect()
                 ->route('admin.antispam-systems.index')
                 ->with('success', 'Système anti-spam mis à jour avec succès.');
-                
+
         } catch (\Exception $e) {
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Erreur lors de la mise à jour : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la mise à jour : '.$e->getMessage());
         }
     }
-    
+
     /**
      * Delete antispam system
      */
@@ -127,21 +127,21 @@ class AntispamSystemController extends Controller
                 ->route('admin.antispam-systems.index')
                 ->with('error', 'Ce système est utilisé par des comptes email et ne peut pas être supprimé.');
         }
-        
+
         try {
             $antispamSystem->delete();
-            
+
             return redirect()
                 ->route('admin.antispam-systems.index')
                 ->with('success', 'Système anti-spam supprimé avec succès.');
-                
+
         } catch (\Exception $e) {
             return redirect()
                 ->route('admin.antispam-systems.index')
-                ->with('error', 'Erreur lors de la suppression : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la suppression : '.$e->getMessage());
         }
     }
-    
+
     /**
      * Test header patterns against sample headers
      */
@@ -151,17 +151,17 @@ class AntispamSystemController extends Controller
             'patterns' => 'required|array',
             'headers' => 'required|string',
         ]);
-        
+
         $emailHeaders = $request->input('headers');
-        
+
         $matches = [];
         foreach ($request->patterns as $pattern) {
-            if (!empty($pattern)) {
+            if (! empty($pattern)) {
                 // Check if pattern contains regex special characters
                 if (preg_match('/[.*+?^${}()\[\]\\|]/', $pattern)) {
                     // Treat as regex pattern
                     try {
-                        if (preg_match('/' . $pattern . '/i', $emailHeaders)) {
+                        if (preg_match('/'.$pattern.'/i', $emailHeaders)) {
                             $matches[] = $pattern;
                         }
                     } catch (\Exception $e) {
@@ -178,14 +178,14 @@ class AntispamSystemController extends Controller
                 }
             }
         }
-        
+
         return response()->json([
             'success' => true,
             'matches' => $matches,
             'matched' => count($matches) > 0,
         ]);
     }
-    
+
     /**
      * Reset all antispam systems to default
      */
@@ -193,7 +193,7 @@ class AntispamSystemController extends Controller
     {
         try {
             DB::beginTransaction();
-            
+
             // Default systems configuration
             $defaultSystems = [
                 [
@@ -275,11 +275,11 @@ class AntispamSystemController extends Controller
                     'header_patterns' => [],
                 ],
             ];
-            
+
             // Disable all non-default systems
             AntispamSystem::whereNotIn('name', array_column($defaultSystems, 'name'))
                 ->update(['is_active' => false]);
-            
+
             // Reset default systems
             foreach ($defaultSystems as $system) {
                 AntispamSystem::updateOrCreate(
@@ -293,22 +293,22 @@ class AntispamSystemController extends Controller
                     ]
                 );
             }
-            
+
             DB::commit();
-            
+
             return redirect()
                 ->route('admin.antispam-systems.index')
                 ->with('success', 'Les systèmes anti-spam ont été réinitialisés avec succès.');
-                
+
         } catch (\Exception $e) {
             DB::rollback();
             Log::error('Error resetting antispam systems', [
                 'error' => $e->getMessage(),
             ]);
-            
+
             return redirect()
                 ->route('admin.antispam-systems.index')
-                ->with('error', 'Erreur lors de la réinitialisation : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la réinitialisation : '.$e->getMessage());
         }
     }
 }

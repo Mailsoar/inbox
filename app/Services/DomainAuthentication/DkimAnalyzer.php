@@ -12,14 +12,13 @@ namespace App\Services\DomainAuthentication;
 class DkimAnalyzer
 {
     private const MIN_KEY_BITS = 1024;
+
     private const RECOMMENDED_KEY_BITS = 2048;
 
-    public function __construct(private DnsResolver $dns)
-    {
-    }
+    public function __construct(private DnsResolver $dns) {}
 
     /**
-     * @param array<int, array{d:?string, s:?string, a:?string}> $signatures
+     * @param  array<int, array{d:?string, s:?string, a:?string}>  $signatures
      */
     public function analyze(string $fromDomain, array $signatures): array
     {
@@ -62,7 +61,7 @@ class DkimAnalyzer
             }
         }
 
-        $records = $this->dns->txtAll($selector . '._domainkey.' . $domain);
+        $records = $this->dns->txtAll($selector.'._domainkey.'.$domain);
         $record = $this->firstKeyRecord($records);
 
         if ($record === null) {
@@ -140,8 +139,8 @@ class DkimAnalyzer
         }
 
         $pem = "-----BEGIN PUBLIC KEY-----\n"
-            . chunk_split($publicKey, 64, "\n")
-            . "-----END PUBLIC KEY-----\n";
+            .chunk_split($publicKey, 64, "\n")
+            ."-----END PUBLIC KEY-----\n";
 
         $key = @openssl_pkey_get_public($pem);
 
@@ -177,7 +176,7 @@ class DkimAnalyzer
         $from = strtolower($from);
 
         return $signing === $from
-            || str_ends_with($from, '.' . $signing)
-            || str_ends_with($signing, '.' . $from);
+            || str_ends_with($from, '.'.$signing)
+            || str_ends_with($signing, '.'.$from);
     }
 }

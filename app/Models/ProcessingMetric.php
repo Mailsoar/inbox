@@ -17,7 +17,7 @@ class ProcessingMetric extends Model
         'total_emails_found',
         'processing_time_ms',
         'error_details',
-        'provider_stats'
+        'provider_stats',
     ];
 
     protected $casts = [

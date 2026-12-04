@@ -19,7 +19,7 @@ class DatabaseSeeder extends Seeder
             EmailProviderSeeder::class,
             EmailProviderPatternSeeder::class,
             FilterRulesSeeder::class,
-            
+
             // Data seeders (peut être commenté en production)
             // EmailAccountSeeder::class,
         ]);

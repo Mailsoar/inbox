@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 class AntispamSystem extends Model
 {
     protected $table = 'antispam_systems';
-    
+
     protected $fillable = [
         'name',
         'display_name',
@@ -16,18 +16,18 @@ class AntispamSystem extends Model
         'header_patterns',
         'mx_patterns',
         'is_custom',
-        'is_active'
+        'is_active',
     ];
-    
+
     protected $casts = [
         'header_patterns' => 'array',
         'mx_patterns' => 'array',
         'is_custom' => 'boolean',
         'is_active' => 'boolean',
         'created_at' => 'datetime',
-        'updated_at' => 'datetime'
+        'updated_at' => 'datetime',
     ];
-    
+
     /**
      * Email accounts using this antispam system
      */
@@ -36,7 +36,7 @@ class AntispamSystem extends Model
         return $this->belongsToMany(EmailAccount::class, 'email_account_antispam')
             ->withPivot(['detected_at', 'created_at']);
     }
-    
+
     /**
      * Check if headers match this antispam system
      */
@@ -45,13 +45,13 @@ class AntispamSystem extends Model
         if (empty($this->header_patterns)) {
             return false;
         }
-        
+
         foreach ($this->header_patterns as $pattern) {
             // Check if pattern contains regex special characters
             if (preg_match('/[.*+?^${}()\[\]\\|]/', $pattern)) {
                 // Treat as regex pattern
                 try {
-                    if (preg_match('/' . $pattern . '/i', $headers)) {
+                    if (preg_match('/'.$pattern.'/i', $headers)) {
                         return true;
                     }
                 } catch (\Exception $e) {
@@ -67,10 +67,10 @@ class AntispamSystem extends Model
                 }
             }
         }
-        
+
         return false;
     }
-    
+
     /**
      * Get active systems
      */
@@ -78,7 +78,7 @@ class AntispamSystem extends Model
     {
         return $query->where('is_active', true);
     }
-    
+
     /**
      * Get custom systems
      */
@@ -86,7 +86,7 @@ class AntispamSystem extends Model
     {
         return $query->where('is_custom', true);
     }
-    
+
     /**
      * Get built-in systems
      */
@@ -94,7 +94,7 @@ class AntispamSystem extends Model
     {
         return $query->where('is_custom', false);
     }
-    
+
     /**
      * Check if MX record matches this antispam system
      */
@@ -103,16 +103,16 @@ class AntispamSystem extends Model
         if (empty($this->mx_patterns)) {
             return false;
         }
-        
+
         $mxLower = strtolower($mxRecord);
-        
+
         foreach ($this->mx_patterns as $pattern) {
             $patternLower = strtolower($pattern);
-            
+
             // Check if it's a wildcard pattern
             if (strpos($patternLower, '*') !== false) {
                 // Convert wildcard to regex
-                $regex = '/^' . str_replace(['*', '.'], ['.*', '\.'], $patternLower) . '$/i';
+                $regex = '/^'.str_replace(['*', '.'], ['.*', '\.'], $patternLower).'$/i';
                 if (preg_match($regex, $mxLower)) {
                     return true;
                 }
@@ -123,7 +123,7 @@ class AntispamSystem extends Model
                 }
             }
         }
-        
+
         return false;
     }
 }

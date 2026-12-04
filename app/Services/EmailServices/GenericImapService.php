@@ -15,23 +15,23 @@ class GenericImapService extends BaseEmailService
     {
         try {
             $this->connect();
-            
+
             // Get all folders recursively
             $allFolders = $this->getAllFoldersRecursively();
-            
+
             $this->disconnect();
-            
+
             return [
                 'success' => true,
                 'details' => [
                     'folders_count' => count($allFolders),
-                    'folders' => $allFolders
-                ]
+                    'folders' => $allFolders,
+                ],
             ];
         } catch (\Exception $e) {
             return [
                 'success' => false,
-                'message' => 'Erreur de connexion: ' . $e->getMessage()
+                'message' => 'Erreur de connexion: '.$e->getMessage(),
             ];
         }
     }
@@ -44,15 +44,15 @@ class GenericImapService extends BaseEmailService
         try {
             $startTime = microtime(true);
             \Log::debug("GenericImap: Starting search for {$uniqueId}");
-            
+
             $this->connect();
-            
+
             $emails = [];
-            
+
             // First search in mapped folders only
             $inboxFolder = $this->account->getInboxFolder();
             $spamFolder = $this->account->getSpamFolder();
-            
+
             // Search in INBOX first if mapped
             if ($inboxFolder) {
                 try {
@@ -62,24 +62,25 @@ class GenericImapService extends BaseEmailService
                             ->text($uniqueId)
                             ->limit(30)
                             ->get();
-                            
+
                         foreach ($messages as $message) {
                             $email = $this->parseMessage($message);
                             $email['placement'] = 'inbox';
                             $emails[] = $email;
                         }
-                        
-                        if (!empty($emails)) {
+
+                        if (! empty($emails)) {
                             $this->disconnect();
-                            \Log::debug("GenericImap: Found in inbox, search took " . round(microtime(true) - $startTime, 2) . "s");
+                            \Log::debug('GenericImap: Found in inbox, search took '.round(microtime(true) - $startTime, 2).'s');
+
                             return $emails;
                         }
                     }
                 } catch (\Exception $e) {
-                    \Log::debug("GenericImap: Could not search in inbox folder");
+                    \Log::debug('GenericImap: Could not search in inbox folder');
                 }
             }
-            
+
             // Search in spam folder if mapped and not found in inbox
             if ($spamFolder && empty($emails)) {
                 try {
@@ -89,7 +90,7 @@ class GenericImapService extends BaseEmailService
                             ->text($uniqueId)
                             ->limit(30)
                             ->get();
-                            
+
                         foreach ($messages as $message) {
                             $email = $this->parseMessage($message);
                             $email['placement'] = 'spam';
@@ -97,26 +98,27 @@ class GenericImapService extends BaseEmailService
                         }
                     }
                 } catch (\Exception $e) {
-                    \Log::debug("GenericImap: Could not search in spam folder");
+                    \Log::debug('GenericImap: Could not search in spam folder');
                 }
             }
-            
+
             // If still not found and no folders mapped, fall back to recursive search (limited)
-            if (empty($emails) && !$inboxFolder && !$spamFolder) {
-                \Log::debug("GenericImap: No folders mapped, falling back to limited recursive search");
+            if (empty($emails) && ! $inboxFolder && ! $spamFolder) {
+                \Log::debug('GenericImap: No folders mapped, falling back to limited recursive search');
                 $this->searchInFolderRecursively($this->client->getFolders(), $uniqueId, $emails, 20); // Limit to 20 messages per folder
             }
-            
+
             $this->disconnect();
-            \Log::debug("GenericImap: Total search took " . round(microtime(true) - $startTime, 2) . "s");
-            
+            \Log::debug('GenericImap: Total search took '.round(microtime(true) - $startTime, 2).'s');
+
             return $emails;
         } catch (\Exception $e) {
-            \Log::error("GenericImap: Search error - " . $e->getMessage());
+            \Log::error('GenericImap: Search error - '.$e->getMessage());
+
             return [];
         }
     }
-    
+
     /**
      * Search for emails in folders recursively
      */
@@ -128,23 +130,23 @@ class GenericImapService extends BaseEmailService
                     ->text($uniqueId)
                     ->limit($limit)
                     ->get();
-                    
+
                 foreach ($messages as $message) {
                     $email = $this->parseMessage($message);
-                    
+
                     // Determine placement based on folder name and full path
                     $email['placement'] = $this->determinePlacement($folder);
-                    
+
                     $emails[] = $email;
                 }
             } catch (\Exception $e) {
                 // Skip folders that can't be accessed
                 \Log::debug('Could not search in folder', [
                     'folder' => $folder->name,
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
             }
-            
+
             // If folder has children, search them too
             if ($folder->hasChildren()) {
                 try {
@@ -153,13 +155,13 @@ class GenericImapService extends BaseEmailService
                 } catch (\Exception $e) {
                     \Log::debug('Could not get children of folder', [
                         'folder' => $folder->name,
-                        'error' => $e->getMessage()
+                        'error' => $e->getMessage(),
                     ]);
                 }
             }
         }
     }
-    
+
     /**
      * Determine email placement based on folder name
      */
@@ -167,7 +169,7 @@ class GenericImapService extends BaseEmailService
     {
         $folderName = $folder->name;
         $fullName = $folder->full_name ?? $folder->name;
-        
+
         // First check against database folder mappings
         try {
             // Check if this is the mapped spam folder
@@ -175,78 +177,85 @@ class GenericImapService extends BaseEmailService
             if ($spamFolder && ($folderName === $spamFolder || $fullName === $spamFolder)) {
                 \Log::debug('Folder identified as spam via database mapping', [
                     'folder' => $folderName,
-                    'mapped_spam_folder' => $spamFolder
+                    'mapped_spam_folder' => $spamFolder,
                 ]);
+
                 return 'spam';
             }
-            
+
             // Check if this is the mapped inbox folder
             $inboxFolder = $this->account->getInboxFolder();
             if ($inboxFolder && ($folderName === $inboxFolder || $fullName === $inboxFolder)) {
                 \Log::debug('Folder identified as inbox via database mapping', [
                     'folder' => $folderName,
-                    'mapped_inbox_folder' => $inboxFolder
+                    'mapped_inbox_folder' => $inboxFolder,
                 ]);
+
                 return 'inbox';
             }
-            
+
             // Check if this is an additional inbox folder
             $additionalInboxes = $this->account->getAdditionalInboxes();
             foreach ($additionalInboxes as $additionalInbox) {
                 if ($folderName === $additionalInbox->folder_name || $fullName === $additionalInbox->folder_name) {
                     \Log::debug('Folder identified as additional inbox via database mapping', [
                         'folder' => $folderName,
-                        'mapped_additional_inbox' => $additionalInbox->folder_name
+                        'mapped_additional_inbox' => $additionalInbox->folder_name,
                     ]);
+
                     return 'inbox';
                 }
             }
         } catch (\Exception $e) {
             \Log::debug('Error checking database folder mappings, falling back to pattern matching', [
                 'error' => $e->getMessage(),
-                'folder' => $folderName
+                'folder' => $folderName,
             ]);
         }
-        
+
         // Fallback to pattern matching if no database mapping found
         $folderNameLower = strtolower($folderName);
         $fullNameLower = strtolower($fullName);
-        
+
         // Check for spam/junk patterns - including LaPoste's QUARANTAINE
         $spamPatterns = [
-            'spam', 'junk', 'bulk', 'courrier indésirable', 
-            'indésirable', 'quarantaine', 'pourriel'
+            'spam', 'junk', 'bulk', 'courrier indésirable',
+            'indésirable', 'quarantaine', 'pourriel',
         ];
-        
+
         foreach ($spamPatterns as $pattern) {
             if (strpos($folderNameLower, $pattern) !== false || strpos($fullNameLower, $pattern) !== false) {
                 \Log::debug('Folder identified as spam via pattern matching', [
                     'folder' => $folderName,
-                    'pattern' => $pattern
+                    'pattern' => $pattern,
                 ]);
+
                 return 'spam';
             }
         }
-        
+
         // Check for promotions patterns
         if (strpos($folderNameLower, 'promot') !== false || strpos($fullNameLower, 'promot') !== false) {
             \Log::debug('Folder identified as promotions via pattern matching', [
-                'folder' => $folderName
+                'folder' => $folderName,
             ]);
+
             return 'promotions';
         }
-        
+
         // Check for social/forums patterns
         if (strpos($folderNameLower, 'social') !== false || strpos($folderNameLower, 'forum') !== false) {
             \Log::debug('Folder identified as promotions (social/forum) via pattern matching', [
-                'folder' => $folderName
+                'folder' => $folderName,
             ]);
+
             return 'promotions';
         }
-        
+
         \Log::debug('Folder defaulting to inbox placement', [
-            'folder' => $folderName
+            'folder' => $folderName,
         ]);
+
         return 'inbox';
     }
 
@@ -257,28 +266,30 @@ class GenericImapService extends BaseEmailService
     {
         try {
             $this->connect();
-            
+
             // Try to use mapped inbox folder first, fallback to 'INBOX'
             $inboxFolder = $this->account->getInboxFolder() ?? 'INBOX';
-            
+
             try {
                 $folder = $this->client->getFolder($inboxFolder);
             } catch (\Exception $e) {
                 \Log::debug('Could not access mapped inbox folder, trying INBOX', [
                     'mapped_folder' => $inboxFolder,
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
                 $folder = $this->client->getFolder('INBOX');
             }
             $message = $folder->messages()->getMessageByUid($messageId);
-            
+
             if ($message) {
                 $email = $this->parseMessage($message);
                 $this->disconnect();
+
                 return $email;
             }
-            
+
             $this->disconnect();
+
             return null;
         } catch (\Exception $e) {
             return null;
@@ -288,11 +299,11 @@ class GenericImapService extends BaseEmailService
     /**
      * Get raw headers
      */
-    public function getRawHeaders(string $messageId, string $folderName = null): ?string
+    public function getRawHeaders(string $messageId, ?string $folderName = null): ?string
     {
         try {
             $this->connect();
-            
+
             // If folder is specified, try that first
             if ($folderName) {
                 try {
@@ -302,6 +313,7 @@ class GenericImapService extends BaseEmailService
                         if ($message) {
                             $headers = $message->getHeader()->raw;
                             $this->disconnect();
+
                             return $headers;
                         }
                     }
@@ -309,30 +321,32 @@ class GenericImapService extends BaseEmailService
                     // Continue to search in other folders
                 }
             }
-            
+
             // Try to find the message in any folder
             $folders = $this->client->getFolders();
-            
+
             foreach ($folders as $folder) {
                 try {
                     $message = $folder->messages()->getMessageByUid($messageId);
                     if ($message) {
                         $headers = $message->getHeader()->raw;
                         $this->disconnect();
+
                         return $headers;
                     }
                 } catch (\Exception $e) {
                     // Continue to next folder
                 }
             }
-            
+
             $this->disconnect();
+
             return null;
         } catch (\Exception $e) {
             return null;
         }
     }
-    
+
     /**
      * Get recent emails from inbox
      */
@@ -340,9 +354,9 @@ class GenericImapService extends BaseEmailService
     {
         try {
             $this->connect();
-            
+
             $emails = [];
-            
+
             // Try mapped inbox folder first, then fallback to common inbox names
             $inboxNames = [];
             $mappedInboxFolder = $this->account->getInboxFolder();
@@ -351,14 +365,14 @@ class GenericImapService extends BaseEmailService
             }
             $inboxNames = array_merge($inboxNames, ['INBOX', 'Inbox', 'inbox']);
             $folder = null;
-            
+
             foreach ($inboxNames as $folderName) {
                 try {
                     $folder = $this->client->getFolder($folderName);
                     if ($folder) {
                         \Log::debug('Successfully accessed inbox folder', [
                             'folder' => $folderName,
-                            'account' => $this->account->email
+                            'account' => $this->account->email,
                         ]);
                         break;
                     }
@@ -366,18 +380,19 @@ class GenericImapService extends BaseEmailService
                     \Log::debug('Could not access inbox folder', [
                         'folder' => $folderName,
                         'account' => $this->account->email,
-                        'error' => $e->getMessage()
+                        'error' => $e->getMessage(),
                     ]);
+
                     continue;
                 }
             }
-            
-            if (!$folder) {
+
+            if (! $folder) {
                 \Log::warning('No mapped or standard inbox folder found, trying first available folder', [
                     'account' => $this->account->email,
-                    'attempted_folders' => $inboxNames
+                    'attempted_folders' => $inboxNames,
                 ]);
-                
+
                 // If no standard inbox found, get first folder
                 try {
                     $folders = $this->client->getFolders();
@@ -385,24 +400,24 @@ class GenericImapService extends BaseEmailService
                         $folder = $folders->first();
                         \Log::debug('Using first available folder as fallback', [
                             'folder' => $folder->name,
-                            'account' => $this->account->email
+                            'account' => $this->account->email,
                         ]);
                     }
                 } catch (\Exception $e) {
                     \Log::error('Could not retrieve any folders', [
                         'account' => $this->account->email,
-                        'error' => $e->getMessage()
+                        'error' => $e->getMessage(),
                     ]);
                 }
             }
-            
+
             if ($folder) {
                 // Get recent messages
                 $messages = $folder->messages()
                     ->all()
                     ->limit($limit)
                     ->get();
-                
+
                 foreach ($messages as $message) {
                     try {
                         $date = $message->getDate();
@@ -418,7 +433,7 @@ class GenericImapService extends BaseEmailService
                         } else {
                             $dateStr = null;
                         }
-                        
+
                         $emails[] = [
                             'id' => $message->getUid(),
                             'subject' => (string) $message->getSubject(),
@@ -431,15 +446,17 @@ class GenericImapService extends BaseEmailService
                     }
                 }
             }
-            
+
             $this->disconnect();
+
             return $emails;
         } catch (\Exception $e) {
-            \Log::error('Error getting recent emails: ' . $e->getMessage());
+            \Log::error('Error getting recent emails: '.$e->getMessage());
+
             return [];
         }
     }
-    
+
     /**
      * Get emails from specific folder
      */
@@ -447,13 +464,13 @@ class GenericImapService extends BaseEmailService
     {
         try {
             $this->connect();
-            
+
             $emails = [];
             $folder = null;
-            
+
             // Try to find the folder by exact name or path
             $folder = $this->findFolderByName($folderName);
-            
+
             if ($folder) {
                 try {
                     // Get recent messages
@@ -461,7 +478,7 @@ class GenericImapService extends BaseEmailService
                         ->all()
                         ->limit($limit)
                         ->get();
-                    
+
                     foreach ($messages as $message) {
                         try {
                             $date = $message->getDate();
@@ -477,7 +494,7 @@ class GenericImapService extends BaseEmailService
                             } else {
                                 $dateStr = null;
                             }
-                            
+
                             // Get headers for the email
                             $headers = '';
                             try {
@@ -485,7 +502,7 @@ class GenericImapService extends BaseEmailService
                             } catch (\Exception $e) {
                                 \Log::debug('Could not get headers', ['error' => $e->getMessage()]);
                             }
-                            
+
                             $emails[] = [
                                 'id' => $message->getUid(),
                                 'subject' => (string) $message->getSubject(),
@@ -499,18 +516,20 @@ class GenericImapService extends BaseEmailService
                         }
                     }
                 } catch (\Exception $e) {
-                    \Log::warning('Could not get messages from folder: ' . $folderName, [
-                        'error' => $e->getMessage()
+                    \Log::warning('Could not get messages from folder: '.$folderName, [
+                        'error' => $e->getMessage(),
                     ]);
                 }
             } else {
-                \Log::warning('Folder not found: ' . $folderName);
+                \Log::warning('Folder not found: '.$folderName);
             }
-            
+
             $this->disconnect();
+
             return $emails;
         } catch (\Exception $e) {
-            \Log::error('Error getting emails from folder: ' . $e->getMessage());
+            \Log::error('Error getting emails from folder: '.$e->getMessage());
+
             return [];
         }
     }
@@ -525,7 +544,7 @@ class GenericImapService extends BaseEmailService
         }
 
         $settings = $this->account->imap_settings;
-        
+
         $config = [
             'host' => $settings['host'] ?? 'localhost',
             'port' => $settings['port'] ?? 993,
@@ -534,7 +553,7 @@ class GenericImapService extends BaseEmailService
             'username' => $this->account->email,
             'password' => $this->getPassword(),
             'protocol' => 'imap',
-            'authentication' => 'NORMAL'
+            'authentication' => 'NORMAL',
         ];
 
         \Log::info('IMAP connection attempt', [
@@ -543,10 +562,10 @@ class GenericImapService extends BaseEmailService
             'port' => $config['port'],
             'encryption' => $config['encryption'],
             'username' => $config['username'],
-            'imap_settings' => $settings
+            'imap_settings' => $settings,
         ]);
 
-        $cm = new ClientManager();
+        $cm = new ClientManager;
         $this->client = $cm->make($config);
         $this->client->connect();
     }
@@ -570,7 +589,7 @@ class GenericImapService extends BaseEmailService
         // Handle date formatting safely
         $date = $message->getDate();
         $dateStr = null;
-        
+
         if ($date) {
             if (is_string($date)) {
                 $dateStr = $date;
@@ -581,7 +600,7 @@ class GenericImapService extends BaseEmailService
                 $dateStr = (string) $date;
             }
         }
-        
+
         return [
             'uid' => $message->getUid(),
             'subject' => $message->getSubject(),
@@ -593,7 +612,7 @@ class GenericImapService extends BaseEmailService
             'html_body' => $message->getHTMLBody(),
         ];
     }
-    
+
     /**
      * Liste brute des dossiers avec leurs attributs IMAP (\Junk, \Sent…),
      * utilisée pour détecter automatiquement le dossier spam.
@@ -616,15 +635,15 @@ class GenericImapService extends BaseEmailService
     private function getAllFoldersRecursively(): array
     {
         $allFolders = [];
-        
+
         try {
             // Get root folders
             $folders = $this->client->getFolders();
-            
+
             foreach ($folders as $folder) {
                 // Add the folder name
                 $allFolders[] = $folder->name;
-                
+
                 // If the folder has children, get them recursively
                 if ($folder->hasChildren()) {
                     $this->addChildFolders($folder, $allFolders);
@@ -632,13 +651,13 @@ class GenericImapService extends BaseEmailService
             }
         } catch (\Exception $e) {
             \Log::warning('Error getting folders recursively', [
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
-        
+
         return array_unique($allFolders);
     }
-    
+
     /**
      * Recursively add child folders to the list
      */
@@ -646,16 +665,16 @@ class GenericImapService extends BaseEmailService
     {
         try {
             $children = $parentFolder->getChildren();
-            
+
             foreach ($children as $child) {
                 // Add the child folder
                 $folderList[] = $child->name;
-                
+
                 // Also add the full path for compatibility
                 if ($child->full_name && $child->full_name !== $child->name) {
                     $folderList[] = $child->full_name;
                 }
-                
+
                 // If this child also has children, recurse
                 if ($child->hasChildren()) {
                     $this->addChildFolders($child, $folderList);
@@ -664,11 +683,11 @@ class GenericImapService extends BaseEmailService
         } catch (\Exception $e) {
             \Log::warning('Error getting child folders', [
                 'parent' => $parentFolder->name,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
     }
-    
+
     /**
      * Find a folder by name or full path
      */
@@ -684,18 +703,19 @@ class GenericImapService extends BaseEmailService
             } catch (\Exception $e) {
                 // Continue searching
             }
-            
+
             // Search recursively in all folders
             return $this->searchFolderRecursively($this->client->getFolders(), $folderName);
         } catch (\Exception $e) {
             \Log::warning('Error finding folder', [
                 'folder' => $folderName,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
+
             return null;
         }
     }
-    
+
     /**
      * Search for a folder recursively
      */
@@ -703,13 +723,13 @@ class GenericImapService extends BaseEmailService
     {
         foreach ($folders as $folder) {
             // Check if this is the folder we're looking for
-            if ($folder->name === $targetName || 
+            if ($folder->name === $targetName ||
                 $folder->full_name === $targetName ||
                 strtolower($folder->name) === strtolower($targetName) ||
                 strtolower($folder->full_name) === strtolower($targetName)) {
                 return $folder;
             }
-            
+
             // If folder has children, search them
             if ($folder->hasChildren()) {
                 try {
@@ -723,7 +743,7 @@ class GenericImapService extends BaseEmailService
                 }
             }
         }
-        
+
         return null;
     }
 }

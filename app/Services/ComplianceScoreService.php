@@ -19,6 +19,7 @@ class ComplianceScoreService
      * un poids important car elle explique le placement et dit quoi corriger.
      */
     private const PLACEMENT_WEIGHT = 0.60;
+
     private const AUTH_WEIGHT = 0.40;
 
     /** Pondération des contrôles d'authentification, sur 100. */
@@ -195,6 +196,7 @@ class ComplianceScoreService
 
                 if ($result) {
                     $credits[] = self::PLACEMENT_CREDIT[$result->placement] ?? 20;
+
                     continue;
                 }
 
@@ -344,7 +346,7 @@ class ComplianceScoreService
     public function byProvider(Test $test): array
     {
         return $test->emailAccounts
-            ->groupBy(fn ($account) => self::audienceOf($account) . '|' . $account->getRealProvider())
+            ->groupBy(fn ($account) => self::audienceOf($account).'|'.$account->getRealProvider())
             ->map(function ($accounts, $key) use ($test) {
                 [$audience, $provider] = explode('|', $key, 2);
                 $ids = $accounts->pluck('id');

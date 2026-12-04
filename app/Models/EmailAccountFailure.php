@@ -15,7 +15,7 @@ class EmailAccountFailure extends Model
         'error_message',
         'failure_count',
         'retry_after',
-        'is_disabled'
+        'is_disabled',
     ];
 
     protected $casts = [

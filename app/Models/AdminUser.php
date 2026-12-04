@@ -37,18 +37,18 @@ class AdminUser extends Authenticatable
         // Check if user is from allowed domain
         $allowedDomains = explode(',', config('services.google.allowed_domains', ''));
         $allowedDomains = array_map('trim', $allowedDomains);
-        
-        $emailDomain = substr(strrchr($this->email, "@"), 1);
-        
+
+        $emailDomain = substr(strrchr($this->email, '@'), 1);
+
         // Check if email domain is allowed
         if (in_array($emailDomain, $allowedDomains)) {
             return true;
         }
-        
+
         // Also check if email is in the super admin list
         return $this->isSystemSuperAdmin();
     }
-    
+
     /**
      * Check if user is a system-defined super admin (from env)
      */
@@ -56,7 +56,7 @@ class AdminUser extends Authenticatable
     {
         $superAdminEmails = explode(',', config('services.google.allowed_emails', ''));
         $superAdminEmails = array_map('trim', $superAdminEmails);
-        
+
         return in_array($this->email, $superAdminEmails);
     }
 
@@ -64,7 +64,7 @@ class AdminUser extends Authenticatable
     {
         $this->update(['last_login_at' => now()]);
     }
-    
+
     /**
      * Check if user is a super admin
      */
@@ -72,7 +72,7 @@ class AdminUser extends Authenticatable
     {
         return $this->role === 'super_admin';
     }
-    
+
     /**
      * Check if user is at least an admin
      */
@@ -80,7 +80,7 @@ class AdminUser extends Authenticatable
     {
         return in_array($this->role, ['super_admin', 'admin']);
     }
-    
+
     /**
      * Check if user has a specific permission
      */
@@ -90,27 +90,27 @@ class AdminUser extends Authenticatable
         if ($this->isSuperAdmin()) {
             return true;
         }
-        
+
         // Check role-based permissions
         $rolePermissions = $this->getRolePermissions();
         if (in_array($permission, $rolePermissions)) {
             return true;
         }
-        
+
         // Check custom permissions
         if ($this->permissions && in_array($permission, $this->permissions)) {
             return true;
         }
-        
+
         return false;
     }
-    
+
     /**
      * Get default permissions for the user's role
      */
     protected function getRolePermissions(): array
     {
-        return match($this->role) {
+        return match ($this->role) {
             'super_admin' => [
                 'view_all',
                 'manage_tests',
@@ -136,13 +136,13 @@ class AdminUser extends Authenticatable
             default => [],
         };
     }
-    
+
     /**
      * Get role display name
      */
     public function getRoleDisplayName(): string
     {
-        return match($this->role) {
+        return match ($this->role) {
             'super_admin' => 'Super Administrator',
             'admin' => 'Administrator',
             'viewer' => 'Viewer',

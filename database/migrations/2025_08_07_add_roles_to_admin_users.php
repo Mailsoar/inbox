@@ -13,18 +13,18 @@ return new class extends Migration
     {
         Schema::table('admin_users', function (Blueprint $table) {
             $table->enum('role', ['super_admin', 'admin', 'viewer'])
-                  ->default('viewer')
-                  ->after('email')
-                  ->comment('User role: super_admin (full access), admin (manage), viewer (read-only)');
-            
+                ->default('viewer')
+                ->after('email')
+                ->comment('User role: super_admin (full access), admin (manage), viewer (read-only)');
+
             $table->json('permissions')
-                  ->nullable()
-                  ->after('role')
-                  ->comment('Additional granular permissions in JSON format');
-                  
+                ->nullable()
+                ->after('role')
+                ->comment('Additional granular permissions in JSON format');
+
             $table->index('role');
         });
-        
+
         // Set existing admins as super_admin
         DB::table('admin_users')->update(['role' => 'super_admin']);
     }

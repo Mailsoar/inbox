@@ -12,15 +12,16 @@ namespace App\Services\DomainAuthentication;
 class Finding
 {
     public const ERROR = 'error';
+
     public const WARNING = 'warning';
+
     public const INFO = 'info';
 
     public function __construct(
         public readonly string $level,
         public readonly string $code,
         public readonly array $params = [],
-    ) {
-    }
+    ) {}
 
     public static function error(string $code, array $params = []): self
     {

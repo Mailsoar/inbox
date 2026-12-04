@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Mail\ConnectionErrorAlert;
 use App\Models\EmailAccount;
 use App\Services\EmailServiceFactory;
 use App\Services\LoggerService;
@@ -10,75 +11,74 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use App\Mail\ConnectionErrorAlert;
-use Carbon\Carbon;
 
 class CheckEmailConnectionsCommand extends Command
 {
     protected $signature = 'email:check-connections';
+
     protected $description = 'Check email account connections and disable failed accounts';
-    
+
     private $logger;
-    
+
     public function __construct()
     {
         parent::__construct();
         $this->logger = new LoggerService('email-connection-check');
     }
-    
+
     public function handle()
     {
         $this->info('Starting email connection check...');
         $this->logger->info('Starting email connection check');
-        
+
         $accounts = EmailAccount::where('is_active', true)->get();
         $totalAccounts = $accounts->count();
         $failedAccounts = [];
         $successCount = 0;
-        
+
         $this->info("Checking {$totalAccounts} active accounts...");
-        
+
         foreach ($accounts as $account) {
             try {
                 $this->info("Checking account: {$account->email}");
-                
+
                 // Create email service for this account
                 $emailService = EmailServiceFactory::make($account);
-                
+
                 // Test connection
                 $result = $emailService->testConnection();
-                
-                if (!(isset($result['success']) ? $result['success'] : ($result['status'] ?? false))) {
+
+                if (! (isset($result['success']) ? $result['success'] : ($result['status'] ?? false))) {
                     throw new \Exception($result['error'] ?? 'Unknown connection error');
                 }
-                
+
                 // Update last checked timestamp
                 $account->last_connection_check = now();
                 $account->connection_status = 'success';
                 $account->connection_error = null;
                 $account->save();
-                
+
                 $successCount++;
                 $this->info("✓ Connection successful for: {$account->email}");
-                $this->logger->info("Connection successful", ['email' => $account->email]);
+                $this->logger->info('Connection successful', ['email' => $account->email]);
 
                 $this->recordSuccess($account);
-                
+
             } catch (\Exception $e) {
                 // Connection failed
                 $errorMessage = $e->getMessage();
                 $this->error("✗ Connection failed for {$account->email}: {$errorMessage}");
-                
+
                 // For Microsoft accounts, try to repair the connection first
                 if ($account->provider === 'outlook' && $account->auth_type === 'oauth') {
-                    $this->info("  🔧 Attempting automatic repair for Microsoft account...");
-                    
-                    $oauthService = new OAuthTokenService();
+                    $this->info('  🔧 Attempting automatic repair for Microsoft account...');
+
+                    $oauthService = new OAuthTokenService;
                     $repaired = $oauthService->testAndRepairConnection($account);
-                    
+
                     if ($repaired) {
-                        $this->info("  ✅ Connection repaired successfully!");
-                        $this->logger->info("Connection repaired", ['email' => $account->email]);
+                        $this->info('  ✅ Connection repaired successfully!');
+                        $this->logger->info('Connection repaired', ['email' => $account->email]);
                         $successCount++;
 
                         $this->recordSuccess($account);
@@ -91,26 +91,26 @@ class CheckEmailConnectionsCommand extends Command
                             $errorMessage = $oauthService->lastError;
                         }
                         $this->error("  ❌ Automatic repair failed: {$errorMessage}");
-                        $this->logger->warning("Automatic repair failed", ['email' => $account->email]);
+                        $this->logger->warning('Automatic repair failed', ['email' => $account->email]);
                     }
                 }
-                
+
                 // Le service Gmail ne remonte que « Unknown connection error » :
                 // le refus de Google (ex. token révoqué) dit quoi faire.
                 if ($account->provider === 'gmail' && $account->auth_type === 'oauth') {
-                    $oauthService = new OAuthTokenService();
+                    $oauthService = new OAuthTokenService;
 
-                    if (!$oauthService->refreshGmailToken($account) && $oauthService->lastError) {
+                    if (! $oauthService->refreshGmailToken($account) && $oauthService->lastError) {
                         $errorMessage = $oauthService->lastError;
                     }
                 }
 
-                $this->logger->error("Connection failed", [
+                $this->logger->error('Connection failed', [
                     'email' => $account->email,
                     'error' => $errorMessage,
-                    'trace' => $e->getTraceAsString()
+                    'trace' => $e->getTraceAsString(),
                 ]);
-                
+
                 // Update account status but DON'T disable it immediately for OAuth accounts
                 if ($account->auth_type === 'oauth') {
                     // For OAuth accounts, just mark as failed but keep active
@@ -118,8 +118,8 @@ class CheckEmailConnectionsCommand extends Command
                     $account->connection_status = 'failed';
                     $account->connection_error = substr($errorMessage, 0, 500);
                     $account->save();
-                    
-                    $this->warn("  ⚠️ OAuth account marked as failed but kept active");
+
+                    $this->warn('  ⚠️ OAuth account marked as failed but kept active');
                 } else {
                     // For non-OAuth accounts, disable as before
                     $account->is_active = false;
@@ -127,41 +127,40 @@ class CheckEmailConnectionsCommand extends Command
                     $account->connection_status = 'failed';
                     $account->connection_error = substr($errorMessage, 0, 500);
                     $account->disabled_at = now();
-                    $account->disabled_reason = 'Connection check failed: ' . substr($errorMessage, 0, 200);
+                    $account->disabled_reason = 'Connection check failed: '.substr($errorMessage, 0, 200);
                     $account->save();
                 }
-                
+
                 $failedAccounts[] = [
                     'account' => $account,
-                    'error' => $errorMessage
+                    'error' => $errorMessage,
                 ];
 
                 $this->recordFailure($account, $errorMessage);
             }
         }
-        
+
         // Send alert if there are failed accounts
-        if (!empty($failedAccounts)) {
+        if (! empty($failedAccounts)) {
             $this->sendAlertEmail($failedAccounts);
         }
-        
+
         // Summary
         $failedCount = count($failedAccounts);
         $this->info("\nConnection check completed:");
         $this->info("- Total accounts checked: {$totalAccounts}");
         $this->info("- Successful connections: {$successCount}");
         $this->info("- Failed connections: {$failedCount}");
-        
-        $this->logger->info("Connection check completed", [
+
+        $this->logger->info('Connection check completed', [
             'total' => $totalAccounts,
             'success' => $successCount,
-            'failed' => $failedCount
+            'failed' => $failedCount,
         ]);
-        
+
         return 0;
     }
-    
-    
+
     /**
      * Alerte Slack après deux échecs consécutifs (une erreur passagère du
      * fournisseur ne dérange personne), puis au plus une fois par 24 h tant
@@ -172,14 +171,14 @@ class CheckEmailConnectionsCommand extends Command
         $failures = Cache::get("connection-failures:{$account->id}", 0) + 1;
         Cache::forever("connection-failures:{$account->id}", $failures);
 
-        if ($failures < 2 || !Cache::add("connection-alert:cooldown:{$account->id}", true, now()->addDay())) {
+        if ($failures < 2 || ! Cache::add("connection-alert:cooldown:{$account->id}", true, now()->addDay())) {
             return;
         }
 
         $sent = $this->notifySlack(
-            ":warning: Mailbox disconnected: {$account->email} (" . $this->providerName($account) . ")\n"
-            . 'Reason: ' . $this->escapeSlack(substr($error, 0, 300)) . "\n"
-            . '<' . route('admin.email-accounts.edit', $account) . '|Reconnect it in the admin>'
+            ":warning: Mailbox disconnected: {$account->email} (".$this->providerName($account).")\n"
+            .'Reason: '.$this->escapeSlack(substr($error, 0, 300))."\n"
+            .'<'.route('admin.email-accounts.edit', $account).'|Reconnect it in the admin>'
         );
 
         if ($sent) {
@@ -200,7 +199,7 @@ class CheckEmailConnectionsCommand extends Command
         Cache::forget("connection-failures:{$account->id}");
 
         if (Cache::pull("connection-alert:down:{$account->id}")) {
-            $this->notifySlack(":white_check_mark: Mailbox back online: {$account->email} (" . $this->providerName($account) . ')');
+            $this->notifySlack(":white_check_mark: Mailbox back online: {$account->email} (".$this->providerName($account).')');
         }
     }
 
@@ -224,8 +223,9 @@ class CheckEmailConnectionsCommand extends Command
         $token = config('services.slack_feedback.bot_token');
         $channel = config('services.slack_feedback.alerts_channel_id');
 
-        if (!$token || !$channel) {
+        if (! $token || ! $channel) {
             $this->logger->warning('Slack alert skipped: bot token or alerts channel not configured');
+
             return false;
         }
 
@@ -234,7 +234,7 @@ class CheckEmailConnectionsCommand extends Command
                 ->timeout(10)
                 ->post('https://slack.com/api/chat.postMessage', [
                     'channel' => $channel,
-                    'text' => '[Inbox] ' . $text,
+                    'text' => '[Inbox] '.$text,
                     'unfurl_links' => false,
                 ]);
 
@@ -242,7 +242,7 @@ class CheckEmailConnectionsCommand extends Command
                 return true;
             }
 
-            $this->logger->error('Slack alert failed', ['error' => $response->json('error', 'HTTP ' . $response->status())]);
+            $this->logger->error('Slack alert failed', ['error' => $response->json('error', 'HTTP '.$response->status())]);
         } catch (\Throwable $e) {
             $this->logger->error('Slack alert failed', ['error' => $e->getMessage()]);
         }
@@ -252,15 +252,16 @@ class CheckEmailConnectionsCommand extends Command
 
     private function sendAlertEmail($failedAccounts)
     {
-        $this->logger->info("Sending alert email for failed accounts", [
-            'count' => count($failedAccounts)
+        $this->logger->info('Sending alert email for failed accounts', [
+            'count' => count($failedAccounts),
         ]);
-        
+
         $adminEmails = array_filter(array_map('trim', explode(',', (string) config('mailsoar.alert_emails'))));
 
         if (empty($adminEmails)) {
-            $this->logger->error("No admin emails configured for alerts (ADMIN_ALERT_EMAILS)");
-            $this->warn("No alert recipients configured (ADMIN_ALERT_EMAILS)");
+            $this->logger->error('No admin emails configured for alerts (ADMIN_ALERT_EMAILS)');
+            $this->warn('No alert recipients configured (ADMIN_ALERT_EMAILS)');
+
             return;
         }
 
@@ -268,28 +269,29 @@ class CheckEmailConnectionsCommand extends Command
         // la liste des comptes en échec change, ou au plus toutes les 6 heures.
         $signature = collect($failedAccounts)->map(fn ($f) => $f['account']->email)->sort()->implode(',');
         if (Cache::get('connection-alert:last') === $signature) {
-            $this->logger->info("Alert already sent for these accounts, skipping");
+            $this->logger->info('Alert already sent for these accounts, skipping');
+
             return;
         }
-        
+
         // Prepare alert data
         $alertData = [
             'failedAccounts' => $failedAccounts,
             'checkedAt' => now(),
-            'totalFailed' => count($failedAccounts)
+            'totalFailed' => count($failedAccounts),
         ];
-        
+
         try {
             // Send email to each admin
             foreach ($adminEmails as $adminEmail) {
                 Mail::to($adminEmail)->send(new ConnectionErrorAlert($alertData));
             }
-            
+
             Cache::put('connection-alert:last', $signature, now()->addHours(6));
-            $this->logger->info("Alert emails sent successfully");
+            $this->logger->info('Alert emails sent successfully');
         } catch (\Exception $e) {
-            $this->logger->error("Failed to send alert email", [
-                'error' => $e->getMessage()
+            $this->logger->error('Failed to send alert email', [
+                'error' => $e->getMessage(),
             ]);
         }
     }

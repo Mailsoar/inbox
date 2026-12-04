@@ -17,22 +17,24 @@ use Illuminate\Support\Facades\Log;
 class BimiAnalyzer
 {
     private const LOGOTYPE_OID = '1.3.6.1.5.5.7.1.12';
+
     private const MAX_LOGO_BYTES = 1048576;   // 1 Mo
+
     private const MAX_CERT_BYTES = 262144;    // 256 Ko
+
     private const RECOMMENDED_LOGO_BYTES = 32768;
+
     private const TIMEOUT = 5;
 
-    public function __construct(private DnsResolver $dns)
-    {
-    }
+    public function __construct(private DnsResolver $dns) {}
 
     /**
-     * @param array $dmarc Résultat de DmarcAnalyzer, pour le prérequis
+     * @param  array  $dmarc  Résultat de DmarcAnalyzer, pour le prérequis
      */
     public function analyze(string $domain, ?string $selector, array $dmarc): array
     {
         $selector = $selector ?: 'default';
-        $records = $this->dns->txtStartingWith($selector . '._bimi.' . $domain, 'v=BIMI1');
+        $records = $this->dns->txtStartingWith($selector.'._bimi.'.$domain, 'v=BIMI1');
 
         if ($records === []) {
             return [
@@ -92,11 +94,13 @@ class BimiAnalyzer
     {
         if ($url === '') {
             $findings[] = Finding::error('bimi_no_logo');
+
             return null;
         }
 
         if (! str_starts_with(strtolower($url), 'https://')) {
             $findings[] = Finding::error('bimi_logo_not_https');
+
             return null;
         }
 
@@ -104,6 +108,7 @@ class BimiAnalyzer
 
         if ($body === null) {
             $findings[] = Finding::error('bimi_logo_unreachable', ['url' => $url]);
+
             return null;
         }
 
@@ -152,11 +157,13 @@ class BimiAnalyzer
         if ($url === '') {
             // Gmail n'affiche aucun logo sans certificat de marque.
             $findings[] = Finding::warning('bimi_no_certificate');
+
             return null;
         }
 
         if (! str_starts_with(strtolower($url), 'https://')) {
             $findings[] = Finding::error('bimi_certificate_not_https');
+
             return null;
         }
 
@@ -164,12 +171,14 @@ class BimiAnalyzer
 
         if ($body === null) {
             $findings[] = Finding::error('bimi_certificate_unreachable', ['url' => $url]);
+
             return null;
         }
 
         // Le fichier PEM contient la chaîne ; le premier bloc est le certificat.
         if (! preg_match('/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/s', $body, $m)) {
             $findings[] = Finding::error('bimi_certificate_unreadable');
+
             return null;
         }
 
@@ -177,6 +186,7 @@ class BimiAnalyzer
 
         if (! $parsed) {
             $findings[] = Finding::error('bimi_certificate_unreadable');
+
             return null;
         }
 
@@ -254,7 +264,7 @@ class BimiAnalyzer
                 return true;
             }
             // Un VMC émis pour le domaine racine couvre ses sous-domaines.
-            if (str_ends_with($domain, '.' . $name)) {
+            if (str_ends_with($domain, '.'.$name)) {
                 return true;
             }
         }
@@ -296,6 +306,7 @@ class BimiAnalyzer
             return strlen($body) > $maxBytes ? substr($body, 0, $maxBytes) : $body;
         } catch (\Throwable $e) {
             Log::debug('[BimiAnalyzer] fetch failed', ['url' => $url, 'error' => $e->getMessage()]);
+
             return null;
         }
     }

@@ -20,11 +20,11 @@ class ConnectionErrorAlert extends Mailable
     public function build()
     {
         return $this->subject('🚨 MailSoar: Email Connection Failures Detected')
-                    ->view('emails.connection-error-alert')
-                    ->with([
-                        'failedAccounts' => $this->alertData['failedAccounts'],
-                        'checkedAt' => $this->alertData['checkedAt'],
-                        'totalFailed' => $this->alertData['totalFailed']
-                    ]);
+            ->view('emails.connection-error-alert')
+            ->with([
+                'failedAccounts' => $this->alertData['failedAccounts'],
+                'checkedAt' => $this->alertData['checkedAt'],
+                'totalFailed' => $this->alertData['totalFailed'],
+            ]);
     }
 }

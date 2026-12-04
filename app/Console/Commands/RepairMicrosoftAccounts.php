@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
 use App\Models\EmailAccount;
 use App\Services\OAuthTokenService;
+use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
 class RepairMicrosoftAccounts extends Command
@@ -41,7 +41,7 @@ class RepairMicrosoftAccounts extends Command
                     ->orWhere('oauth_expires_at', '<', now());
             });
 
-        if (!$force) {
+        if (! $force) {
             // Évite de retenter un compte renouvelé il y a quelques minutes
             $query->where(function ($q) {
                 $q->whereNull('last_token_refresh')
@@ -53,6 +53,7 @@ class RepairMicrosoftAccounts extends Command
 
         if ($accounts->isEmpty()) {
             $this->info('No Microsoft accounts with issues found.');
+
             return Command::SUCCESS;
         }
 
@@ -60,10 +61,11 @@ class RepairMicrosoftAccounts extends Command
         $failures = 0;
 
         foreach ($accounts as $account) {
-            $this->line("Processing: {$account->email} (status: " . ($account->connection_status ?? 'none') . ')');
+            $this->line("Processing: {$account->email} (status: ".($account->connection_status ?? 'none').')');
 
             if ($dryRun) {
                 $this->info('  [DRY RUN] Would attempt to repair account');
+
                 continue;
             }
 
@@ -74,6 +76,7 @@ class RepairMicrosoftAccounts extends Command
                     'last_connection_check' => now(),
                 ]);
                 $this->info('  ✓ Token refreshed successfully');
+
                 continue;
             }
 

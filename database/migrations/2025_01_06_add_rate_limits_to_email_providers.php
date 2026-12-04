@@ -27,8 +27,8 @@ return new class extends Migration
             'check_intervals' => json_encode([
                 ['max_age_minutes' => 5, 'interval_minutes' => 1],
                 ['max_age_minutes' => 15, 'interval_minutes' => 5],
-                ['max_age_minutes' => 30, 'interval_minutes' => 15]
-            ])
+                ['max_age_minutes' => 30, 'interval_minutes' => 15],
+            ]),
         ]);
 
         DB::table('email_providers')->where('name', 'gmail')->update([
@@ -39,8 +39,8 @@ return new class extends Migration
             'check_intervals' => json_encode([
                 ['max_age_minutes' => 5, 'interval_minutes' => 1],
                 ['max_age_minutes' => 15, 'interval_minutes' => 5],
-                ['max_age_minutes' => 30, 'interval_minutes' => 15]
-            ])
+                ['max_age_minutes' => 30, 'interval_minutes' => 15],
+            ]),
         ]);
 
         DB::table('email_providers')->where('name', 'outlook')->update([
@@ -50,8 +50,8 @@ return new class extends Migration
             'check_intervals' => json_encode([
                 ['max_age_minutes' => 5, 'interval_minutes' => 1],
                 ['max_age_minutes' => 15, 'interval_minutes' => 5],
-                ['max_age_minutes' => 30, 'interval_minutes' => 15]
-            ])
+                ['max_age_minutes' => 30, 'interval_minutes' => 15],
+            ]),
         ]);
     }
 
@@ -66,7 +66,7 @@ return new class extends Migration
                 'max_checks_per_connection',
                 'connection_backoff_minutes',
                 'supports_idle',
-                'check_intervals'
+                'check_intervals',
             ]);
         });
     }

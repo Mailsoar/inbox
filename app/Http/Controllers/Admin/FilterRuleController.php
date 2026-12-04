@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Helpers\EmailHelper;
 use App\Http\Controllers\Controller;
 use App\Models\FilterRule;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 
 class FilterRuleController extends Controller
 {
@@ -34,13 +34,13 @@ class FilterRuleController extends Controller
             $search = $request->search;
             $query->where(function ($q) use ($search) {
                 $q->where('value', 'LIKE', "%{$search}%")
-                  ->orWhere('description', 'LIKE', "%{$search}%");
+                    ->orWhere('description', 'LIKE', "%{$search}%");
             });
         }
 
         $rules = $query->orderBy('type')
-                      ->orderBy('created_at', 'desc')
-                      ->paginate(20);
+            ->orderBy('created_at', 'desc')
+            ->paginate(20);
 
         return view('admin.filter-rules.index', compact('rules'));
     }
@@ -64,23 +64,23 @@ class FilterRuleController extends Controller
             'action' => 'required|in:block,allow',
             'description' => 'nullable|string|max:500',
             'is_active' => 'boolean',
-            'options' => 'nullable|array'
+            'options' => 'nullable|array',
         ]);
 
         // Validation spécifique selon le type
         switch ($validated['type']) {
             case 'ip':
                 // Valider IP ou CIDR
-                if (!filter_var($validated['value'], FILTER_VALIDATE_IP) && 
-                    !preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/\d{1,2}$/', $validated['value']) &&
-                    !preg_match('/^\d{1,3}\.\d{1,3}\.\*\.\*$/', $validated['value'])) {
+                if (! filter_var($validated['value'], FILTER_VALIDATE_IP) &&
+                    ! preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/\d{1,2}$/', $validated['value']) &&
+                    ! preg_match('/^\d{1,3}\.\d{1,3}\.\*\.\*$/', $validated['value'])) {
                     return back()->withErrors(['value' => 'Format IP invalide'])->withInput();
                 }
                 break;
-                
+
             case 'domain':
                 // Valider domaine
-                if (!preg_match('/^(\*\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/', $validated['value'])) {
+                if (! preg_match('/^(\*\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/', $validated['value'])) {
                     return back()->withErrors(['value' => 'Format de domaine invalide'])->withInput();
                 }
                 break;
@@ -92,14 +92,14 @@ class FilterRuleController extends Controller
                 'normalize_gmail_dots' => $request->input('normalize_gmail_dots', false),
                 'normalize_plus_aliases' => $request->input('normalize_plus_aliases', false),
                 'gmail_domains' => array_filter(explode(',', $request->input('gmail_domains', 'gmail.com,googlemail.com'))),
-                'outlook_domains' => array_filter(explode(',', $request->input('outlook_domains', 'outlook.com,hotmail.com,live.com,msn.com')))
+                'outlook_domains' => array_filter(explode(',', $request->input('outlook_domains', 'outlook.com,hotmail.com,live.com,msn.com'))),
             ];
         }
 
         FilterRule::create($validated);
 
         return redirect()->route('admin.filter-rules.index')
-                        ->with('success', 'Règle créée avec succès');
+            ->with('success', 'Règle créée avec succès');
     }
 
     /**
@@ -121,7 +121,7 @@ class FilterRuleController extends Controller
             'action' => 'required|in:block,allow',
             'description' => 'nullable|string|max:500',
             'is_active' => 'boolean',
-            'options' => 'nullable|array'
+            'options' => 'nullable|array',
         ]);
 
         // Pour les options spéciales de normalisation
@@ -130,14 +130,14 @@ class FilterRuleController extends Controller
                 'normalize_gmail_dots' => $request->input('normalize_gmail_dots', false),
                 'normalize_plus_aliases' => $request->input('normalize_plus_aliases', false),
                 'gmail_domains' => array_filter(explode(',', $request->input('gmail_domains', ''))),
-                'outlook_domains' => array_filter(explode(',', $request->input('outlook_domains', '')))
+                'outlook_domains' => array_filter(explode(',', $request->input('outlook_domains', ''))),
             ];
         }
 
         $filterRule->update($validated);
 
         return redirect()->route('admin.filter-rules.index')
-                        ->with('success', 'Règle mise à jour avec succès');
+            ->with('success', 'Règle mise à jour avec succès');
     }
 
     /**
@@ -148,7 +148,7 @@ class FilterRuleController extends Controller
         $filterRule->delete();
 
         return redirect()->route('admin.filter-rules.index')
-                        ->with('success', 'Règle supprimée avec succès');
+            ->with('success', 'Règle supprimée avec succès');
     }
 
     /**
@@ -157,11 +157,11 @@ class FilterRuleController extends Controller
     public function toggle(FilterRule $filterRule)
     {
         $filterRule->update([
-            'is_active' => !$filterRule->is_active
+            'is_active' => ! $filterRule->is_active,
         ]);
 
         return redirect()->back()
-                        ->with('success', 'Statut de la règle mis à jour');
+            ->with('success', 'Statut de la règle mis à jour');
     }
 
     /**
@@ -171,7 +171,7 @@ class FilterRuleController extends Controller
     {
         $validated = $request->validate([
             'test_value' => 'required|string',
-            'test_type' => 'required|in:ip,email,domain'
+            'test_type' => 'required|in:ip,email,domain',
         ]);
 
         $result = [];
@@ -180,15 +180,15 @@ class FilterRuleController extends Controller
             case 'ip':
                 $result['blocked'] = FilterRule::isIpBlocked($validated['test_value']);
                 break;
-                
+
             case 'domain':
                 $result['blocked'] = FilterRule::isDomainBlocked($validated['test_value']);
                 break;
-                
+
             case 'email':
                 $domain = substr($validated['test_value'], strpos($validated['test_value'], '@') + 1);
                 $result['domain_blocked'] = FilterRule::isDomainBlocked($domain);
-                $result['normalized'] = \App\Helpers\EmailHelper::normalize($validated['test_value']);
+                $result['normalized'] = EmailHelper::normalize($validated['test_value']);
                 break;
         }
 

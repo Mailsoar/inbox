@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\AntispamSystem;
 use App\Models\EmailAccount;
-use Illuminate\Support\Facades\Log;
 
 class HeaderAnalyzer
 {
@@ -15,20 +14,20 @@ class HeaderAnalyzer
     {
         $detected = [];
         $evidence = [];
-        
+
         // Get all antispam systems associated with this account
         $antispamSystems = $emailAccount->antispamSystems()->get();
-        
+
         if ($antispamSystems->isEmpty()) {
             // If no specific systems are configured, analyze against all active systems
             $antispamSystems = AntispamSystem::active()->get();
         }
-        
+
         // Analyze headers for each configured system
         foreach ($antispamSystems as $system) {
             if ($system->matchesHeaders($headers)) {
                 $detected[$system->name] = true;
-                
+
                 // Find matching patterns as evidence
                 foreach ($system->header_patterns as $pattern) {
                     $lines = explode("\n", $headers);
@@ -40,13 +39,13 @@ class HeaderAnalyzer
                 }
             }
         }
-        
+
         return [
             'detected' => $detected,
-            'evidence' => $evidence
+            'evidence' => $evidence,
         ];
     }
-    
+
     /**
      * Analyze headers for all active antispam systems (for detection phase)
      */
@@ -54,15 +53,15 @@ class HeaderAnalyzer
     {
         $detected = [];
         $evidence = [];
-        
+
         // Get all active antispam systems
         $antispamSystems = AntispamSystem::active()->get();
-        
+
         // Analyze headers for each system
         foreach ($antispamSystems as $system) {
             if ($system->matchesHeaders($headers)) {
                 $detected[$system->name] = true;
-                
+
                 // Find matching patterns as evidence
                 foreach ($system->header_patterns as $pattern) {
                     $lines = explode("\n", $headers);
@@ -74,13 +73,13 @@ class HeaderAnalyzer
                 }
             }
         }
-        
+
         return [
             'detected' => $detected,
-            'evidence' => $evidence
+            'evidence' => $evidence,
         ];
     }
-    
+
     /**
      * Check if a pattern matches text
      */
@@ -90,7 +89,7 @@ class HeaderAnalyzer
         if (preg_match('/[.*+?^${}()\[\]\\|]/', $pattern)) {
             // Treat as regex pattern
             try {
-                return preg_match('/' . $pattern . '/i', $text);
+                return preg_match('/'.$pattern.'/i', $text);
             } catch (\Exception $e) {
                 // If regex is invalid, fall back to literal search
                 return stripos($text, $pattern) !== false;

@@ -2,11 +2,11 @@
 
 namespace Tests\Unit;
 
-use Tests\TestCase;
-use App\Models\Test;
 use App\Models\EmailAccount;
+use App\Models\Test;
 use App\Services\TestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class TestCreationTest extends TestCase
 {
@@ -20,12 +20,12 @@ class TestCreationTest extends TestCase
         // Créer des comptes email de test
         $this->createTestAccounts();
 
-        $testService = new TestService();
+        $testService = new TestService;
         $test = $testService->createTest([
             'visitor_email' => 'visitor@example.com',
             'visitor_ip' => '127.0.0.1',
             'test_type' => 'standard',
-            'audience_type' => 'b2c'
+            'audience_type' => 'b2c',
         ]);
 
         $this->assertNotNull($test);
@@ -44,7 +44,7 @@ class TestCreationTest extends TestCase
             'visitor_ip' => '127.0.0.1',
             'test_type' => 'standard',
             'audience_type' => 'b2c',
-            'expected_emails' => 10
+            'expected_emails' => 10,
         ]);
 
         $this->assertNotNull($test->unique_id);
@@ -63,7 +63,7 @@ class TestCreationTest extends TestCase
             'test_type' => 'standard',
             'audience_type' => 'b2c',
             'expected_emails' => 10,
-            'created_at' => now()->subHours(2) // Test créé il y a 2 heures
+            'created_at' => now()->subHours(2), // Test créé il y a 2 heures
         ]);
 
         $this->assertTrue($test->isTimedOut());
@@ -82,7 +82,7 @@ class TestCreationTest extends TestCase
             'audience_type' => 'b2c',
             'expected_emails' => 2,
             'received_emails' => 2,
-            'status' => 'completed'
+            'status' => 'completed',
         ]);
 
         $this->assertTrue($test->isComplete());
@@ -97,21 +97,21 @@ class TestCreationTest extends TestCase
             'email' => 'test1@gmail.com',
             'provider' => 'gmail',
             'is_active' => true,
-            'account_type' => 'b2c'
+            'account_type' => 'b2c',
         ]);
 
         EmailAccount::create([
             'email' => 'test2@outlook.com',
             'provider' => 'outlook',
             'is_active' => true,
-            'account_type' => 'b2c'
+            'account_type' => 'b2c',
         ]);
 
         EmailAccount::create([
             'email' => 'test3@yahoo.com',
             'provider' => 'yahoo',
             'is_active' => true,
-            'account_type' => 'b2c'
+            'account_type' => 'b2c',
         ]);
     }
 }

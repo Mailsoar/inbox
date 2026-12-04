@@ -72,7 +72,7 @@ return [
             'days' => 7,  // Rotation hebdomadaire
             'replace_placeholders' => true,
         ],
-        
+
         'email_processing' => [
             'driver' => 'daily',
             'path' => storage_path('logs/email-processing.log'),

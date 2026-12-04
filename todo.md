@@ -40,14 +40,6 @@ Caractérisé par l'audit du 2026-12-04 : 13 échecs viennent de tests obsolète
 
 - Verifier : manuel : `php artisan test` (après `php artisan config:clear` si `bootstrap/cache/config.php` existe) ; ouvert tant que « failed » apparaît. Un agent d'audit ne peut pas la lancer (écriture).
 
-## T-002 [NORMAL][code] Formater tout le code avec Pint en un commit dédié
-
-Le 2026-12-04, `vendor/bin/pint --test app` échouait sur la quasi-totalité des fichiers PHP. Le
-pre-commit n'avertit que jusqu'à `PINT_ENFORCE_FROM` (2026-12-11) : passé cette date, le premier
-commit qui touche un fichier le reformaterait en entier et noierait le vrai changement. À faire en
-UN commit de formatage seul (`vendor/bin/pint`), sans aucun autre changement, avant cette date.
-
-- Verifier : `vendor/bin/pint --test >/dev/null 2>&1; echo $?` (1 = ouvert)
 
 ## T-003 [BLOQUANT][sécurité] Jeton GitHub en clair dans l'URL du remote `origin`
 

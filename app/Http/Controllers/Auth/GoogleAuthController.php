@@ -24,28 +24,28 @@ class GoogleAuthController extends Controller
     {
         try {
             $googleUser = Socialite::driver('google')->user();
-            
+
             // Vérifier si l'email est autorisé par domaine
             $allowedDomains = explode(',', config('services.google.allowed_domains', ''));
             $allowedDomains = array_map('trim', $allowedDomains);
-            
-            $emailDomain = substr(strrchr($googleUser->getEmail(), "@"), 1);
-            
+
+            $emailDomain = substr(strrchr($googleUser->getEmail(), '@'), 1);
+
             // Debug : log des informations
             \Log::info('Google Auth Attempt', [
                 'email' => $googleUser->getEmail(),
                 'email_domain' => $emailDomain,
                 'allowed_domains' => $allowedDomains,
-                'is_allowed' => in_array($emailDomain, $allowedDomains)
+                'is_allowed' => in_array($emailDomain, $allowedDomains),
             ]);
-            
-            if (!in_array($emailDomain, $allowedDomains)) {
+
+            if (! in_array($emailDomain, $allowedDomains)) {
                 \Log::warning('Google Auth refused: domain not allowed', ['email' => $googleUser->getEmail()]);
 
                 // Retour sur la page de connexion, qui affiche le motif
-                return redirect()->route('admin.login')->with('error', 'Accès non autorisé. Votre domaine email (@' . $emailDomain . ') n\'est pas autorisé.');
+                return redirect()->route('admin.login')->with('error', 'Accès non autorisé. Votre domaine email (@'.$emailDomain.') n\'est pas autorisé.');
             }
-            
+
             // Créer ou mettre à jour l'utilisateur admin
             // Tronquer l'URL de l'avatar si elle est trop longue
             $avatarUrl = $googleUser->getAvatar();
@@ -56,7 +56,7 @@ class GoogleAuthController extends Controller
                     $avatarUrl = null; // Si toujours trop long, ne pas stocker
                 }
             }
-            
+
             $adminUser = AdminUser::updateOrCreate(
                 ['email' => $googleUser->getEmail()],
                 [
@@ -66,48 +66,49 @@ class GoogleAuthController extends Controller
                     'is_active' => true,
                 ]
             );
-            
+
             // Auto-assign super_admin role to system-defined super admins
             if ($adminUser->isSystemSuperAdmin() && $adminUser->role !== 'super_admin') {
                 $adminUser->update(['role' => 'super_admin']);
                 \Log::info('System super admin role assigned', ['email' => $adminUser->email]);
             }
-            
+
             // Set default role for new users from allowed domain
-            if (!$adminUser->role) {
+            if (! $adminUser->role) {
                 $adminUser->update(['role' => 'viewer']);
                 \Log::info('Default viewer role assigned to new user', ['email' => $adminUser->email]);
             }
-            
+
             $adminUser->updateLastLogin();
-            
+
             // Connexion de l'utilisateur admin
             Auth::guard('admin')->login($adminUser, true); // true pour "remember me"
-            
+
             // Forcer la régénération de la session
             session()->regenerate();
-            
+
             // Debug : vérifier la connexion
             \Log::info('Admin login status after login', [
                 'is_logged_in' => Auth::guard('admin')->check(),
                 'user_id' => Auth::guard('admin')->id(),
-                'session_id' => session()->getId()
+                'session_id' => session()->getId(),
             ]);
-            
+
             // Vérifier s'il y a un compte email en attente
             if (session()->has('pending_email_account_id')) {
                 $emailAccountId = session('pending_email_account_id');
                 session()->forget('pending_email_account_id');
-                
+
                 return redirect()
                     ->route('admin.email-accounts.edit', $emailAccountId)
                     ->with('success', 'Connexion réussie. Veuillez finaliser la configuration du compte email.');
             }
-            
+
             return redirect()->intended(route('admin.dashboard'))->with('success', 'Connexion réussie.');
-            
+
         } catch (\Exception $e) {
-            \Log::error('Google Auth Error: ' . $e->getMessage());
+            \Log::error('Google Auth Error: '.$e->getMessage());
+
             return redirect()->route('admin.login')->with('error', 'Erreur lors de l\'authentification Google.');
         }
     }
@@ -117,7 +118,7 @@ class GoogleAuthController extends Controller
         Auth::guard('admin')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        
+
         return redirect()->route('home')->with('success', 'Déconnexion réussie.');
     }
 }

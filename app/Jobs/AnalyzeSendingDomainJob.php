@@ -23,6 +23,7 @@ class AnalyzeSendingDomainJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 2;
+
     public int $timeout = 60;
 
     public function __construct(public int $testId)
@@ -55,6 +56,7 @@ class AnalyzeSendingDomainJob implements ShouldQueue
                 'test_id' => $test->unique_id,
                 'error' => $e->getMessage(),
             ]);
+
             return;
         }
 

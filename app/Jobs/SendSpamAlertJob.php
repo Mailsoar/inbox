@@ -20,7 +20,9 @@ class SendSpamAlertJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
     public int $timeout = 30;
+
     public array $backoff = [60, 300];
 
     public function __construct(public int $testId)

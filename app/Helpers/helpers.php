@@ -2,7 +2,7 @@
 
 use Illuminate\Support\Facades\Crypt;
 
-if (!function_exists('encrypt')) {
+if (! function_exists('encrypt')) {
     /**
      * Encrypt a value
      */
@@ -12,7 +12,7 @@ if (!function_exists('encrypt')) {
     }
 }
 
-if (!function_exists('decrypt')) {
+if (! function_exists('decrypt')) {
     /**
      * Decrypt a value
      */
@@ -20,7 +20,7 @@ if (!function_exists('decrypt')) {
     {
         try {
             return Crypt::decryptString($value);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return null;
         }
     }

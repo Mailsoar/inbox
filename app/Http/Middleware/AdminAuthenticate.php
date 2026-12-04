@@ -14,14 +14,14 @@ class AdminAuthenticate
             'is_logged_in' => Auth::guard('admin')->check(),
             'user_id' => Auth::guard('admin')->id(),
             'session_id' => session()->getId(),
-            'url' => $request->url()
+            'url' => $request->url(),
         ]);
-        
-        if (!Auth::guard('admin')->check()) {
+
+        if (! Auth::guard('admin')->check()) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Unauthenticated.'], 401);
             }
-            
+
             return redirect()->route('admin.login');
         }
 

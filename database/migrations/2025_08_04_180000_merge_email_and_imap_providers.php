@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -15,52 +15,52 @@ return new class extends Migration
         // 1. Créer la nouvelle table unifiée email_providers
         Schema::create('email_providers_new', function (Blueprint $table) {
             $table->id();
-            
+
             // Identification
             $table->string('name', 50)->unique();
             $table->string('display_name', 100);
             $table->text('description')->nullable();
-            
+
             // Classification
             $table->enum('provider_type', ['b2c', 'b2b', 'custom', 'temporary', 'blacklisted', 'discontinued'])->default('b2c');
             $table->boolean('is_valid')->default(true);
             $table->boolean('is_active')->default(true);
             $table->integer('detection_priority')->default(100);
-            
+
             // Configuration IMAP
             $table->string('imap_host')->nullable();
             $table->integer('imap_port')->default(993);
             $table->enum('imap_encryption', ['ssl', 'tls', 'none'])->default('ssl');
             $table->boolean('validate_cert')->default(true);
-            
+
             // Configuration SMTP
             $table->string('smtp_host')->nullable();
             $table->integer('smtp_port')->default(587);
             $table->enum('smtp_encryption', ['ssl', 'tls', 'none'])->default('tls');
-            
+
             // OAuth
             $table->boolean('supports_oauth')->default(false);
             $table->string('oauth_provider', 50)->nullable();
-            
+
             // Détection
             $table->json('domains')->nullable(); // Liste des domaines
             $table->json('mx_patterns')->nullable(); // Patterns MX pour la détection
-            
+
             // Configuration
             $table->boolean('requires_app_password')->default(false);
             $table->text('instructions')->nullable();
             $table->text('notes')->nullable();
-            
+
             // Logo/Image
             $table->string('logo_url')->nullable();
-            
+
             $table->timestamps();
-            
+
             $table->index('name');
             $table->index('provider_type');
             $table->index('is_active');
         });
-        
+
         // 2. Migrer les données depuis imap_providers (plus complète)
         $imapProviders = DB::table('imap_providers')->get();
         foreach ($imapProviders as $provider) {
@@ -71,16 +71,16 @@ return new class extends Migration
             } elseif ($provider->name === 'custom') {
                 $providerType = 'custom';
             }
-            
+
             // Chercher si existe dans email_providers pour récupérer le type
             $emailProvider = DB::table('email_providers')
                 ->where('name', $provider->name)
                 ->first();
-            
+
             if ($emailProvider) {
                 $providerType = $emailProvider->provider_type ?: $emailProvider->type ?: 'b2c';
             }
-            
+
             DB::table('email_providers_new')->insert([
                 'name' => $provider->name,
                 'display_name' => $provider->display_name,
@@ -107,14 +107,14 @@ return new class extends Migration
                 'updated_at' => $provider->updated_at,
             ]);
         }
-        
+
         // 3. Ajouter les providers qui sont seulement dans email_providers
         $onlyInEmailProviders = DB::table('email_providers')
-            ->whereNotIn('name', function($query) {
+            ->whereNotIn('name', function ($query) {
                 $query->select('name')->from('imap_providers');
             })
             ->get();
-            
+
         foreach ($onlyInEmailProviders as $provider) {
             DB::table('email_providers_new')->insert([
                 'name' => $provider->name,
@@ -129,11 +129,11 @@ return new class extends Migration
                 'updated_at' => $provider->updated_at,
             ]);
         }
-        
+
         // 4. Renommer les tables
         Schema::rename('email_providers', 'email_providers_old');
         Schema::rename('email_providers_new', 'email_providers');
-        
+
         // 5. Optionnel : garder imap_providers pour compatibilité temporaire
         // Schema::rename('imap_providers', 'imap_providers_old');
     }
@@ -148,7 +148,7 @@ return new class extends Migration
             Schema::dropIfExists('email_providers');
             Schema::rename('email_providers_old', 'email_providers');
         }
-        
+
         // if (Schema::hasTable('imap_providers_old')) {
         //     Schema::rename('imap_providers_old', 'imap_providers');
         // }

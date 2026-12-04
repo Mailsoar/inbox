@@ -4,21 +4,23 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmailAccount;
-use App\Models\AntispamSystem;
 use App\Models\EmailFolderMapping;
 use App\Models\EmailProvider;
+use App\Models\Test;
 use App\Services\EmailServiceFactory;
+use App\Services\FolderRoleDetector;
 use App\Services\HeaderAnalyzer;
 use App\Services\MxDetectionService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class EmailAccountController extends Controller
 {
     public function index(Request $request)
     {
-        $query = EmailAccount::with(['receivedEmails' => function($q) {
+        $query = EmailAccount::with(['receivedEmails' => function ($q) {
             $q->where('created_at', '>=', now()->subDays(30));
         }]);
 
@@ -36,9 +38,9 @@ class EmailAccountController extends Controller
         }
 
         if ($request->filled('search')) {
-            $query->where(function($q) use ($request) {
-                $q->where('email', 'like', '%' . $request->search . '%')
-                  ->orWhere('name', 'like', '%' . $request->search . '%');
+            $query->where(function ($q) use ($request) {
+                $q->where('email', 'like', '%'.$request->search.'%')
+                    ->orWhere('name', 'like', '%'.$request->search.'%');
             });
         }
 
@@ -72,7 +74,7 @@ class EmailAccountController extends Controller
         $connectedAccounts = EmailAccount::where('connection_status', 'success')->count();
 
         // Récupérer tous les providers pour la détection
-        $emailProviders = \App\Models\EmailProvider::active()->get();
+        $emailProviders = EmailProvider::active()->get();
 
         return view('admin.email-accounts.index', compact(
             'accounts',
@@ -89,7 +91,7 @@ class EmailAccountController extends Controller
     {
         $providers = ['gmail', 'outlook', 'yahoo', 'imap'];
         $imapProviders = EmailProvider::where('is_active', true)->orderBy('display_name')->get();
-        
+
         return view('admin.email-accounts.create', compact('providers', 'imapProviders'));
     }
 
@@ -98,7 +100,7 @@ class EmailAccountController extends Controller
         Log::info('EmailAccount store called', [
             'all_data' => $request->all(),
             'provider' => $request->provider,
-            'email' => $request->email
+            'email' => $request->email,
         ]);
 
         $rules = [
@@ -121,10 +123,10 @@ class EmailAccountController extends Controller
 
         try {
             $request->validate($rules);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             Log::error('Validation failed', [
                 'errors' => $e->errors(),
-                'data' => $request->all()
+                'data' => $request->all(),
             ]);
             throw $e;
         }
@@ -168,43 +170,43 @@ class EmailAccountController extends Controller
         }
 
         // Analyser l'email pour déterminer le type de compte
-        $mxService = new MxDetectionService();
+        $mxService = new MxDetectionService;
         $recommendation = $mxService->getRecommendation($data['email']);
-        
+
         // Appliquer le type de compte recommandé si non spécifié
-        if (!isset($data['account_type'])) {
+        if (! isset($data['account_type'])) {
             $data['account_type'] = $recommendation['recommended_type'];
         }
-        
+
         try {
             $account = EmailAccount::create($data);
-            
+
             // Attacher les systèmes antispam détectés
-            if (!empty($recommendation['detected_systems'])) {
+            if (! empty($recommendation['detected_systems'])) {
                 foreach ($recommendation['detected_systems'] as $system) {
                     $account->antispamSystems()->attach($system['id'], [
-                        'detected_at' => now()
+                        'detected_at' => now(),
                     ]);
                 }
             }
-            
+
             Log::info('Account created successfully', [
                 'account_id' => $account->id,
                 'email' => $account->email,
                 'provider' => $account->provider,
                 'account_type' => $account->account_type,
-                'detected_systems' => $recommendation['detected_systems'] ?? []
+                'detected_systems' => $recommendation['detected_systems'] ?? [],
             ]);
         } catch (\Exception $e) {
             Log::error('Failed to create account', [
                 'error' => $e->getMessage(),
-                'data' => $data
+                'data' => $data,
             ]);
-            
+
             return redirect()
                 ->route('admin.email-accounts.create')
                 ->withInput()
-                ->with('error', 'Erreur lors de la création du compte : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la création du compte : '.$e->getMessage());
         }
 
         // Test de connexion immédiat pour Yahoo et IMAP
@@ -212,7 +214,7 @@ class EmailAccountController extends Controller
             try {
                 $emailService = EmailServiceFactory::make($account);
                 $testResult = $emailService->testConnection();
-                
+
                 if (isset($testResult['success']) ? $testResult['success'] : ($testResult['status'] ?? false)) {
                     $account->update([
                         'connection_status' => 'success',
@@ -220,34 +222,34 @@ class EmailAccountController extends Controller
                     ]);
 
                     // Détecter automatiquement Boîte de réception / Spam
-                    \App\Services\FolderRoleDetector::autoConfigure($account);
-                    
+                    FolderRoleDetector::autoConfigure($account);
+
                     session()->flash('success', 'Connexion vérifiée avec succès. Veuillez finaliser la configuration du compte.');
-                    
+
                     // Forcer la redirection avec JavaScript si le serveur retourne toujours 200
                     return response()->view('admin.email-accounts.redirect', [
                         'url' => route('admin.email-accounts.edit', $account),
-                        'message' => 'Redirection vers la configuration du compte...'
+                        'message' => 'Redirection vers la configuration du compte...',
                     ]);
                 } else {
                     $account->update(['connection_status' => 'failed']);
-                    
+
                     $error = $testResult['error'] ?? $testResult['message'] ?? 'Erreur inconnue';
-                    session()->flash('warning', 'Compte créé mais la connexion a échoué : ' . $error . $this->connectionHint($account, $error));
-                    
+                    session()->flash('warning', 'Compte créé mais la connexion a échoué : '.$error.$this->connectionHint($account, $error));
+
                     return response()->view('admin.email-accounts.redirect', [
                         'url' => route('admin.email-accounts.edit', $account),
-                        'message' => 'Redirection vers la configuration du compte...'
+                        'message' => 'Redirection vers la configuration du compte...',
                     ]);
                 }
             } catch (\Exception $e) {
                 $account->update(['connection_status' => 'failed']);
-                
-                session()->flash('warning', 'Compte créé mais erreur lors du test : ' . $e->getMessage());
-                
+
+                session()->flash('warning', 'Compte créé mais erreur lors du test : '.$e->getMessage());
+
                 return response()->view('admin.email-accounts.redirect', [
                     'url' => route('admin.email-accounts.edit', $account),
-                    'message' => 'Redirection vers la configuration du compte...'
+                    'message' => 'Redirection vers la configuration du compte...',
                 ]);
             }
         }
@@ -255,10 +257,10 @@ class EmailAccountController extends Controller
         // Pour Gmail et Outlook, on ne devrait jamais arriver ici
         // car ils passent par OAuth
         session()->flash('warning', 'Compte créé. Veuillez finaliser la configuration.');
-        
+
         return response()->view('admin.email-accounts.redirect', [
             'url' => route('admin.email-accounts.edit', $account),
-            'message' => 'Redirection vers la configuration du compte...'
+            'message' => 'Redirection vers la configuration du compte...',
         ]);
     }
 
@@ -284,7 +286,7 @@ class EmailAccountController extends Controller
     public function update(Request $request, EmailAccount $emailAccount)
     {
         // Si le compte est connecté mais pas actif, on ne devrait pas pouvoir le modifier ici
-        if (!$emailAccount->is_active && $emailAccount->connection_status === 'success') {
+        if (! $emailAccount->is_active && $emailAccount->connection_status === 'success') {
             return redirect()
                 ->route('admin.email-accounts.configure-antispam', $emailAccount)
                 ->with('info', 'Veuillez d\'abord finaliser la configuration anti-spam.');
@@ -296,8 +298,8 @@ class EmailAccountController extends Controller
             'account_type' => 'required|in:b2c,b2b',
         ]);
 
-        $wasInactive = !$emailAccount->is_active;
-        
+        $wasInactive = ! $emailAccount->is_active;
+
         $emailAccount->update([
             'name' => $request->name,
             'is_active' => $request->boolean('is_active'),
@@ -328,8 +330,8 @@ class EmailAccountController extends Controller
 
         if (str_starts_with($domain, 'gmx.') || in_array($domain, ['web.de'])) {
             return ' — GMX / Web.de : l\'accès IMAP est désactivé par défaut. Activez-le dans le webmail '
-                . '(Paramètres → POP3 & IMAP → « Autoriser l\'accès via POP3 et IMAP »), puis réessayez. '
-                . 'Si la validation en deux étapes est activée, utilisez un mot de passe d\'application.';
+                .'(Paramètres → POP3 & IMAP → « Autoriser l\'accès via POP3 et IMAP »), puis réessayez. '
+                .'Si la validation en deux étapes est activée, utilisez un mot de passe d\'application.';
         }
 
         if (in_array($domain, ['proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me'])) {
@@ -338,7 +340,7 @@ class EmailAccountController extends Controller
 
         if ($authFailed) {
             return ' — Identifiants refusés par le serveur. Vérifiez que l\'accès IMAP est activé chez le fournisseur '
-                . 'et utilisez un mot de passe d\'application si la double authentification est active.';
+                .'et utilisez un mot de passe d\'application si la double authentification est active.';
         }
 
         return '';
@@ -363,19 +365,19 @@ class EmailAccountController extends Controller
             ->route('admin.email-accounts.index')
             ->with('success', 'Compte email supprimé avec succès.');
     }
-    
+
     /**
      * Obtenir une recommandation MX pour une adresse email
      */
     public function getMxRecommendation(Request $request)
     {
         $request->validate([
-            'email' => 'required|email'
+            'email' => 'required|email',
         ]);
-        
-        $mxService = new MxDetectionService();
+
+        $mxService = new MxDetectionService;
         $recommendation = $mxService->getRecommendation($request->email);
-        
+
         return response()->json($recommendation);
     }
 
@@ -385,89 +387,91 @@ class EmailAccountController extends Controller
             Log::info('Testing connection for email account', [
                 'account_id' => $emailAccount->id,
                 'email' => $emailAccount->email,
-                'provider' => $emailAccount->provider
+                'provider' => $emailAccount->provider,
             ]);
-            
+
             $emailService = EmailServiceFactory::make($emailAccount);
-            
+
             // Test de connexion
             $result = $emailService->testConnection();
-            
+
             Log::info('Connection test result', [
                 'account_id' => $emailAccount->id,
                 'email' => $emailAccount->email,
-                'result' => $result
+                'result' => $result,
             ]);
-            
+
             if (isset($result['success']) ? $result['success'] : ($result['status'] ?? false)) {
                 $emailAccount->update([
                     'last_connection_check' => now(),
                     'connection_status' => 'success',
                 ]);
-                
+
                 // Si requête AJAX, retourner JSON
                 if ($request->expectsJson()) {
                     return response()->json([
                         'success' => true,
-                        'message' => 'Connexion réussie pour ' . $emailAccount->email . '. ' . ($result['message'] ?? '')
+                        'message' => 'Connexion réussie pour '.$emailAccount->email.'. '.($result['message'] ?? ''),
                     ]);
                 }
-                
+
                 return redirect()
                     ->route('admin.email-accounts.index')
-                    ->with('success', 'Connexion réussie pour ' . $emailAccount->email);
+                    ->with('success', 'Connexion réussie pour '.$emailAccount->email);
             } else {
                 Log::warning('Connection test failed', [
                     'account_id' => $emailAccount->id,
                     'email' => $emailAccount->email,
                     'error_message' => $result['message'] ?? $result['error'] ?? 'Erreur inconnue',
-                    'full_result' => $result
+                    'full_result' => $result,
                 ]);
-                
+
                 $emailAccount->update([
                     'last_connection_check' => now(),
                     'connection_status' => 'failed',
                 ]);
-                
+
                 // Si requête AJAX, retourner JSON
                 if ($request->expectsJson()) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Échec de la connexion : ' . ($result['message'] ?? $result['error'] ?? 'Erreur inconnue')
+                        'message' => 'Échec de la connexion : '.($result['message'] ?? $result['error'] ?? 'Erreur inconnue'),
                     ]);
                 }
-                
+
                 return redirect()
                     ->route('admin.email-accounts.index')
-                    ->with('error', 'Échec de la connexion pour ' . $emailAccount->email . ': ' . ($result['error'] ?? 'Erreur inconnue'));
+                    ->with('error', 'Échec de la connexion pour '.$emailAccount->email.': '.($result['error'] ?? 'Erreur inconnue'));
             }
         } catch (\Exception $e) {
             Log::error('Test connection failed', [
                 'account_id' => $emailAccount->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             // Si requête AJAX, retourner JSON
             if ($request->expectsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Erreur lors du test de connexion: ' . $e->getMessage()
+                    'message' => 'Erreur lors du test de connexion: '.$e->getMessage(),
                 ]);
             }
 
             return redirect()
                 ->route('admin.email-accounts.index')
-                ->with('error', 'Erreur lors du test de connexion: ' . $e->getMessage());
+                ->with('error', 'Erreur lors du test de connexion: '.$e->getMessage());
         }
     }
 
     private function calculateInboxRate(EmailAccount $account): float
     {
         $totalEmails = $account->receivedEmails()->count();
-        if ($totalEmails === 0) return 0;
+        if ($totalEmails === 0) {
+            return 0;
+        }
 
         $inboxEmails = $account->receivedEmails()
-            ->whereIn('placement', \App\Models\Test::getInboxPlacements())
+            ->whereIn('placement', Test::getInboxPlacements())
             ->count();
 
         return round(($inboxEmails / $totalEmails) * 100, 1);
@@ -476,7 +480,9 @@ class EmailAccountController extends Controller
     private function calculateSpamRate(EmailAccount $account): float
     {
         $totalEmails = $account->receivedEmails()->count();
-        if ($totalEmails === 0) return 0;
+        if ($totalEmails === 0) {
+            return 0;
+        }
 
         $spamEmails = $account->receivedEmails()
             ->where('placement', 'spam')
@@ -493,9 +499,9 @@ class EmailAccountController extends Controller
         Log::info('Starting antispam configuration', [
             'account_id' => $emailAccount->id,
             'email' => $emailAccount->email,
-            'provider' => $emailAccount->provider
+            'provider' => $emailAccount->provider,
         ]);
-        
+
         $detectionData = [
             'folders' => [],
             'emails' => [],
@@ -521,33 +527,33 @@ class EmailAccountController extends Controller
                     'DRAFT',
                     'IMPORTANT',
                     'STARRED',
-                    'UNREAD'
+                    'UNREAD',
                 ];
-                
+
                 Log::info('Gmail folders set for antispam configuration', [
                     'account_id' => $emailAccount->id,
                     'email' => $emailAccount->email,
                     'folders_count' => count($detectionData['folders']),
-                    'folders' => $detectionData['folders']
+                    'folders' => $detectionData['folders'],
                 ]);
             } else {
                 // Pour les autres providers, essayer de récupérer les dossiers
                 $emailService = EmailServiceFactory::make($emailAccount);
-                
+
                 // Vérifier si le service a une méthode getFolders
                 if (method_exists($emailService, 'getFolders')) {
                     try {
                         $folders = $emailService->getFolders();
-                        Log::info('Folders retrieved for ' . $emailAccount->provider, [
+                        Log::info('Folders retrieved for '.$emailAccount->provider, [
                             'account_id' => $emailAccount->id,
-                            'folders' => $folders
+                            'folders' => $folders,
                         ]);
-                        
-                        if (!empty($folders)) {
+
+                        if (! empty($folders)) {
                             $detectionData['folders'] = array_column($folders, 'name');
                         } else {
                             // Si aucun dossier trouvé, utiliser les valeurs par défaut
-                            Log::warning('No folders found for ' . $emailAccount->provider . ', using defaults');
+                            Log::warning('No folders found for '.$emailAccount->provider.', using defaults');
                             $detectionData['folders'] = [
                                 'INBOX',
                                 'Junk',
@@ -555,12 +561,12 @@ class EmailAccountController extends Controller
                                 'Spam',
                                 'Trash',
                                 'Sent',
-                                'Drafts'
+                                'Drafts',
                             ];
                         }
                     } catch (\Exception $e) {
-                        Log::error('Error getting folders for ' . $emailAccount->provider, [
-                            'error' => $e->getMessage()
+                        Log::error('Error getting folders for '.$emailAccount->provider, [
+                            'error' => $e->getMessage(),
                         ]);
                         // En cas d'erreur, utiliser les valeurs par défaut
                         $detectionData['folders'] = [
@@ -570,22 +576,22 @@ class EmailAccountController extends Controller
                             'Spam',
                             'Trash',
                             'Sent',
-                            'Drafts'
+                            'Drafts',
                         ];
                     }
                 } else {
                     // Pour les services IMAP génériques, récupérer les dossiers réels
                     $emailService = EmailServiceFactory::make($emailAccount);
-                    
+
                     // Si c'est un service IMAP générique, essayer de récupérer les dossiers
                     if ($emailAccount->provider === 'imap') {
                         $testResult = $emailService->testConnection();
-                        
+
                         if ((isset($testResult['success']) ? $testResult['success'] : ($testResult['status'] ?? false)) && isset($testResult['details']['folders'])) {
                             $detectionData['folders'] = $testResult['details']['folders'];
                             Log::info('Folders retrieved from IMAP server', [
                                 'email' => $emailAccount->email,
-                                'folders' => $detectionData['folders']
+                                'folders' => $detectionData['folders'],
                             ]);
                         } else {
                             // Si on ne peut pas récupérer les dossiers, utiliser une liste par défaut
@@ -596,11 +602,11 @@ class EmailAccountController extends Controller
                                 'Spam',
                                 'Trash',
                                 'Sent',
-                                'Drafts'
+                                'Drafts',
                             ];
                             Log::warning('Could not retrieve folders from IMAP server, using defaults', [
                                 'email' => $emailAccount->email,
-                                'error' => $testResult['message'] ?? 'Unknown error'
+                                'error' => $testResult['message'] ?? 'Unknown error',
                             ]);
                         }
                     } else {
@@ -612,32 +618,32 @@ class EmailAccountController extends Controller
                             'Spam',
                             'Trash',
                             'Sent',
-                            'Drafts'
+                            'Drafts',
                         ];
                     }
                 }
             }
-            
+
             // 2. Ne pas récupérer automatiquement les emails, on le fera via AJAX
             // L'utilisateur choisira le dossier à analyser
-            
+
             // 3. Détecter l'anti-spam basé sur les dossiers et les en-têtes
             try {
                 $detectionData['detected_antispam'] = $this->detectFromFoldersAndHeaders(
-                    $detectionData['folders'], 
+                    $detectionData['folders'],
                     $detectionData['emails']
                 );
             } catch (\Exception $e) {
                 Log::warning('Error during antispam detection from folders/headers', [
                     'error' => $e->getMessage(),
-                    'folders' => $detectionData['folders']
+                    'folders' => $detectionData['folders'],
                 ]);
                 $detectionData['detected_antispam'] = null;
             }
-            
+
             // Les dossiers déjà mappés doivent toujours figurer dans la liste
             foreach ($detectionData['existing_mappings'] as $mapping) {
-                if (!in_array($mapping->folder_name, $detectionData['folders'], true)) {
+                if (! in_array($mapping->folder_name, $detectionData['folders'], true)) {
                     $detectionData['folders'][] = $mapping->folder_name;
                 }
             }
@@ -646,10 +652,10 @@ class EmailAccountController extends Controller
             // En priorité : détection fiable via les attributs IMAP (\Junk)
             if ($emailAccount->provider !== 'gmail' && $detectionData['existing_mappings']->isEmpty()) {
                 try {
-                    $roles = \App\Services\FolderRoleDetector::detectForAccount($emailAccount);
+                    $roles = FolderRoleDetector::detectForAccount($emailAccount);
                     if ($roles && $roles['spam']) {
                         foreach (['inbox', 'spam'] as $role) {
-                            if (!in_array($roles[$role], $detectionData['folders'], true)) {
+                            if (! in_array($roles[$role], $detectionData['folders'], true)) {
                                 $detectionData['folders'][] = $roles[$role];
                             }
                         }
@@ -666,23 +672,23 @@ class EmailAccountController extends Controller
             if ($detectionData['detected_antispam'] && empty($detectionData['suggested_mapping'])) {
                 try {
                     $detectionData['suggested_mapping'] = $this->suggestFolderMapping(
-                        $detectionData['folders'], 
+                        $detectionData['folders'],
                         $detectionData['detected_antispam']['provider']
                     );
                 } catch (\Exception $e) {
                     Log::warning('Error suggesting folder mapping', [
                         'error' => $e->getMessage(),
-                        'provider' => $detectionData['detected_antispam']['provider'] ?? 'unknown'
+                        'provider' => $detectionData['detected_antispam']['provider'] ?? 'unknown',
                     ]);
                     $detectionData['suggested_mapping'] = null;
                 }
             }
-            
+
         } catch (\Exception $e) {
             Log::error('Anti-spam detection failed', [
                 'account_id' => $emailAccount->id,
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
         }
 
@@ -691,8 +697,8 @@ class EmailAccountController extends Controller
             'email' => $emailAccount->email,
             'provider' => $emailAccount->provider,
             'folders_count' => count($detectionData['folders'] ?? []),
-            'has_folders' => !empty($detectionData['folders']),
-            'folders' => $detectionData['folders'] ?? []
+            'has_folders' => ! empty($detectionData['folders']),
+            'folders' => $detectionData['folders'] ?? [],
         ]);
 
         return view('admin.email-accounts.configure-antispam', compact('emailAccount', 'detectionData'));
@@ -714,40 +720,40 @@ class EmailAccountController extends Controller
         ]);
 
         DB::beginTransaction();
-        
+
         try {
             // Clear existing antispam associations
             $emailAccount->antispamSystems()->detach();
-            
+
             // Add new antispam associations
-            if (!empty($request->antispam_systems)) {
+            if (! empty($request->antispam_systems)) {
                 foreach ($request->antispam_systems as $systemId) {
                     $emailAccount->antispamSystems()->attach($systemId, [
-                        'detected_at' => now()
+                        'detected_at' => now(),
                     ]);
                 }
             }
-            
+
             // Clear existing folder mappings
             $emailAccount->folderMappings()->delete();
-            
+
             // Add new folder mappings
             // Get the email_provider_id based on the account's provider
             $emailProviderId = DB::table('email_providers')
                 ->where('name', $emailAccount->provider)
                 ->value('id');
-            
-            if (!$emailProviderId) {
+
+            if (! $emailProviderId) {
                 // Fallback to imap provider if not found
                 $emailProviderId = DB::table('email_providers')
                     ->where('name', 'imap')
                     ->value('id') ?? 4;
             }
-            
+
             $sortOrder = 0;
             if ($request->has('folder_mappings')) {
                 foreach ($request->folder_mappings as $mapping) {
-                    if (!empty($mapping['folder_type']) && !empty($mapping['folder_name'])) {
+                    if (! empty($mapping['folder_type']) && ! empty($mapping['folder_name'])) {
                         EmailFolderMapping::create([
                             'email_account_id' => $emailAccount->id,
                             'email_provider_id' => $emailProviderId,
@@ -760,29 +766,29 @@ class EmailAccountController extends Controller
                     }
                 }
             }
-            
+
             // Activate the account
             $emailAccount->update([
                 'is_active' => true,
             ]);
-            
+
             DB::commit();
 
             return redirect()
                 ->route('admin.email-accounts.index')
                 ->with('success', 'Configuration anti-spam enregistrée avec succès. Le compte est maintenant actif et pleinement opérationnel.');
-                
+
         } catch (\Exception $e) {
             DB::rollback();
             Log::error('Error saving antispam config', [
                 'error' => $e->getMessage(),
                 'account_id' => $emailAccount->id,
             ]);
-            
+
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Erreur lors de l\'enregistrement : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de l\'enregistrement : '.$e->getMessage());
         }
     }
 
@@ -794,27 +800,27 @@ class EmailAccountController extends Controller
         try {
             $emailService = EmailServiceFactory::make($emailAccount);
             $testResult = $emailService->testConnection();
-            
+
             if ((isset($testResult['success']) ? $testResult['success'] : ($testResult['status'] ?? false)) && isset($testResult['details']['folders'])) {
                 $folders = $testResult['details']['folders'];
-                
+
                 // Détecter le provider anti-spam basé sur les dossiers
                 $detectedProvider = $this->detectProviderFromFolders($folders);
-                
+
                 if ($detectedProvider) {
                     $emailAccount->update([
                         'detected_antispam' => [
                             'provider' => $detectedProvider['provider'],
                             'confidence' => $detectedProvider['confidence'],
                             'detected_folders' => $detectedProvider['folders'],
-                        ]
+                        ],
                     ]);
                 }
             }
         } catch (\Exception $e) {
             Log::error('Anti-spam detection failed', [
                 'account_id' => $emailAccount->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
         }
     }
@@ -825,7 +831,7 @@ class EmailAccountController extends Controller
     private function detectProviderFromFolders(array $folders): ?array
     {
         $folderNames = array_map('strtolower', $folders);
-        
+
         // Gmail
         if (in_array('[gmail]/spam', $folderNames) || in_array('spam', $folderNames)) {
             return [
@@ -834,10 +840,10 @@ class EmailAccountController extends Controller
                 'folders' => [
                     'inbox' => 'INBOX',
                     'spam' => in_array('[gmail]/spam', $folderNames) ? '[Gmail]/Spam' : 'Spam',
-                ]
+                ],
             ];
         }
-        
+
         // Outlook/Microsoft
         if (in_array('junk email', $folderNames) || in_array('junk', $folderNames)) {
             return [
@@ -846,10 +852,10 @@ class EmailAccountController extends Controller
                 'folders' => [
                     'inbox' => 'Inbox',
                     'spam' => 'Junk Email',
-                ]
+                ],
             ];
         }
-        
+
         // Yahoo
         if (in_array('bulk mail', $folderNames)) {
             return [
@@ -858,10 +864,10 @@ class EmailAccountController extends Controller
                 'folders' => [
                     'inbox' => 'Inbox',
                     'spam' => 'Bulk Mail',
-                ]
+                ],
             ];
         }
-        
+
         // SpamAssassin / cPanel
         if (in_array('spam', $folderNames)) {
             return [
@@ -870,13 +876,13 @@ class EmailAccountController extends Controller
                 'folders' => [
                     'inbox' => 'INBOX',
                     'spam' => 'Spam',
-                ]
+                ],
             ];
         }
-        
+
         return null;
     }
-    
+
     /**
      * Analyze email headers to detect anti-spam systems
      */
@@ -884,101 +890,101 @@ class EmailAccountController extends Controller
     {
         $detected = [];
         $evidence = [];
-        
+
         // Ensure headers are properly encoded
         $headers = mb_convert_encoding($headers, 'UTF-8', 'UTF-8');
         $headerLines = explode("\n", $headers);
-        
+
         foreach ($headerLines as $line) {
             $line = trim($line);
-            
+
             // SpamAssassin
             if (stripos($line, 'X-Spam-') !== false || stripos($line, 'SpamAssassin') !== false) {
                 $detected['spamassassin'] = true;
                 $evidence['spamassassin'][] = $line;
             }
-            
+
             // Rspamd
             if (stripos($line, 'X-Rspamd-') !== false || stripos($line, 'Rspamd') !== false) {
                 $detected['rspamd'] = true;
                 $evidence['rspamd'][] = $line;
             }
-            
+
             // Amavis
             if (stripos($line, 'X-Amavis-') !== false || stripos($line, 'Amavis') !== false) {
                 $detected['amavis'] = true;
                 $evidence['amavis'][] = $line;
             }
-            
+
             // Barracuda
             if (stripos($line, 'X-Barracuda-') !== false) {
                 $detected['barracuda'] = true;
                 $evidence['barracuda'][] = $line;
             }
-            
+
             // Microsoft/Exchange
-            if (stripos($line, 'X-MS-Exchange-') !== false || 
+            if (stripos($line, 'X-MS-Exchange-') !== false ||
                 stripos($line, 'X-Microsoft-Antispam') !== false ||
                 stripos($line, 'X-Forefront-') !== false ||
                 stripos($line, 'X-Exchange-Antispam') !== false) {
                 $detected['microsoft'] = true;
                 $evidence['microsoft'][] = $line;
             }
-            
+
             // Gmail
-            if (stripos($line, 'X-Gm-') !== false || 
+            if (stripos($line, 'X-Gm-') !== false ||
                 stripos($line, 'ARC-Authentication-Results: i=1; mx.google.com') !== false ||
                 stripos($line, 'X-Google-') !== false) {
                 $detected['gmail'] = true;
                 $evidence['gmail'][] = $line;
             }
-            
+
             // Yahoo
-            if (stripos($line, 'X-YMail-') !== false || 
+            if (stripos($line, 'X-YMail-') !== false ||
                 stripos($line, 'X-Yahoo-') !== false ||
                 stripos($line, 'X-YahooFilteredBulk') !== false) {
                 $detected['yahoo'] = true;
                 $evidence['yahoo'][] = $line;
             }
-            
+
             // Postfix/Dovecot
             if (stripos($line, 'X-Postfix-') !== false || stripos($line, 'X-Dovecot-') !== false) {
                 $detected['postfix'] = true;
                 $evidence['postfix'][] = $line;
             }
-            
+
             // cPanel/WHM
             if (stripos($line, 'X-cPanel-') !== false || stripos($line, 'X-WHM-') !== false) {
                 $detected['cpanel'] = true;
                 $evidence['cpanel'][] = $line;
             }
-            
+
             // Mimecast
             if (stripos($line, 'X-Mimecast-') !== false) {
                 $detected['mimecast'] = true;
                 $evidence['mimecast'][] = $line;
             }
-            
+
             // Proofpoint
             if (stripos($line, 'X-Proofpoint-') !== false) {
                 $detected['proofpoint'] = true;
                 $evidence['proofpoint'][] = $line;
             }
-            
+
             // Symantec
             if (stripos($line, 'X-Symantec-') !== false) {
                 $detected['symantec'] = true;
                 $evidence['symantec'][] = $line;
             }
         }
-        
+
         // Return both detection results and evidence
         return [
             'detected' => $detected,
-            'evidence' => $evidence
+            'evidence' => $evidence,
         ];
     }
-    
+
     /**
      * Detect anti-spam from folders and email headers
      */
@@ -986,7 +992,7 @@ class EmailAccountController extends Controller
     {
         // D'abord essayer la détection par dossiers
         $folderDetection = $this->detectProviderFromFolders($folders);
-        
+
         // Ensuite analyser les en-têtes
         $headerDetection = [];
         foreach ($emails as $email) {
@@ -998,18 +1004,18 @@ class EmailAccountController extends Controller
                 }
             }
         }
-        
+
         // Combiner les résultats
         if ($folderDetection) {
             return $folderDetection;
         }
-        
+
         // Si pas de détection par dossiers, utiliser les en-têtes
-        if (!empty($headerDetection)) {
+        if (! empty($headerDetection)) {
             // Prendre le plus fréquent
             arsort($headerDetection);
             $mostFrequent = array_key_first($headerDetection);
-            
+
             return [
                 'provider' => $mostFrequent,
                 'confidence' => 'medium',
@@ -1017,10 +1023,10 @@ class EmailAccountController extends Controller
                 'header_evidence' => $headerDetection,
             ];
         }
-        
+
         return null;
     }
-    
+
     /**
      * Suggest folder mapping based on provider
      */
@@ -1028,7 +1034,7 @@ class EmailAccountController extends Controller
     {
         $folderNames = array_map('strtolower', $folders);
         $mapping = [];
-        
+
         // Configuration spécifique pour Gmail avec tous les dossiers par défaut
         if ($provider === 'gmail') {
             // Configuration par défaut identique à pgaliegue33@gmail.com
@@ -1036,45 +1042,45 @@ class EmailAccountController extends Controller
                 [
                     'folder_type' => 'inbox',
                     'folder_name' => 'INBOX',
-                    'display_name' => 'Boîte de réception'
+                    'display_name' => 'Boîte de réception',
                 ],
                 [
                     'folder_type' => 'spam',
                     'folder_name' => 'SPAM',
-                    'display_name' => 'Spam/Indésirables'
+                    'display_name' => 'Spam/Indésirables',
                 ],
                 [
                     'folder_type' => 'additional_inbox',
                     'folder_name' => 'INBOX (Promotions)',
-                    'display_name' => 'Promotions'
+                    'display_name' => 'Promotions',
                 ],
                 [
                     'folder_type' => 'additional_inbox',
                     'folder_name' => 'INBOX (Social)',
-                    'display_name' => 'Social'
+                    'display_name' => 'Social',
                 ],
                 [
                     'folder_type' => 'additional_inbox',
                     'folder_name' => 'INBOX (Updates)',
-                    'display_name' => 'Updates'
+                    'display_name' => 'Updates',
                 ],
                 [
                     'folder_type' => 'additional_inbox',
                     'folder_name' => 'INBOX (Forums)',
-                    'display_name' => 'Forums'
-                ]
+                    'display_name' => 'Forums',
+                ],
             ];
-            
+
             return $mapping;
         }
-        
+
         // Configuration par défaut pour les autres providers
         $defaultMapping = [
             'inbox' => 'INBOX',
             'spam' => null,
             'promotions' => null,
         ];
-        
+
         // Rechercher la boîte de réception
         foreach ($folders as $folder) {
             $lower = strtolower($folder);
@@ -1083,10 +1089,10 @@ class EmailAccountController extends Controller
                 break;
             }
         }
-        
+
         // Rechercher le dossier spam selon le provider
         switch ($provider) {
-                
+
             case 'outlook':
             case 'microsoft':
                 foreach ($folders as $folder) {
@@ -1097,7 +1103,7 @@ class EmailAccountController extends Controller
                     }
                 }
                 break;
-                
+
             case 'yahoo':
                 foreach ($folders as $folder) {
                     $lower = strtolower($folder);
@@ -1107,7 +1113,7 @@ class EmailAccountController extends Controller
                     }
                 }
                 break;
-                
+
             default:
                 // Recherche générique
                 foreach ($folders as $folder) {
@@ -1118,34 +1124,34 @@ class EmailAccountController extends Controller
                     }
                 }
         }
-        
+
         // Convertir en format array pour cohérence avec Gmail
         $finalMapping = [];
         if ($defaultMapping['inbox']) {
             $finalMapping[] = [
                 'folder_type' => 'inbox',
                 'folder_name' => $defaultMapping['inbox'],
-                'display_name' => 'Boîte de réception'
+                'display_name' => 'Boîte de réception',
             ];
         }
         if ($defaultMapping['spam']) {
             $finalMapping[] = [
                 'folder_type' => 'spam',
                 'folder_name' => $defaultMapping['spam'],
-                'display_name' => 'Spam/Indésirables'
+                'display_name' => 'Spam/Indésirables',
             ];
         }
         if ($defaultMapping['promotions']) {
             $finalMapping[] = [
                 'folder_type' => 'additional_inbox',
                 'folder_name' => $defaultMapping['promotions'],
-                'display_name' => 'Promotions'
+                'display_name' => 'Promotions',
             ];
         }
-        
+
         return $finalMapping;
     }
-    
+
     /**
      * Analyze emails from a specific folder via AJAX
      */
@@ -1154,56 +1160,56 @@ class EmailAccountController extends Controller
         $request->validate([
             'folder' => 'required|string',
         ]);
-        
+
         $folderName = $request->folder;
         $results = [
             'emails' => [],
             'detected_antispam' => [],
         ];
-        
+
         try {
             $emailService = EmailServiceFactory::make($emailAccount);
-            
+
             // Check if method exists
-            if (!method_exists($emailService, 'getEmailsFromFolder')) {
+            if (! method_exists($emailService, 'getEmailsFromFolder')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'Cette méthode n\'est pas encore implémentée pour ce type de compte.',
                 ], 200);
             }
-            
+
             // Get emails from the specified folder
             $emails = $emailService->getEmailsFromFolder($folderName, 3); // Get 3 emails
-            
+
             Log::info('Emails retrieved from folder', [
                 'folder' => $folderName,
                 'email_count' => count($emails),
-                'provider' => $emailAccount->provider
+                'provider' => $emailAccount->provider,
             ]);
-            
+
             foreach ($emails as $index => $email) {
                 Log::info('Processing email', [
                     'index' => $index,
                     'has_id' => isset($email['id']),
-                    'id' => $email['id'] ?? 'no-id'
+                    'id' => $email['id'] ?? 'no-id',
                 ]);
-                
+
                 if (isset($email['id'])) {
                     // Use headers directly from the email if available
                     $headers = $email['headers'] ?? null;
-                    
+
                     Log::info('Using headers from email', [
                         'id' => $email['id'],
-                        'has_headers' => !empty($headers),
-                        'headers_length' => strlen($headers ?? '')
+                        'has_headers' => ! empty($headers),
+                        'headers_length' => strlen($headers ?? ''),
                     ]);
-                    
+
                     // Process even if headers are empty
                     // Use HeaderAnalyzer for all active systems during detection phase
                     $analysisResult = HeaderAnalyzer::analyzeAll($headers ?: '');
                     $detectedSystems = $analysisResult['detected'];
                     $evidence = $analysisResult['evidence'];
-                    
+
                     // Ensure proper UTF-8 encoding for all string fields
                     $results['emails'][] = [
                         'subject' => mb_convert_encoding($email['subject'] ?? 'Sans sujet', 'UTF-8', 'UTF-8'),
@@ -1211,13 +1217,13 @@ class EmailAccountController extends Controller
                         'folder' => $email['folder'] ?? $folderName,
                         'headers' => mb_convert_encoding($headers ?: 'No headers available', 'UTF-8', 'UTF-8'),
                         'detected_antispam' => $detectedSystems,
-                        'evidence' => array_map(function($lines) {
-                            return array_map(function($line) {
+                        'evidence' => array_map(function ($lines) {
+                            return array_map(function ($line) {
                                 return mb_convert_encoding($line, 'UTF-8', 'UTF-8');
                             }, $lines);
                         }, $evidence),
                     ];
-                    
+
                     // Aggregate detected systems
                     foreach ($detectedSystems as $system => $detected) {
                         if ($detected) {
@@ -1226,39 +1232,39 @@ class EmailAccountController extends Controller
                     }
                 }
             }
-            
+
             // Determine the most likely anti-spam system
-            if (!empty($results['detected_antispam'])) {
+            if (! empty($results['detected_antispam'])) {
                 arsort($results['detected_antispam']);
                 $mostLikely = array_key_first($results['detected_antispam']);
                 $results['suggested_provider'] = $mostLikely;
             }
-            
+
             Log::info('Returning analysis results', [
                 'email_count' => count($results['emails']),
-                'detected_systems' => array_keys($results['detected_antispam'] ?? [])
+                'detected_systems' => array_keys($results['detected_antispam'] ?? []),
             ]);
-            
+
             return response()->json([
                 'success' => true,
                 'data' => $results,
             ]);
-            
+
         } catch (\Exception $e) {
             Log::error('Error analyzing folder', [
                 'account_id' => $emailAccount->id,
                 'folder' => $folderName,
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
-            
+
             return response()->json([
                 'success' => false,
                 'error' => $e->getMessage(),
             ], 200); // Toujours retourner 200
         }
     }
-    
+
     /**
      * Update password for email account
      */
@@ -1268,29 +1274,29 @@ class EmailAccountController extends Controller
             'password' => 'required|string|min:6',
             'imap_password' => 'nullable|string|min:6',
         ]);
-        
+
         try {
             $updateData = [
                 'password' => encrypt($request->password),
                 'connection_status' => 'unknown', // Reset connection status
                 'connection_error' => null,
             ];
-            
+
             // For generic IMAP, allow separate IMAP password
             if ($emailAccount->provider === 'imap' && $request->filled('imap_password')) {
                 $updateData['imap_password'] = encrypt($request->imap_password);
             }
-            
+
             $emailAccount->update($updateData);
-            
+
             return redirect()
                 ->route('admin.email-accounts.edit', $emailAccount)
                 ->with('success', 'Mot de passe mis à jour avec succès. Testez la connexion pour vérifier.');
-                
+
         } catch (\Exception $e) {
             return redirect()
                 ->route('admin.email-accounts.edit', $emailAccount)
-                ->with('error', 'Erreur lors de la mise à jour du mot de passe: ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la mise à jour du mot de passe: '.$e->getMessage());
         }
     }
 
@@ -1300,17 +1306,18 @@ class EmailAccountController extends Controller
     public function toggleStatus(EmailAccount $emailAccount)
     {
         try {
-            $emailAccount->is_active = !$emailAccount->is_active;
+            $emailAccount->is_active = ! $emailAccount->is_active;
             $emailAccount->save();
 
             $status = $emailAccount->is_active ? 'activé' : 'désactivé';
+
             return redirect()
                 ->route('admin.email-accounts.index')
                 ->with('success', "Le compte {$emailAccount->email} a été {$status} avec succès.");
         } catch (\Exception $e) {
             return redirect()
                 ->route('admin.email-accounts.index')
-                ->with('error', 'Erreur lors du changement de statut: ' . $e->getMessage());
+                ->with('error', 'Erreur lors du changement de statut: '.$e->getMessage());
         }
     }
 }

@@ -2,10 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\Test;
+use App\Observers\TestObserver;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Socialite\Contracts\Factory;
-use App\Providers\GmailSocialiteProvider;
-use Illuminate\Pagination\Paginator;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,23 +28,24 @@ class AppServiceProvider extends ServiceProvider
             // Check if request is already secure or comes through a proxy
             if (request()->header('X-Forwarded-Proto') === 'https' || request()->secure()) {
                 \URL::forceScheme('https');
-            } elseif (!request()->is('test') && !request()->is('test/*')) {
+            } elseif (! request()->is('test') && ! request()->is('test/*')) {
                 // Only force HTTPS for non-POST routes to avoid redirect loops
                 \URL::forceScheme('https');
             }
         }
 
         // Alerte Slack quand un test terminé place trop d'emails en spam
-        \App\Models\Test::observe(\App\Observers\TestObserver::class);
+        Test::observe(TestObserver::class);
 
         // Use Bootstrap 5 for pagination
         Paginator::useBootstrapFive();
 
         // Register custom Gmail Socialite driver
         $socialite = $this->app->make(Factory::class);
-        
+
         $socialite->extend('gmail', function ($app) use ($socialite) {
             $config = $app['config']['services.gmail'];
+
             return $socialite->buildProvider(GmailSocialiteProvider::class, $config);
         });
     }

@@ -19,6 +19,7 @@ class HubSpotLeadService
     private const BASE = 'https://api.hubapi.com/crm/v3/objects/contacts';
 
     private const CONSENT = 'Freely given consent from contact';
+
     private const LEGITIMATE_INTEREST = 'Legitimate interest – prospect/lead';
 
     private const READ = [
@@ -34,9 +35,9 @@ class HubSpotLeadService
     }
 
     /**
-     * @param array{spam_rate:int, score:?int} $stats
+     * @param  array{spam_rate:int, score:?int}  $stats
      * @return array{id:string, owner:?string, created:bool} Contact et nom
-     *         de son propriétaire, quand c'est l'un de ceux qu'on attribue
+     *                                                       de son propriétaire, quand c'est l'un de ceux qu'on attribue
      */
     public function syncSpamLead(Test $test, array $stats, bool $retried = false): array
     {
@@ -47,7 +48,7 @@ class HubSpotLeadService
         $owner = $this->ownerName($properties['hubspot_owner_id'] ?? $current['hubspot_owner_id'] ?? null);
 
         if ($existing) {
-            $this->client()->patch(self::BASE . '/' . $existing['id'], ['properties' => $properties])->throw();
+            $this->client()->patch(self::BASE.'/'.$existing['id'], ['properties' => $properties])->throw();
 
             return ['id' => (string) $existing['id'], 'owner' => $owner, 'created' => false];
         }
@@ -159,7 +160,7 @@ class HubSpotLeadService
     /** Recherche par email, à jour immédiatement contrairement à l'API search. */
     private function find(string $email): ?array
     {
-        $response = $this->client()->get(self::BASE . '/' . rawurlencode($email), [
+        $response = $this->client()->get(self::BASE.'/'.rawurlencode($email), [
             'idProperty' => 'email',
             'properties' => implode(',', self::READ),
         ]);

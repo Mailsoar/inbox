@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
 use App\Services\OAuthTokenService;
+use Illuminate\Console\Command;
 
 class RefreshOAuthTokens extends Command
 {
@@ -27,8 +27,8 @@ class RefreshOAuthTokens extends Command
     public function handle()
     {
         $this->info('Starting OAuth token refresh...');
-        
-        $tokenService = new OAuthTokenService();
+
+        $tokenService = new OAuthTokenService;
         $stats = $tokenService->refreshExpiringTokens();
 
         $this->info("Refreshed {$stats['refreshed']} tokens.");

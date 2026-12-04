@@ -20,7 +20,7 @@ return new class extends Migration
             $table->string('last_error')->nullable();
             $table->timestamp('hour_started_at');
             $table->timestamps();
-            
+
             $table->index(['email_account_id', 'hour_started_at']);
         });
 
@@ -33,7 +33,7 @@ return new class extends Migration
             $table->integer('check_count')->default(0);
             $table->timestamp('next_check_at');
             $table->timestamp('created_at');
-            
+
             $table->index(['email_account_id', 'next_check_at']);
             $table->index(['test_id', 'email_account_id']);
             $table->unique(['test_id', 'email_account_id']);

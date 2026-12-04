@@ -78,8 +78,8 @@ class TestResult extends Model
      */
     public function passedAuthentication(): bool
     {
-        return $this->spf_result === 'pass' 
-            && $this->dkim_result === 'pass' 
+        return $this->spf_result === 'pass'
+            && $this->dkim_result === 'pass'
             && $this->dmarc_result === 'pass';
     }
 
@@ -123,9 +123,15 @@ class TestResult extends Model
         $score = 0;
         $max = 3;
 
-        if ($this->spf_result === 'pass') $score++;
-        if ($this->dkim_result === 'pass') $score++;
-        if ($this->dmarc_result === 'pass') $score++;
+        if ($this->spf_result === 'pass') {
+            $score++;
+        }
+        if ($this->dkim_result === 'pass') {
+            $score++;
+        }
+        if ($this->dmarc_result === 'pass') {
+            $score++;
+        }
 
         return [
             'score' => $score,
@@ -140,8 +146,8 @@ class TestResult extends Model
      */
     public function hasAuthenticationIssues(): bool
     {
-        return $this->spf_result !== 'pass' || 
-               $this->dkim_result !== 'pass' || 
+        return $this->spf_result !== 'pass' ||
+               $this->dkim_result !== 'pass' ||
                $this->dmarc_result !== 'pass';
     }
 

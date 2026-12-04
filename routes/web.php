@@ -1,9 +1,22 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
+use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\AntispamSystemController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\EmailAccountController;
+use App\Http\Controllers\Admin\FilterRuleController;
+use App\Http\Controllers\Admin\LogsController;
+use App\Http\Controllers\Admin\NewsletterSubscriberController;
+use App\Http\Controllers\Admin\OAuthController;
+use App\Http\Controllers\Admin\ProviderController;
+use App\Http\Controllers\Admin\QueueStatusController;
+use App\Http\Controllers\Admin\TestAdminController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\TestController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
 // use App\Http\Controllers\Admin\DashboardController;
 // use App\Http\Controllers\Admin\EmailAccountController;
 // use App\Http\Controllers\Admin\TestAdminController;
@@ -31,7 +44,6 @@ Route::post('/test', [TestController::class, 'store'])->name('test.store');
 
 // Check rate limits
 Route::post('/test/check-limits', [TestController::class, 'checkLimits'])->name('test.check-limits');
-
 
 // Voir les instructions du test
 Route::get('/test/{unique_id}/instructions', [TestController::class, 'instructions'])->name('test.instructions');
@@ -65,14 +77,13 @@ Route::delete('/my-tests/devices/{device}', [TestController::class, 'removeTrust
 |--------------------------------------------------------------------------
 */
 
-
 /*
 |--------------------------------------------------------------------------
 | CSRF Token Refresh Route
 |--------------------------------------------------------------------------
 */
 
-Route::get('/refresh-csrf', function() {
+Route::get('/refresh-csrf', function () {
     return response()->json(['token' => csrf_token()]);
 });
 
@@ -99,13 +110,13 @@ Route::get('/admin/login', function (Request $request) {
 })->name('admin.login');
 
 Route::prefix('admin/auth')->group(function () {
-    Route::get('google', [App\Http\Controllers\Auth\GoogleAuthController::class, 'redirect'])->name('admin.auth.google');
-    Route::get('google/callback', [App\Http\Controllers\Auth\GoogleAuthController::class, 'callback'])->name('admin.auth.google.callback');
-    Route::post('logout', [App\Http\Controllers\Auth\GoogleAuthController::class, 'logout'])->name('admin.logout');
+    Route::get('google', [GoogleAuthController::class, 'redirect'])->name('admin.auth.google');
+    Route::get('google/callback', [GoogleAuthController::class, 'callback'])->name('admin.auth.google.callback');
+    Route::post('logout', [GoogleAuthController::class, 'logout'])->name('admin.logout');
 });
 
 // Route de compatibilité pour l'ancien callback Google
-Route::get('/auth/google/callback', [App\Http\Controllers\Auth\GoogleAuthController::class, 'callback']);
+Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback']);
 
 /*
 |--------------------------------------------------------------------------
@@ -115,19 +126,19 @@ Route::get('/auth/google/callback', [App\Http\Controllers\Auth\GoogleAuthControl
 
 // Gmail OAuth
 Route::prefix('oauth/gmail')->group(function () {
-    Route::get('connect', [App\Http\Controllers\Admin\OAuthController::class, 'redirectToGmail'])
+    Route::get('connect', [OAuthController::class, 'redirectToGmail'])
         ->name('oauth.gmail.connect')
         ->middleware('admin.auth');
-    Route::get('callback', [App\Http\Controllers\Admin\OAuthController::class, 'handleGmailCallback'])
+    Route::get('callback', [OAuthController::class, 'handleGmailCallback'])
         ->name('oauth.gmail.callback');
 });
 
 // Microsoft OAuth
 Route::prefix('oauth/microsoft')->group(function () {
-    Route::get('connect', [App\Http\Controllers\Admin\OAuthController::class, 'redirectToMicrosoft'])
+    Route::get('connect', [OAuthController::class, 'redirectToMicrosoft'])
         ->name('oauth.microsoft.connect')
         ->middleware('admin.auth');
-    Route::get('callback', [App\Http\Controllers\Admin\OAuthController::class, 'handleMicrosoftCallback'])
+    Route::get('callback', [OAuthController::class, 'handleMicrosoftCallback'])
         ->name('oauth.microsoft.callback');
 });
 
@@ -150,7 +161,7 @@ Route::prefix('oauth/microsoft')->group(function () {
 //     if (!app()->environment('local', 'staging')) {
 //         abort(404);
 //     }
-//     
+//
 //     $adminUser = App\Models\AdminUser::firstOrCreate(
 //         ['email' => urldecode($email)],
 //         [
@@ -158,9 +169,9 @@ Route::prefix('oauth/microsoft')->group(function () {
 //             'is_active' => true,
 //         ]
 //     );
-//     
+//
 //     Auth::guard('admin')->login($adminUser);
-//     
+//
 //     return redirect()->route('admin.dashboard');
 // });
 
@@ -172,160 +183,160 @@ Route::prefix('oauth/microsoft')->group(function () {
 
 Route::prefix('admin')->middleware('admin.auth')->group(function () {
     // Dashboard
-    Route::get('/', [App\Http\Controllers\Admin\DashboardController::class, 'index'])->name('admin.dashboard');
-    
+    Route::get('/', [DashboardController::class, 'index'])->name('admin.dashboard');
+
     // Admin Users Management (Super Admin only)
-    Route::get('users', [App\Http\Controllers\Admin\AdminUserController::class, 'index'])
+    Route::get('users', [AdminUserController::class, 'index'])
         ->name('admin.users.index');
-    Route::get('users/{admin}/edit', [App\Http\Controllers\Admin\AdminUserController::class, 'edit'])
+    Route::get('users/{admin}/edit', [AdminUserController::class, 'edit'])
         ->name('admin.users.edit');
-    Route::put('users/{admin}', [App\Http\Controllers\Admin\AdminUserController::class, 'update'])
+    Route::put('users/{admin}', [AdminUserController::class, 'update'])
         ->name('admin.users.update');
-    Route::post('users/{admin}/toggle-active', [App\Http\Controllers\Admin\AdminUserController::class, 'toggleActive'])
+    Route::post('users/{admin}/toggle-active', [AdminUserController::class, 'toggleActive'])
         ->name('admin.users.toggle-active');
-    
+
     // Email Accounts Management (Admin & Super Admin)
-    Route::resource('email-accounts', App\Http\Controllers\Admin\EmailAccountController::class)
+    Route::resource('email-accounts', EmailAccountController::class)
         ->names('admin.email-accounts')
         ->except(['show', 'destroy'])
         ->middleware('permission:manage_email_accounts');
-    
+
     // Delete email account (Super Admin only)
-    Route::delete('email-accounts/{emailAccount}', [App\Http\Controllers\Admin\EmailAccountController::class, 'destroy'])
+    Route::delete('email-accounts/{emailAccount}', [EmailAccountController::class, 'destroy'])
         ->name('admin.email-accounts.destroy')
         ->middleware('permission:delete_data');
-    
+
     // Test connection
-    Route::post('email-accounts/{emailAccount}/test', [App\Http\Controllers\Admin\EmailAccountController::class, 'testConnection'])
+    Route::post('email-accounts/{emailAccount}/test', [EmailAccountController::class, 'testConnection'])
         ->name('admin.email-accounts.test');
-    
+
     // MX Recommendation
-    Route::post('email-accounts/mx-recommendation', [App\Http\Controllers\Admin\EmailAccountController::class, 'getMxRecommendation'])
+    Route::post('email-accounts/mx-recommendation', [EmailAccountController::class, 'getMxRecommendation'])
         ->name('admin.email-accounts.mx-recommendation');
-    
+
     // Anti-spam configuration
-    Route::get('email-accounts/{emailAccount}/configure-antispam', [App\Http\Controllers\Admin\EmailAccountController::class, 'configureAntispam'])
+    Route::get('email-accounts/{emailAccount}/configure-antispam', [EmailAccountController::class, 'configureAntispam'])
         ->name('admin.email-accounts.configure-antispam');
-    Route::post('email-accounts/{emailAccount}/configure-antispam', [App\Http\Controllers\Admin\EmailAccountController::class, 'saveAntispamConfig'])
+    Route::post('email-accounts/{emailAccount}/configure-antispam', [EmailAccountController::class, 'saveAntispamConfig'])
         ->name('admin.email-accounts.save-antispam');
-    Route::post('email-accounts/{emailAccount}/analyze-folder', [App\Http\Controllers\Admin\EmailAccountController::class, 'analyzeFolder'])
+    Route::post('email-accounts/{emailAccount}/analyze-folder', [EmailAccountController::class, 'analyzeFolder'])
         ->name('admin.email-accounts.analyze-folder');
-    
+
     // Password update
-    Route::patch('email-accounts/{emailAccount}/update-password', [App\Http\Controllers\Admin\EmailAccountController::class, 'updatePassword'])
+    Route::patch('email-accounts/{emailAccount}/update-password', [EmailAccountController::class, 'updatePassword'])
         ->name('admin.email-accounts.update-password');
-    
+
     // Toggle account status
-    Route::patch('email-accounts/{emailAccount}/toggle-status', [App\Http\Controllers\Admin\EmailAccountController::class, 'toggleStatus'])
+    Route::patch('email-accounts/{emailAccount}/toggle-status', [EmailAccountController::class, 'toggleStatus'])
         ->name('admin.email-accounts.toggle-status');
-    
+
     // OAuth routes with account ID
-    Route::get('email-accounts/oauth/{provider}', function($provider, Request $request) {
+    Route::get('email-accounts/oauth/{provider}', function ($provider, Request $request) {
         $accountId = $request->get('account_id');
         session(['oauth_account_id' => $accountId]);
-        
+
         // Redirect to the appropriate OAuth route
         if ($provider === 'gmail') {
             return redirect()->route('oauth.gmail');
         } elseif ($provider === 'outlook' || $provider === 'microsoft') {
             return redirect()->route('oauth.microsoft');
         }
-        
+
         return redirect()->route('admin.email-accounts.index')
             ->with('error', 'Provider OAuth non supporté');
     })->name('admin.email-accounts.oauth');
-    
+
     // Antispam Systems Management
-    Route::resource('antispam-systems', App\Http\Controllers\Admin\AntispamSystemController::class)
+    Route::resource('antispam-systems', AntispamSystemController::class)
         ->names('admin.antispam-systems');
-    Route::post('antispam-systems/test-patterns', [App\Http\Controllers\Admin\AntispamSystemController::class, 'testPatterns'])
+    Route::post('antispam-systems/test-patterns', [AntispamSystemController::class, 'testPatterns'])
         ->name('admin.antispam-systems.test-patterns');
-    
+
     // Unified Providers Management (Admin & Super Admin only)
-    Route::resource('providers', App\Http\Controllers\Admin\ProviderController::class)
+    Route::resource('providers', ProviderController::class)
         ->names('admin.providers')
         ->except(['destroy'])
         ->middleware('permission:manage_providers');
-    Route::delete('providers/{provider}', [App\Http\Controllers\Admin\ProviderController::class, 'destroy'])
+    Route::delete('providers/{provider}', [ProviderController::class, 'destroy'])
         ->name('admin.providers.destroy')
         ->middleware('permission:delete_data');
-    Route::post('providers/{provider}/test', [App\Http\Controllers\Admin\ProviderController::class, 'test'])
+    Route::post('providers/{provider}/test', [ProviderController::class, 'test'])
         ->name('admin.providers.test')
         ->middleware('permission:manage_providers');
-    
+
     // Routes de compatibilité (redirection vers les nouvelles routes)
-    Route::get('imap-providers', function() {
+    Route::get('imap-providers', function () {
         return redirect()->route('admin.providers.index');
     });
-    Route::get('email-providers', function() {
+    Route::get('email-providers', function () {
         return redirect()->route('admin.providers.index');
     });
-    
+
     // Tests Management
-    Route::get('tests', [App\Http\Controllers\Admin\TestAdminController::class, 'index'])
+    Route::get('tests', [TestAdminController::class, 'index'])
         ->name('admin.tests.index')
         ->middleware('permission:view_all');
-    Route::get('tests/{test}', [App\Http\Controllers\Admin\TestAdminController::class, 'show'])
+    Route::get('tests/{test}', [TestAdminController::class, 'show'])
         ->name('admin.tests.show')
         ->middleware('permission:view_all');
-    Route::delete('tests/{test}', [App\Http\Controllers\Admin\TestAdminController::class, 'destroy'])
+    Route::delete('tests/{test}', [TestAdminController::class, 'destroy'])
         ->name('admin.tests.destroy')
         ->middleware('permission:delete_data');
-    Route::patch('tests/{test}/force-recheck', [App\Http\Controllers\Admin\TestAdminController::class, 'forceRecheck'])
+    Route::patch('tests/{test}/force-recheck', [TestAdminController::class, 'forceRecheck'])
         ->name('admin.tests.force-recheck')
         ->middleware('permission:manage_tests');
-    Route::patch('tests/{test}/cancel', [App\Http\Controllers\Admin\TestAdminController::class, 'cancel'])
+    Route::patch('tests/{test}/cancel', [TestAdminController::class, 'cancel'])
         ->name('admin.tests.cancel')
         ->middleware('permission:manage_tests');
-    
+
     // Inscrits aux communications marketing
-    Route::get('newsletter', [App\Http\Controllers\Admin\NewsletterSubscriberController::class, 'index'])
+    Route::get('newsletter', [NewsletterSubscriberController::class, 'index'])
         ->name('admin.newsletter.index')
         ->middleware('permission:view_all');
-    Route::get('newsletter/export', [App\Http\Controllers\Admin\NewsletterSubscriberController::class, 'export'])
+    Route::get('newsletter/export', [NewsletterSubscriberController::class, 'export'])
         ->name('admin.newsletter.export')
         ->middleware('permission:view_all');
-    
+
     // Queue Management (Admin & Super Admin only)
-    Route::get('queue', [App\Http\Controllers\Admin\QueueStatusController::class, 'index'])
+    Route::get('queue', [QueueStatusController::class, 'index'])
         ->name('admin.queue.index')
         ->middleware('permission:view_logs');
-    Route::post('queue/process', [App\Http\Controllers\Admin\QueueStatusController::class, 'process'])
+    Route::post('queue/process', [QueueStatusController::class, 'process'])
         ->name('admin.queue.process')
         ->middleware('permission:run_commands');
-    Route::post('queue/retry/{id}', [App\Http\Controllers\Admin\QueueStatusController::class, 'retry'])
+    Route::post('queue/retry/{id}', [QueueStatusController::class, 'retry'])
         ->name('admin.queue.retry')
         ->middleware('permission:manage_tests');
-    Route::delete('queue/cancel/{id}', [App\Http\Controllers\Admin\QueueStatusController::class, 'cancel'])
+    Route::delete('queue/cancel/{id}', [QueueStatusController::class, 'cancel'])
         ->name('admin.queue.cancel')
         ->middleware('permission:manage_tests');
-    Route::delete('queue/failed/{id}', [App\Http\Controllers\Admin\QueueStatusController::class, 'deleteFailed'])
+    Route::delete('queue/failed/{id}', [QueueStatusController::class, 'deleteFailed'])
         ->name('admin.queue.delete-failed')
         ->middleware('permission:delete_data');
-    Route::delete('queue/clear/{queue}', [App\Http\Controllers\Admin\QueueStatusController::class, 'clearQueue'])
+    Route::delete('queue/clear/{queue}', [QueueStatusController::class, 'clearQueue'])
         ->name('admin.queue.clear')
         ->middleware('permission:delete_data');
-    Route::delete('queue/clear-failed', [App\Http\Controllers\Admin\QueueStatusController::class, 'clearFailed'])
+    Route::delete('queue/clear-failed', [QueueStatusController::class, 'clearFailed'])
         ->name('admin.queue.clear-failed')
         ->middleware('permission:delete_data');
-    
+
     // Filter Rules Management
-    Route::resource('filter-rules', App\Http\Controllers\Admin\FilterRuleController::class)
+    Route::resource('filter-rules', FilterRuleController::class)
         ->names('admin.filter-rules');
-    Route::patch('filter-rules/{filterRule}/toggle', [App\Http\Controllers\Admin\FilterRuleController::class, 'toggle'])
+    Route::patch('filter-rules/{filterRule}/toggle', [FilterRuleController::class, 'toggle'])
         ->name('admin.filter-rules.toggle');
-    Route::post('filter-rules/test', [App\Http\Controllers\Admin\FilterRuleController::class, 'test'])
+    Route::post('filter-rules/test', [FilterRuleController::class, 'test'])
         ->name('admin.filter-rules.test');
-    
+
     // Email details
-    Route::get('emails/{receivedEmail}', [App\Http\Controllers\Admin\TestAdminController::class, 'emailDetail'])
+    Route::get('emails/{receivedEmail}', [TestAdminController::class, 'emailDetail'])
         ->name('admin.emails.show');
-    
+
     // System Logs (Admin & Super Admin only)
-    Route::get('logs', [App\Http\Controllers\Admin\LogsController::class, 'index'])
+    Route::get('logs', [LogsController::class, 'index'])
         ->name('admin.logs.index')
         ->middleware('permission:view_logs');
-    Route::post('logs/clear', [App\Http\Controllers\Admin\LogsController::class, 'clear'])
+    Route::post('logs/clear', [LogsController::class, 'clear'])
         ->name('admin.logs.clear')
         ->middleware('permission:system_config');
 });

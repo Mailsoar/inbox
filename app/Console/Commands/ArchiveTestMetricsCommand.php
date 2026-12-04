@@ -2,11 +2,11 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use App\Models\Test;
 use App\Models\TestResult;
 use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class ArchiveTestMetricsCommand extends Command
 {
@@ -20,7 +20,7 @@ class ArchiveTestMetricsCommand extends Command
     {
         $dateString = $this->option('date');
         $force = $this->option('force');
-        
+
         // Déterminer la date à archiver
         if ($dateString) {
             $date = Carbon::parse($dateString)->startOfDay();
@@ -28,28 +28,29 @@ class ArchiveTestMetricsCommand extends Command
             // Par défaut, archiver les métriques d'hier
             $date = Carbon::yesterday()->startOfDay();
         }
-        
+
         $endDate = $date->copy()->endOfDay();
-        
-        $this->info("===========================================");
-        $this->info("📊 Archivage des métriques de tests");
-        $this->info("===========================================");
+
+        $this->info('===========================================');
+        $this->info('📊 Archivage des métriques de tests');
+        $this->info('===========================================');
         $this->info("Date: {$date->format('Y-m-d')}");
-        $this->info("");
-        
+        $this->info('');
+
         // Vérifier si des métriques existent déjà pour cette date
         $existingMetrics = DB::table('test_metrics_history')
             ->where('metric_date', $date->format('Y-m-d'))
             ->first();
-            
-        if ($existingMetrics && !$force) {
-            $this->warn("⚠️ Des métriques existent déjà pour cette date. Utilisez --force pour écraser.");
+
+        if ($existingMetrics && ! $force) {
+            $this->warn('⚠️ Des métriques existent déjà pour cette date. Utilisez --force pour écraser.');
+
             return 1;
         }
-        
+
         // Collecter les métriques
-        $this->info("Collecte des métriques...");
-        
+        $this->info('Collecte des métriques...');
+
         // Tests par statut
         $testStats = Test::whereBetween('created_at', [$date, $endDate])
             ->selectRaw("
@@ -60,23 +61,23 @@ class ArchiveTestMetricsCommand extends Command
                 SUM(CASE WHEN status = 'timeout' THEN 1 ELSE 0 END) as timeout
             ")
             ->first();
-        
+
         // Emails et placements
-        $emailStats = TestResult::whereHas('test', function($query) use ($date, $endDate) {
-                $query->whereBetween('created_at', [$date, $endDate]);
-            })
+        $emailStats = TestResult::whereHas('test', function ($query) use ($date, $endDate) {
+            $query->whereBetween('created_at', [$date, $endDate]);
+        })
             ->selectRaw("
                 COUNT(*) as total_emails,
                 SUM(CASE WHEN placement = 'inbox' THEN 1 ELSE 0 END) as inbox_count,
                 SUM(CASE WHEN placement = 'spam' THEN 1 ELSE 0 END) as spam_count
             ")
             ->first();
-        
+
         // Visiteurs uniques
         $uniqueVisitors = Test::whereBetween('created_at', [$date, $endDate])
             ->distinct('visitor_email')
             ->count('visitor_email');
-        
+
         // Stats par provider
         $providerStats = DB::table('tests')
             ->join('test_email_accounts', 'tests.id', '=', 'test_email_accounts.test_id')
@@ -89,7 +90,7 @@ class ArchiveTestMetricsCommand extends Command
             ')
             ->groupBy('email_accounts.provider')
             ->get();
-        
+
         // Stats par audience
         $audienceStats = Test::whereBetween('created_at', [$date, $endDate])
             ->selectRaw('
@@ -98,7 +99,7 @@ class ArchiveTestMetricsCommand extends Command
             ')
             ->groupBy('audience_type')
             ->get();
-        
+
         // Distribution horaire
         $hourlyDistribution = Test::whereBetween('created_at', [$date, $endDate])
             ->selectRaw('
@@ -107,7 +108,7 @@ class ArchiveTestMetricsCommand extends Command
             ')
             ->groupBy(DB::raw('EXTRACT(HOUR FROM created_at)'))
             ->get();
-        
+
         // Calculer les taux
         $totalTests = $testStats->total ?? 0;
         $completedTests = $testStats->completed ?? 0;
@@ -115,12 +116,12 @@ class ArchiveTestMetricsCommand extends Command
         $totalEmails = $emailStats->total_emails ?? 0;
         $inboxCount = $emailStats->inbox_count ?? 0;
         $spamCount = $emailStats->spam_count ?? 0;
-        
+
         $completionRate = $totalTests > 0 ? round(($completedTests / $totalTests) * 100, 2) : 0;
         $timeoutRate = $totalTests > 0 ? round(($timeoutTests / $totalTests) * 100, 2) : 0;
         $inboxRate = $totalEmails > 0 ? round(($inboxCount / $totalEmails) * 100, 2) : 0;
         $spamRate = $totalEmails > 0 ? round(($spamCount / $totalEmails) * 100, 2) : 0;
-        
+
         // Préparer les données pour l'insertion
         $metricsData = [
             'metric_date' => $date->format('Y-m-d'),
@@ -143,10 +144,10 @@ class ArchiveTestMetricsCommand extends Command
             'created_at' => now(),
             'updated_at' => now(),
         ];
-        
+
         // Afficher le résumé
-        $this->info("");
-        $this->info("📈 Résumé des métriques:");
+        $this->info('');
+        $this->info('📈 Résumé des métriques:');
         $this->line("  - Tests totaux: {$totalTests}");
         $this->line("  - Tests complétés: {$completedTests} ({$completionRate}%)");
         $this->line("  - Tests timeout: {$timeoutTests} ({$timeoutRate}%)");
@@ -154,20 +155,20 @@ class ArchiveTestMetricsCommand extends Command
         $this->line("  - Inbox: {$inboxCount} ({$inboxRate}%)");
         $this->line("  - Spam: {$spamCount} ({$spamRate}%)");
         $this->line("  - Visiteurs uniques: {$uniqueVisitors}");
-        
+
         // Enregistrer dans la base de données
         if ($existingMetrics) {
             DB::table('test_metrics_history')
                 ->where('metric_date', $date->format('Y-m-d'))
                 ->update($metricsData);
-            $this->info("");
-            $this->info("✅ Métriques mises à jour avec succès!");
+            $this->info('');
+            $this->info('✅ Métriques mises à jour avec succès!');
         } else {
             DB::table('test_metrics_history')->insert($metricsData);
-            $this->info("");
-            $this->info("✅ Métriques archivées avec succès!");
+            $this->info('');
+            $this->info('✅ Métriques archivées avec succès!');
         }
-        
+
         return 0;
     }
 }

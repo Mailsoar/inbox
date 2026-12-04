@@ -22,7 +22,7 @@ class TestJob implements ShouldQueue
 
     public function handle()
     {
-        Log::info('[TestJob] Processing: ' . $this->message);
+        Log::info('[TestJob] Processing: '.$this->message);
         echo "TestJob executed: {$this->message}\n";
     }
 }

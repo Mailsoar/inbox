@@ -8,12 +8,13 @@ use App\Services\OAuthTokenService;
 abstract class BaseEmailService implements EmailServiceInterface
 {
     protected EmailAccount $account;
+
     protected ?OAuthTokenService $tokenService = null;
 
     public function __construct(EmailAccount $account)
     {
         $this->account = $account;
-        $this->tokenService = new OAuthTokenService();
+        $this->tokenService = new OAuthTokenService;
     }
 
     /**
@@ -39,7 +40,7 @@ abstract class BaseEmailService implements EmailServiceInterface
      */
     protected function getAccessToken(): ?string
     {
-        if (!$this->account->oauth_token) {
+        if (! $this->account->oauth_token) {
             return null;
         }
 
@@ -55,7 +56,7 @@ abstract class BaseEmailService implements EmailServiceInterface
      */
     protected function getPassword(): ?string
     {
-        if (!$this->account->password) {
+        if (! $this->account->password) {
             return null;
         }
 
@@ -65,7 +66,7 @@ abstract class BaseEmailService implements EmailServiceInterface
             return null;
         }
     }
-    
+
     /**
      * Default implementation for getRecentEmails
      */
@@ -74,7 +75,7 @@ abstract class BaseEmailService implements EmailServiceInterface
         // Default implementation - should be overridden by child classes
         return [];
     }
-    
+
     /**
      * Default implementation for getEmailsFromFolder
      */

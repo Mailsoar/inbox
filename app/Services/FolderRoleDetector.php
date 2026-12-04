@@ -27,8 +27,8 @@ class FolderRoleDetector
     ];
 
     /**
-     * @param array<string, array{delimiter?: string, flags?: array}> $list
-     *        Résultat brut d'un LIST IMAP : [chemin => ['delimiter' => '/', 'flags' => [...]]]
+     * @param  array<string, array{delimiter?: string, flags?: array}>  $list
+     *                                                                         Résultat brut d'un LIST IMAP : [chemin => ['delimiter' => '/', 'flags' => [...]]]
      * @return array{inbox: ?string, spam: ?string}
      */
     public static function detect(array $list): array
@@ -90,7 +90,7 @@ class FolderRoleDetector
     public static function detectForAccount(EmailAccount $account): ?array
     {
         $service = EmailServiceFactory::make($account);
-        if (!method_exists($service, 'listFoldersWithFlags')) {
+        if (! method_exists($service, 'listFoldersWithFlags')) {
             return null;
         }
 
@@ -117,14 +117,16 @@ class FolderRoleDetector
                 'account_id' => $account->id,
                 'error' => $e->getMessage(),
             ]);
+
             return false;
         }
 
-        if (!$roles || !$roles['spam']) {
+        if (! $roles || ! $roles['spam']) {
             Log::info('Folder auto-detection: spam folder not found', [
                 'account_id' => $account->id,
                 'roles' => $roles,
             ]);
+
             return false;
         }
 
@@ -161,10 +163,11 @@ class FolderRoleDetector
     /** Les noms de dossiers IMAP sont encodés en UTF-7 modifié. */
     private static function decode(string $name): string
     {
-        if (!str_contains($name, '&')) {
+        if (! str_contains($name, '&')) {
             return $name;
         }
         $decoded = @mb_convert_encoding($name, 'UTF-8', 'UTF7-IMAP');
+
         return $decoded !== false && $decoded !== '' ? $decoded : $name;
     }
 }

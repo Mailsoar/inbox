@@ -17,8 +17,7 @@ class SpamAlertService
     public function __construct(
         private ComplianceScoreService $compliance,
         private HubSpotLeadService $hubspot,
-    ) {
-    }
+    ) {}
 
     /**
      * Envoie l'alerte si le test la justifie, et renvoie l'issue sous forme
@@ -105,8 +104,8 @@ class SpamAlertService
      * il est signalé dans le message pour une saisie manuelle.
      *
      * @return array{id:string, owner:?string, created:?bool}|false|null
-     *         Contact synchronisé, false en cas d'échec, null si HubSpot
-     *         n'est pas configuré
+     *                                                                   Contact synchronisé, false en cas d'échec, null si HubSpot
+     *                                                                   n'est pas configuré
      */
     private function syncHubSpot(Test $test, float $rate, array $analysis): array|false|null
     {
@@ -156,7 +155,7 @@ class SpamAlertService
 
         foreach ($domains as $domain) {
             foreach ($excluded as $ex) {
-                if ($domain === $ex || str_ends_with($domain, '.' . $ex)) {
+                if ($domain === $ex || str_ends_with($domain, '.'.$ex)) {
                     return true;
                 }
             }
@@ -177,7 +176,7 @@ class SpamAlertService
             ->whereNotNull('spam_alert_slack_ts')
             ->where('spam_alert_sent_at', '>=', now()->subDays((int) config('mailsoar.spam_alert.thread_days')))
             ->where(fn ($q) => $q->where('sending_domain', $domain)
-                ->orWhere('visitor_email', 'like', '%@' . $domain))
+                ->orWhere('visitor_email', 'like', '%@'.$domain))
             ->latest('spam_alert_sent_at')
             ->value('spam_alert_slack_ts');
     }
@@ -196,7 +195,7 @@ class SpamAlertService
             ->throw();
 
         if (! $response->json('ok')) {
-            throw new RuntimeException('Slack chat.postMessage: ' . $response->json('error', 'unknown_error'));
+            throw new RuntimeException('Slack chat.postMessage: '.$response->json('error', 'unknown_error'));
         }
 
         return (string) $response->json('ts');
@@ -220,7 +219,7 @@ class SpamAlertService
             : "🚨 {$pct}% in spam — {$domain}";
 
         $placement = "*{$spam} spam* / {$received} received (out of {$total} inboxes)\n"
-            . "{$inbox} inbox · {$other} other tabs · {$missing} never arrived";
+            ."{$inbox} inbox · {$other} other tabs · {$missing} never arrived";
 
         $score = $analysis['score'] !== null
             ? "{$analysis['score']}/100 ({$analysis['grade']})"
@@ -228,7 +227,7 @@ class SpamAlertService
 
         $icons = ['pass' => '✅', 'partial' => '⚠️', 'fail' => '❌', 'none' => '➖'];
         $auth = collect(['spf' => 'SPF', 'dkim' => 'DKIM', 'dmarc' => 'DMARC'])
-            ->map(fn ($label, $key) => $label . ' ' . ($icons[$analysis['checks'][$key]['status'] ?? 'none'] ?? '➖'))
+            ->map(fn ($label, $key) => $label.' '.($icons[$analysis['checks'][$key]['status'] ?? 'none'] ?? '➖'))
             ->implode('  ');
 
         if (($test->domain_analysis['dmarc']['policy'] ?? null) === 'none') {
@@ -237,7 +236,7 @@ class SpamAlertService
 
         $providers = collect($analysis['providers'])
             ->map(function ($p) {
-                $label = ucfirst($p['provider']) . ' (' . strtoupper($p['audience']) . ')';
+                $label = ucfirst($p['provider']).' ('.strtoupper($p['audience']).')';
                 $missing = $p['total'] - $p['received'];
                 $parts = array_filter([
                     $p['spam'] ? "*{$p['spam']} spam*" : null,
@@ -246,7 +245,7 @@ class SpamAlertService
                     $missing ? "{$missing} missing" : null,
                 ]);
 
-                return "• {$label}: " . implode(' · ', $parts) . " / {$p['total']}";
+                return "• {$label}: ".implode(' · ', $parts)." / {$p['total']}";
             })
             ->take(20)
             ->implode("\n");
@@ -257,7 +256,7 @@ class SpamAlertService
         $crmNote = match (true) {
             $crm === false => '⚠️ HubSpot sync failed: add the lead manually',
             ! is_array($crm) => null,
-            $crm['created'] === true => 'HubSpot: new lead assigned to ' . ($crm['owner'] ?? 'its owner'),
+            $crm['created'] === true => 'HubSpot: new lead assigned to '.($crm['owner'] ?? 'its owner'),
             $crm['owner'] !== null => "HubSpot: existing contact, owned by {$crm['owner']}",
             default => 'HubSpot: existing contact updated',
         };
@@ -276,18 +275,18 @@ class SpamAlertService
             'blocks' => [
                 ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => mb_substr($title, 0, 150)]],
                 ['type' => 'section', 'fields' => [
-                    ['type' => 'mrkdwn', 'text' => "*Email*\n" . $this->escape($test->visitor_email)],
-                    ['type' => 'mrkdwn', 'text' => "*Sending domain*\n" . $this->escape($test->sending_domain ?: '—')],
+                    ['type' => 'mrkdwn', 'text' => "*Email*\n".$this->escape($test->visitor_email)],
+                    ['type' => 'mrkdwn', 'text' => "*Sending domain*\n".$this->escape($test->sending_domain ?: '—')],
                     ['type' => 'mrkdwn', 'text' => "*Placement*\n{$placement}"],
                     ['type' => 'mrkdwn', 'text' => "*Score*\n{$score}"],
                     ['type' => 'mrkdwn', 'text' => "*Authentication*\n{$auth}"],
-                    ['type' => 'mrkdwn', 'text' => "*Marketing consent*\n" . ($test->marketing_consent ? 'Yes' : 'No')],
+                    ['type' => 'mrkdwn', 'text' => "*Marketing consent*\n".($test->marketing_consent ? 'Yes' : 'No')],
                     ['type' => 'mrkdwn', 'text' => "*Language*\n{$language}"],
                 ]],
-                ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*By provider*\n" . ($providers ?: '—')]],
+                ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => "*By provider*\n".($providers ?: '—')]],
                 ['type' => 'context', 'elements' => [
-                    ['type' => 'mrkdwn', 'text' => "Test {$test->unique_id} · {$status} · started " . $test->created_at->locale('en')->diffForHumans()
-                        . ($crmNote ? " · {$crmNote}" : '')],
+                    ['type' => 'mrkdwn', 'text' => "Test {$test->unique_id} · {$status} · started ".$test->created_at->locale('en')->diffForHumans()
+                        .($crmNote ? " · {$crmNote}" : '')],
                 ]],
                 ['type' => 'actions', 'elements' => $buttons],
             ],

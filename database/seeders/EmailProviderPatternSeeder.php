@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\EmailProviderPattern;
 use App\Models\EmailProvider;
+use App\Models\EmailProviderPattern;
+use Illuminate\Database\Seeder;
 
 class EmailProviderPatternSeeder extends Seeder
 {
@@ -15,14 +15,14 @@ class EmailProviderPatternSeeder extends Seeder
             ['provider_id' => 1, 'pattern' => 'gmail.com', 'pattern_type' => 'domain'],
             ['provider_id' => 1, 'pattern' => 'googlemail.com', 'pattern_type' => 'domain'],
             ['provider_id' => 1, 'pattern' => 'google.com', 'pattern_type' => 'mx'],
-            
+
             // Outlook patterns (provider_id = 2)
             ['provider_id' => 2, 'pattern' => 'outlook.com', 'pattern_type' => 'domain'],
             ['provider_id' => 2, 'pattern' => 'hotmail.com', 'pattern_type' => 'domain'],
             ['provider_id' => 2, 'pattern' => 'live.com', 'pattern_type' => 'domain'],
             ['provider_id' => 2, 'pattern' => 'msn.com', 'pattern_type' => 'domain'],
             ['provider_id' => 2, 'pattern' => 'outlook.com', 'pattern_type' => 'mx'],
-            
+
             // Yahoo patterns (provider_id = 3)
             ['provider_id' => 3, 'pattern' => 'yahoo.com', 'pattern_type' => 'domain'],
             ['provider_id' => 3, 'pattern' => 'yahoo.fr', 'pattern_type' => 'domain'],
@@ -39,7 +39,7 @@ class EmailProviderPatternSeeder extends Seeder
                     [
                         'provider_id' => $pattern['provider_id'],
                         'pattern' => $pattern['pattern'],
-                        'pattern_type' => $pattern['pattern_type']
+                        'pattern_type' => $pattern['pattern_type'],
                     ],
                     $pattern
                 );

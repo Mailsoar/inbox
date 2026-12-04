@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\EmailProvider;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Webklex\PHPIMAP\ClientManager;
+use Webklex\PHPIMAP\Exceptions\AuthFailedException;
+use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
 
 class ImapProviderController extends Controller
 {
@@ -16,10 +19,10 @@ class ImapProviderController extends Controller
 
         // Filtres
         if ($request->filled('search')) {
-            $query->where(function($q) use ($request) {
-                $q->where('display_name', 'like', '%' . $request->search . '%')
-                  ->orWhere('name', 'like', '%' . $request->search . '%')
-                  ->orWhere('imap_host', 'like', '%' . $request->search . '%');
+            $query->where(function ($q) use ($request) {
+                $q->where('display_name', 'like', '%'.$request->search.'%')
+                    ->orWhere('name', 'like', '%'.$request->search.'%')
+                    ->orWhere('imap_host', 'like', '%'.$request->search.'%');
             });
         }
 
@@ -93,13 +96,13 @@ class ImapProviderController extends Controller
         } catch (\Exception $e) {
             Log::error('Error creating IMAP provider', [
                 'error' => $e->getMessage(),
-                'data' => $data
+                'data' => $data,
             ]);
 
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Erreur lors de la création : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la création : '.$e->getMessage());
         }
     }
 
@@ -126,7 +129,7 @@ class ImapProviderController extends Controller
     public function update(Request $request, EmailProvider $imapProvider)
     {
         $request->validate([
-            'name' => 'required|string|max:50|unique:imap_providers,name,' . $imapProvider->id,
+            'name' => 'required|string|max:50|unique:imap_providers,name,'.$imapProvider->id,
             'display_name' => 'required|string|max:100',
             'description' => 'nullable|string',
             'imap_host' => 'required|string|max:255',
@@ -167,13 +170,13 @@ class ImapProviderController extends Controller
             Log::error('Error updating IMAP provider', [
                 'error' => $e->getMessage(),
                 'provider_id' => $imapProvider->id,
-                'data' => $data
+                'data' => $data,
             ]);
 
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Erreur lors de la mise à jour : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la mise à jour : '.$e->getMessage());
         }
     }
 
@@ -209,7 +212,7 @@ class ImapProviderController extends Controller
 
             return redirect()
                 ->route('admin.imap-providers.index')
-                ->with('error', 'Erreur lors de la suppression : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la suppression : '.$e->getMessage());
         }
     }
 
@@ -226,7 +229,7 @@ class ImapProviderController extends Controller
         try {
             // Get IMAP configuration from provider
             $config = $imapProvider->getImapConfig();
-            
+
             if (empty($config['host'])) {
                 throw new \Exception('Host IMAP non configuré');
             }
@@ -240,20 +243,20 @@ class ImapProviderController extends Controller
                 'username' => $request->test_email,
                 'password' => $request->test_password,
                 'protocol' => 'imap',
-                'authentication' => 'NORMAL'
+                'authentication' => 'NORMAL',
             ];
 
             // Test real IMAP connection
-            $cm = new \Webklex\PHPIMAP\ClientManager();
+            $cm = new ClientManager;
             $client = $cm->make($clientConfig);
-            
+
             // Try to connect
             $client->connect();
-            
+
             // If connection successful, get folder count
             $folders = $client->getFolders();
             $folderCount = count($folders);
-            
+
             // Get folder names
             $folderNames = [];
             foreach ($folders as $folder) {
@@ -263,14 +266,14 @@ class ImapProviderController extends Controller
                     try {
                         $children = $folder->getChildren();
                         foreach ($children as $child) {
-                            $folderNames[] = $folder->name . '/' . $child->name;
+                            $folderNames[] = $folder->name.'/'.$child->name;
                         }
                     } catch (\Exception $e) {
                         // Skip if can't get children
                     }
                 }
             }
-            
+
             // Disconnect
             $client->disconnect();
 
@@ -282,30 +285,30 @@ class ImapProviderController extends Controller
                     'folders' => array_slice($folderNames, 0, 10), // Show max 10 folders
                     'host' => $config['host'],
                     'port' => $config['port'],
-                    'encryption' => $config['encryption']
-                ]
+                    'encryption' => $config['encryption'],
+                ],
             ]);
 
-        } catch (\Webklex\PHPIMAP\Exceptions\AuthFailedException $e) {
+        } catch (AuthFailedException $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Échec de l\'authentification. Vérifiez l\'email et le mot de passe.'
+                'message' => 'Échec de l\'authentification. Vérifiez l\'email et le mot de passe.',
             ]);
-        } catch (\Webklex\PHPIMAP\Exceptions\ConnectionFailedException $e) {
+        } catch (ConnectionFailedException $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Impossible de se connecter au serveur IMAP. Vérifiez l\'hôte et le port.'
+                'message' => 'Impossible de se connecter au serveur IMAP. Vérifiez l\'hôte et le port.',
             ]);
         } catch (\Exception $e) {
             Log::error('IMAP provider test failed', [
                 'provider_id' => $imapProvider->id,
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur : ' . $e->getMessage()
+                'message' => 'Erreur : '.$e->getMessage(),
             ]);
         }
     }
@@ -316,6 +319,7 @@ class ImapProviderController extends Controller
     public function api()
     {
         $providers = EmailProvider::active()->ordered()->get();
+
         return response()->json($providers);
     }
 
@@ -325,7 +329,7 @@ class ImapProviderController extends Controller
     public function reset()
     {
         DB::beginTransaction();
-        
+
         try {
             // Default provider configurations
             $defaultProviders = [
@@ -483,12 +487,12 @@ class ImapProviderController extends Controller
         } catch (\Exception $e) {
             DB::rollback();
             Log::error('Error resetting IMAP providers', [
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
 
             return redirect()
                 ->route('admin.imap-providers.index')
-                ->with('error', 'Erreur lors de la réinitialisation : ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la réinitialisation : '.$e->getMessage());
         }
     }
 }

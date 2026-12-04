@@ -16,7 +16,7 @@ class GmailSocialiteProvider extends GoogleProvider
         'profile',
         'email',
         'https://www.googleapis.com/auth/gmail.readonly',
-        'https://mail.google.com/'
+        'https://mail.google.com/',
     ];
 
     /**

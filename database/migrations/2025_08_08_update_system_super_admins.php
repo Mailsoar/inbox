@@ -13,18 +13,18 @@ return new class extends Migration
         // Get system-defined super admin emails from config
         $superAdminEmails = explode(',', env('GOOGLE_ALLOWED_EMAILS', ''));
         $superAdminEmails = array_map('trim', $superAdminEmails);
-        
+
         // Update these users to super_admin role if they exist
-        if (!empty($superAdminEmails)) {
+        if (! empty($superAdminEmails)) {
             DB::table('admin_users')
                 ->whereIn('email', $superAdminEmails)
                 ->update([
                     'role' => 'super_admin',
-                    'updated_at' => now()
+                    'updated_at' => now(),
                 ]);
-                
-            \Log::info('System super admins updated', [
-                'emails' => $superAdminEmails
+
+            Log::info('System super admins updated', [
+                'emails' => $superAdminEmails,
             ]);
         }
     }

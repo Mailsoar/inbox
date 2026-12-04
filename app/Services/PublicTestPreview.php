@@ -29,7 +29,7 @@ class PublicTestPreview
         }
 
         do {
-            $id = 'MS-' . strtoupper(Str::random(6));
+            $id = 'MS-'.strtoupper(Str::random(6));
         } while (Test::where('unique_id', $id)->exists());
 
         session([self::SESSION_KEY => $id]);

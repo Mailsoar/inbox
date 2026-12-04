@@ -63,7 +63,7 @@ class EmailProviderController extends Controller
             'by_type' => EmailProvider::select('type', DB::raw('count(*) as count'))
                 ->groupBy('type')
                 ->pluck('count', 'type')
-                ->toArray()
+                ->toArray(),
         ];
 
         return view('admin.email-providers.index', compact('providers', 'stats'));
@@ -90,7 +90,7 @@ class EmailProviderController extends Controller
             'detection_priority' => 'required|integer|min:1|max:999',
             'notes' => 'nullable|string',
             'domains' => 'nullable|string',
-            'mx_patterns' => 'nullable|string'
+            'mx_patterns' => 'nullable|string',
         ]);
 
         DB::beginTransaction();
@@ -102,47 +102,49 @@ class EmailProviderController extends Controller
                 'type' => $validated['type'],
                 'is_valid' => $validated['is_valid'] ?? true,
                 'detection_priority' => $validated['detection_priority'],
-                'notes' => $validated['notes']
+                'notes' => $validated['notes'],
             ]);
 
             // Ajouter les domaines
-            if (!empty($validated['domains'])) {
+            if (! empty($validated['domains'])) {
                 $domains = array_filter(array_map('trim', explode("\n", $validated['domains'])));
                 foreach ($domains as $domain) {
-                    if (!empty($domain)) {
+                    if (! empty($domain)) {
                         EmailProviderPattern::create([
                             'provider_id' => $provider->id,
                             'pattern' => strtolower($domain),
-                            'pattern_type' => 'domain'
+                            'pattern_type' => 'domain',
                         ]);
                     }
                 }
             }
 
             // Ajouter les patterns MX
-            if (!empty($validated['mx_patterns'])) {
+            if (! empty($validated['mx_patterns'])) {
                 $mxPatterns = array_filter(array_map('trim', explode("\n", $validated['mx_patterns'])));
                 foreach ($mxPatterns as $pattern) {
-                    if (!empty($pattern)) {
+                    if (! empty($pattern)) {
                         EmailProviderPattern::create([
                             'provider_id' => $provider->id,
                             'pattern' => strtolower($pattern),
-                            'pattern_type' => 'mx'
+                            'pattern_type' => 'mx',
                         ]);
                     }
                 }
-                
+
                 // Aussi stocker dans le champ JSON pour compatibilité
                 $provider->update(['mx_patterns' => $mxPatterns]);
             }
 
             DB::commit();
+
             return redirect()->route('admin.email-providers.index')
                 ->with('success', "Provider '{$provider->display_name}' créé avec succès");
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withInput()->with('error', 'Erreur lors de la création : ' . $e->getMessage());
+
+            return back()->withInput()->with('error', 'Erreur lors de la création : '.$e->getMessage());
         }
     }
 
@@ -152,12 +154,12 @@ class EmailProviderController extends Controller
     public function show(EmailProvider $emailProvider)
     {
         $emailProvider->load('patterns');
-        
+
         // Exemples d'emails pour test
         $testEmails = [];
         if ($emailProvider->domainPatterns->count() > 0) {
             foreach ($emailProvider->domainPatterns->take(3) as $pattern) {
-                $testEmails[] = 'test@' . $pattern->pattern;
+                $testEmails[] = 'test@'.$pattern->pattern;
             }
         }
 
@@ -170,7 +172,7 @@ class EmailProviderController extends Controller
     public function edit(EmailProvider $emailProvider)
     {
         $emailProvider->load('patterns');
-        
+
         // Préparer les domaines et MX pour l'affichage
         $domains = $emailProvider->domainPatterns->pluck('pattern')->implode("\n");
         $mxPatterns = $emailProvider->mxPatterns->pluck('pattern')->implode("\n");
@@ -184,14 +186,14 @@ class EmailProviderController extends Controller
     public function update(Request $request, EmailProvider $emailProvider)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:50|unique:email_providers,name,' . $emailProvider->id,
+            'name' => 'required|string|max:50|unique:email_providers,name,'.$emailProvider->id,
             'display_name' => 'required|string|max:100',
             'type' => 'required|in:b2c,b2b,antispam,temporary,blacklisted,discontinued',
             'is_valid' => 'boolean',
             'detection_priority' => 'required|integer|min:1|max:999',
             'notes' => 'nullable|string',
             'domains' => 'nullable|string',
-            'mx_patterns' => 'nullable|string'
+            'mx_patterns' => 'nullable|string',
         ]);
 
         DB::beginTransaction();
@@ -203,39 +205,39 @@ class EmailProviderController extends Controller
                 'type' => $validated['type'],
                 'is_valid' => $validated['is_valid'] ?? true,
                 'detection_priority' => $validated['detection_priority'],
-                'notes' => $validated['notes']
+                'notes' => $validated['notes'],
             ]);
 
             // Supprimer les anciens patterns
             $emailProvider->patterns()->delete();
 
             // Ajouter les nouveaux domaines
-            if (!empty($validated['domains'])) {
+            if (! empty($validated['domains'])) {
                 $domains = array_filter(array_map('trim', explode("\n", $validated['domains'])));
                 foreach ($domains as $domain) {
-                    if (!empty($domain)) {
+                    if (! empty($domain)) {
                         EmailProviderPattern::create([
                             'provider_id' => $emailProvider->id,
                             'pattern' => strtolower($domain),
-                            'pattern_type' => 'domain'
+                            'pattern_type' => 'domain',
                         ]);
                     }
                 }
             }
 
             // Ajouter les nouveaux patterns MX
-            if (!empty($validated['mx_patterns'])) {
+            if (! empty($validated['mx_patterns'])) {
                 $mxPatterns = array_filter(array_map('trim', explode("\n", $validated['mx_patterns'])));
                 foreach ($mxPatterns as $pattern) {
-                    if (!empty($pattern)) {
+                    if (! empty($pattern)) {
                         EmailProviderPattern::create([
                             'provider_id' => $emailProvider->id,
                             'pattern' => strtolower($pattern),
-                            'pattern_type' => 'mx'
+                            'pattern_type' => 'mx',
                         ]);
                     }
                 }
-                
+
                 // Aussi stocker dans le champ JSON
                 $emailProvider->update(['mx_patterns' => $mxPatterns]);
             } else {
@@ -243,12 +245,14 @@ class EmailProviderController extends Controller
             }
 
             DB::commit();
+
             return redirect()->route('admin.email-providers.show', $emailProvider)
                 ->with('success', "Provider '{$emailProvider->display_name}' mis à jour avec succès");
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->withInput()->with('error', 'Erreur lors de la mise à jour : ' . $e->getMessage());
+
+            return back()->withInput()->with('error', 'Erreur lors de la mise à jour : '.$e->getMessage());
         }
     }
 
@@ -261,18 +265,20 @@ class EmailProviderController extends Controller
         try {
             // Supprimer les patterns associés
             $emailProvider->patterns()->delete();
-            
+
             // Supprimer le provider
             $name = $emailProvider->display_name;
             $emailProvider->delete();
-            
+
             DB::commit();
+
             return redirect()->route('admin.email-providers.index')
                 ->with('success', "Provider '{$name}' supprimé avec succès");
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Erreur lors de la suppression : ' . $e->getMessage());
+
+            return back()->with('error', 'Erreur lors de la suppression : '.$e->getMessage());
         }
     }
 
@@ -282,7 +288,7 @@ class EmailProviderController extends Controller
     public function test(Request $request)
     {
         $request->validate([
-            'email' => 'required|email'
+            'email' => 'required|email',
         ]);
 
         $email = $request->email;
@@ -290,7 +296,7 @@ class EmailProviderController extends Controller
 
         return response()->json([
             'email' => $email,
-            'result' => $result
+            'result' => $result,
         ]);
     }
 
@@ -299,7 +305,7 @@ class EmailProviderController extends Controller
      */
     public function reset(Request $request)
     {
-        if (!$request->has('confirm')) {
+        if (! $request->has('confirm')) {
             return back()->with('error', 'Veuillez confirmer la réinitialisation');
         }
 
@@ -308,7 +314,7 @@ class EmailProviderController extends Controller
             // Supprimer tous les providers existants
             EmailProviderPattern::truncate();
             EmailProvider::truncate();
-            
+
             // Réimporter les providers par défaut
             $importScript = base_path('scripts/import_email_providers.php');
             if (file_exists($importScript)) {
@@ -316,14 +322,16 @@ class EmailProviderController extends Controller
                 include $importScript;
                 ob_end_clean();
             }
-            
+
             DB::commit();
+
             return redirect()->route('admin.email-providers.index')
                 ->with('success', 'Providers réinitialisés avec succès');
 
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Erreur lors de la réinitialisation : ' . $e->getMessage());
+
+            return back()->with('error', 'Erreur lors de la réinitialisation : '.$e->getMessage());
         }
     }
 }

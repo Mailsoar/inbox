@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
 use App\Models\AdminUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class AdminAuthTest extends TestCase
 {
@@ -37,7 +37,7 @@ class AdminAuthTest extends TestCase
         $admin = AdminUser::create([
             'name' => 'Test Admin',
             'email' => 'admin@example.com',
-            'is_active' => true
+            'is_active' => true,
         ]);
 
         $response = $this->actingAs($admin, 'admin')->get('/admin');
@@ -53,7 +53,7 @@ class AdminAuthTest extends TestCase
         $admin = AdminUser::create([
             'name' => 'Inactive Admin',
             'email' => 'inactive@example.com',
-            'is_active' => false
+            'is_active' => false,
         ]);
 
         $response = $this->actingAs($admin, 'admin')->get('/admin');
@@ -68,14 +68,14 @@ class AdminAuthTest extends TestCase
         $admin = AdminUser::create([
             'name' => 'Test Admin',
             'email' => 'admin@example.com',
-            'is_active' => true
+            'is_active' => true,
         ]);
 
         $this->actingAs($admin, 'admin');
-        
+
         $response = $this->post('/admin/auth/logout');
         $response->assertRedirect('/admin/login');
-        
+
         // Vérifier que l'admin est déconnecté
         $this->assertGuest('admin');
     }

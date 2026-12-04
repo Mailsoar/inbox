@@ -25,7 +25,7 @@ return new class extends Migration
             'updated_at' => now(),
         ]);
 
-        if (!DB::table('email_providers')->where('name', 'proton')->exists()) {
+        if (! DB::table('email_providers')->where('name', 'proton')->exists()) {
             DB::table('email_providers')->insert([
                 'name' => 'proton',
                 'display_name' => 'Proton Mail (via Proton Bridge)',

@@ -14,11 +14,10 @@ class SpfAnalyzer
 {
     /** RFC 7208 §4.6.4 */
     private const LOOKUP_LIMIT = 10;
+
     private const VOID_LOOKUP_LIMIT = 2;
 
-    public function __construct(private DnsResolver $dns)
-    {
-    }
+    public function __construct(private DnsResolver $dns) {}
 
     public function analyze(string $domain): array
     {
@@ -211,7 +210,7 @@ class SpfAnalyzer
      * et les include sont résolus en cascade : leurs propres mécanismes
      * s'ajoutent au même total.
      *
-     * @param array<int, Finding> $findings
+     * @param  array<int, Finding>  $findings
      */
     private function countLookups(
         string $record,
@@ -225,6 +224,7 @@ class SpfAnalyzer
             if (in_array($domain, $seen, true)) {
                 $findings[] = Finding::error('spf_circular_include', ['domain' => $domain]);
             }
+
             return 0;
         }
 
@@ -241,6 +241,7 @@ class SpfAnalyzer
             // Mécanismes qui interrogent le DNS sans récursion
             if (preg_match('/^(a|mx|ptr|exists)([:\/]|$)/i', $bare)) {
                 $count++;
+
                 continue;
             }
 
@@ -260,6 +261,7 @@ class SpfAnalyzer
 
             if ($nested === []) {
                 $findings[] = Finding::error('spf_include_unresolved', ['domain' => $target]);
+
                 continue;
             }
 

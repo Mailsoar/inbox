@@ -1,5 +1,9 @@
 <?php
 
+use App\Providers\AppServiceProvider;
+use App\Providers\AuthServiceProvider;
+use App\Providers\EventServiceProvider;
+use App\Providers\RouteServiceProvider;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\ServiceProvider;
 
@@ -71,7 +75,7 @@ return [
     */
 
     'timezone' => 'Europe/Paris',
-    
+
     /*
     |--------------------------------------------------------------------------
     | Rate Limit Workaround
@@ -81,7 +85,7 @@ return [
     | Enable this to use 422 status code instead of 429 for rate limits.
     |
     */
-    
+
     'rate_limit_workaround' => env('RATE_LIMIT_WORKAROUND', true),
 
     /*
@@ -175,11 +179,11 @@ return [
         /*
          * Application Service Providers...
          */
-        App\Providers\AppServiceProvider::class,
-        App\Providers\AuthServiceProvider::class,
+        AppServiceProvider::class,
+        AuthServiceProvider::class,
         // App\Providers\BroadcastServiceProvider::class,
-        App\Providers\EventServiceProvider::class,
-        App\Providers\RouteServiceProvider::class,
+        EventServiceProvider::class,
+        RouteServiceProvider::class,
     ])->toArray(),
 
     /*

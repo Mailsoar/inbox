@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Test;
+use App\Models\AntispamSystem;
 use App\Models\EmailAccount;
+use App\Models\Test;
 use App\Models\TestResult;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
@@ -16,7 +17,7 @@ class DashboardController extends Controller
     {
         // Récupérer la période depuis la requête, la session ou la préférence utilisateur
         $user = auth('admin')->user();
-        
+
         // Priorité : 1. Requête, 2. Session, 3. Préférence utilisateur, 4. Défaut
         if ($request->has('period')) {
             $period = $request->get('period');
@@ -25,38 +26,38 @@ class DashboardController extends Controller
         } else {
             $period = session('admin_period', $user->dashboard_period ?? '7');
         }
-        
+
         // Sauvegarder la préférence utilisateur si elle a changé
         if ($period !== $user->dashboard_period) {
             $user->dashboard_period = $period;
             $user->save();
         }
-        
+
         // Calculer les dates selon la période
         $periodDays = (int) $period;
         $last24Hours = now()->subHours(24);
         $last7Days = now()->subDays(7);
         $lastPeriod = now()->subDays($periodDays);
-        
+
         // === ALERTES SYSTÈME ===
         $systemAlerts = $this->getSystemAlerts();
-        
+
         // === MONITORING DES COMPTES EMAIL ===
         $emailAccountsHealth = $this->getEmailAccountsHealth();
-        
+
         // === MONITORING DES FILTRES ANTI-SPAM ===
         $spamFiltersHealth = $this->getSpamFiltersHealth();
-        
+
         // === STATISTIQUES SYSTÈME ===
         $systemStats = $this->getSystemStats($last24Hours, $lastPeriod);
-        
+
         // === TESTS RÉCENTS AVEC PROBLÈMES ===
         $problematicTests = $this->getProblematicTests($last24Hours);
-        
+
         // === GRAPHIQUES ===
         // Évolution des tests sur la période sélectionnée
         $testsTrend = $this->getTestsTrend($lastPeriod);
-        
+
         // Distribution des erreurs par type
         $errorTypes = $this->getErrorTypes($lastPeriod);
 
@@ -77,18 +78,18 @@ class DashboardController extends Controller
         $alerts = [
             'critical' => [],
             'warning' => [],
-            'info' => []
+            'info' => [],
         ];
 
         // Vérifier les tokens OAuth expirés ou proches de l'expiration
         // UNIQUEMENT pour les comptes qui utilisent réellement OAuth
         $tokenExpirationCheck = EmailAccount::where('is_active', true)
-            ->where(function($query) {
+            ->where(function ($query) {
                 // Vérifier que le compte utilise OAuth (a un oauth_token ou auth_type = 'oauth')
                 $query->whereNotNull('oauth_token')
                     ->orWhere('auth_type', 'oauth');
             })
-            ->where(function($query) {
+            ->where(function ($query) {
                 $query->whereNull('last_token_refresh')
                     ->orWhere('last_token_refresh', '<', now()->subDays(50)); // OAuth tokens usually expire after 60 days
             })
@@ -96,27 +97,27 @@ class DashboardController extends Controller
 
         foreach ($tokenExpirationCheck as $account) {
             // Vérifier que le compte utilise bien OAuth avant d'alerter
-            if (!$account->oauth_token && $account->auth_type !== 'oauth') {
+            if (! $account->oauth_token && $account->auth_type !== 'oauth') {
                 continue;
             }
-            
-            $daysSinceRefresh = $account->last_token_refresh 
-                ? $account->last_token_refresh->diffInDays(now()) 
+
+            $daysSinceRefresh = $account->last_token_refresh
+                ? $account->last_token_refresh->diffInDays(now())
                 : 999;
-                
+
             if ($daysSinceRefresh > 55) {
                 $alerts['critical'][] = [
                     'type' => 'token_expired',
                     'message' => "Token OAuth expiré pour {$account->email}",
                     'account_id' => $account->id,
-                    'provider' => $account->provider
+                    'provider' => $account->provider,
                 ];
             } elseif ($daysSinceRefresh > 45) {
                 $alerts['warning'][] = [
                     'type' => 'token_expiring',
                     'message' => "Token OAuth expire bientôt pour {$account->email} ({$daysSinceRefresh} jours)",
                     'account_id' => $account->id,
-                    'provider' => $account->provider
+                    'provider' => $account->provider,
                 ];
             }
         }
@@ -132,7 +133,7 @@ class DashboardController extends Controller
                 'type' => 'connection_failed',
                 'message' => "Impossible de se connecter à {$account->email}",
                 'account_id' => $account->id,
-                'provider' => $account->provider
+                'provider' => $account->provider,
             ];
         }
 
@@ -149,13 +150,13 @@ class DashboardController extends Controller
                 $alerts['critical'][] = [
                     'type' => 'no_active_provider',
                     'message' => "Aucun compte {$provider} actif !",
-                    'provider' => $provider
+                    'provider' => $provider,
                 ];
             } elseif ($count === 1) {
                 $alerts['warning'][] = [
                     'type' => 'low_provider_count',
                     'message' => "Seulement 1 compte {$provider} actif",
-                    'provider' => $provider
+                    'provider' => $provider,
                 ];
             }
         }
@@ -169,13 +170,13 @@ class DashboardController extends Controller
 
         $totalRecent = array_sum($recentTestsStats);
         $failedRecent = ($recentTestsStats['failed'] ?? 0) + ($recentTestsStats['cancelled'] ?? 0);
-        
+
         if ($totalRecent > 10 && ($failedRecent / $totalRecent) > 0.3) {
             $failureRate = round(($failedRecent / $totalRecent) * 100);
             $alerts['warning'][] = [
                 'type' => 'high_failure_rate',
                 'message' => "Taux d'échec élevé : {$failureRate}% des tests récents",
-                'stats' => $recentTestsStats
+                'stats' => $recentTestsStats,
             ];
         }
 
@@ -184,30 +185,30 @@ class DashboardController extends Controller
 
     private function getEmailAccountsHealth(): array
     {
-        $accounts = EmailAccount::with(['receivedEmails' => function($query) {
+        $accounts = EmailAccount::with(['receivedEmails' => function ($query) {
             $query->where('created_at', '>=', now()->subDays(7))
                 ->select('email_account_id', 'placement', 'created_at');
         }])->get();
 
         $health = [];
-        
+
         foreach ($accounts as $account) {
             $recentEmails = $account->receivedEmails;
             $lastEmail = $account->receivedEmails()->latest()->first();
-            
+
             // Calculer le statut de santé
             $status = 'healthy';
             $issues = [];
-            
+
             // Calculer l'âge du compte
             $accountAge = $account->created_at->diffInDays(now());
-            
+
             // Vérifier la dernière activité
-            $daysSinceLastEmail = $lastEmail 
-                ? $lastEmail->created_at->diffInDays(now()) 
+            $daysSinceLastEmail = $lastEmail
+                ? $lastEmail->created_at->diffInDays(now())
                 : null;
-                
-            if (!$account->is_active) {
+
+            if (! $account->is_active) {
                 $status = 'inactive';
                 $issues[] = 'Compte désactivé';
             } elseif ($account->connection_status === 'failed' || $account->connection_status === 'error') {
@@ -235,18 +236,18 @@ class DashboardController extends Controller
                 $status = 'warning';
                 $issues[] = 'Token OAuth bientôt expiré';
             }
-            
+
             // Calculer les stats de placement
             $placementStats = $recentEmails->groupBy('placement')->map->count();
-            $spamRate = $recentEmails->count() > 0 
-                ? ($placementStats->get('spam', 0) / $recentEmails->count()) * 100 
+            $spamRate = $recentEmails->count() > 0
+                ? ($placementStats->get('spam', 0) / $recentEmails->count()) * 100
                 : 0;
-                
+
             if ($spamRate > 50 && $recentEmails->count() > 5) {
                 $status = $status === 'healthy' ? 'warning' : $status;
-                $issues[] = "Taux de spam élevé : " . round($spamRate) . "%";
+                $issues[] = 'Taux de spam élevé : '.round($spamRate).'%';
             }
-            
+
             $health[] = [
                 'account' => $account,
                 'status' => $status,
@@ -255,71 +256,77 @@ class DashboardController extends Controller
                     'total_recent' => $recentEmails->count(),
                     'spam_rate' => round($spamRate, 1),
                     'days_since_last_email' => $daysSinceLastEmail ?? $accountAge,
-                    'last_activity' => $lastEmail ? $lastEmail->created_at : null
-                ]
+                    'last_activity' => $lastEmail ? $lastEmail->created_at : null,
+                ],
             ];
         }
-        
+
         // Trier par statut (critical > warning > inactive > healthy)
         $statusOrder = ['critical' => 0, 'warning' => 1, 'inactive' => 2, 'healthy' => 3];
-        usort($health, function($a, $b) use ($statusOrder) {
+        usort($health, function ($a, $b) use ($statusOrder) {
             return $statusOrder[$a['status']] <=> $statusOrder[$b['status']];
         });
-        
+
         return $health;
     }
 
     private function getSpamFiltersHealth(): array
     {
         // Récupérer les systèmes anti-spam depuis la base
-        $antispamSystems = \App\Models\AntispamSystem::withCount('emailAccounts')
+        $antispamSystems = AntispamSystem::withCount('emailAccounts')
             ->orderBy('display_name')
             ->get();
-        
+
         // Récupérer les comptes actifs
         $activeAccountIds = EmailAccount::where('is_active', true)->pluck('id');
-        
+
         // Récupérer les emails récents pour analyser l'utilisation
         $recentEmails = TestResult::where('created_at', '>=', now()->subDays(7))
             ->whereIn('email_account_id', $activeAccountIds)
             ->get();
-        
+
         // Construire le rapport de santé basé sur les systèmes configurés
         $health = [];
-        
+
         foreach ($antispamSystems as $system) {
             $status = 'healthy';
             $message = '';
-            
+
             // Vérifier le nombre de comptes liés
             $accountCount = $system->email_accounts_count;
-            
+
             // Compter les patterns configurés
             $patternCount = 0;
-            if ($system->header_patterns) $patternCount += count($system->header_patterns);
-            if ($system->subject_patterns) $patternCount += count($system->subject_patterns);
-            if ($system->body_patterns) $patternCount += count($system->body_patterns);
-            
+            if ($system->header_patterns) {
+                $patternCount += count($system->header_patterns);
+            }
+            if ($system->subject_patterns) {
+                $patternCount += count($system->subject_patterns);
+            }
+            if ($system->body_patterns) {
+                $patternCount += count($system->body_patterns);
+            }
+
             // Déterminer le statut
-            if (!$system->is_active) {
+            if (! $system->is_active) {
                 $status = 'critical';
-                $message = "Système désactivé";
+                $message = 'Système désactivé';
             } elseif ($accountCount === 0) {
                 $status = 'warning';
-                $message = "Aucun compte associé";
+                $message = 'Aucun compte associé';
             } elseif ($patternCount === 0) {
                 $status = 'warning';
-                $message = "Aucun pattern configuré";
+                $message = 'Aucun pattern configuré';
             } elseif ($accountCount === 1) {
                 $status = 'info';
-                $message = "1 compte teste ce filtre";
+                $message = '1 compte teste ce filtre';
             } elseif ($accountCount < 3) {
                 $status = 'info';
                 $message = "{$accountCount} comptes testent ce filtre";
             } else {
                 $message = "{$accountCount} comptes actifs, {$patternCount} patterns";
             }
-            
+
             // Compter les détections récentes
             $detections = 0;
             foreach ($recentEmails as $email) {
@@ -329,23 +336,23 @@ class DashboardController extends Controller
                     }
                 }
             }
-            
+
             $health[] = [
                 'filter' => $system->name,
                 'name' => $system->display_name,
                 'status' => $status,
                 'message' => $message,
                 'coverage' => $detections,
-                'account_count' => $accountCount
+                'account_count' => $accountCount,
             ];
         }
-        
+
         // Trier par statut
         $statusOrder = ['critical' => 0, 'warning' => 1, 'info' => 2, 'healthy' => 3];
-        usort($health, function($a, $b) use ($statusOrder) {
+        usort($health, function ($a, $b) use ($statusOrder) {
             return $statusOrder[$a['status']] <=> $statusOrder[$b['status']];
         });
-        
+
         return $health;
     }
 
@@ -369,7 +376,7 @@ class DashboardController extends Controller
     private function getProblematicTests($since): array
     {
         return Test::where('created_at', '>=', $since)
-            ->where(function($query) {
+            ->where(function ($query) {
                 $query->where('status', 'failed')
                     ->orWhere('status', 'cancelled')
                     ->orWhereRaw("(status = 'completed' AND received_emails = 0)");
@@ -377,10 +384,10 @@ class DashboardController extends Controller
             ->orderBy('created_at', 'desc')
             ->limit(10)
             ->get()
-            ->map(function($test) {
+            ->map(function ($test) {
                 return [
                     'test' => $test,
-                    'issue' => $this->determineTestIssue($test)
+                    'issue' => $this->determineTestIssue($test),
                 ];
             })
             ->toArray();
@@ -395,6 +402,7 @@ class DashboardController extends Controller
         } elseif ($test->received_emails === 0) {
             return 'Aucun email reçu';
         }
+
         return 'Problème inconnu';
     }
 
@@ -402,33 +410,33 @@ class DashboardController extends Controller
     {
         $trend = [];
         $hours = $since->diffInHours(now());
-        
+
         // Si la période est de 24h ou moins, afficher par heure (données live uniquement)
         if ($hours <= 24) {
             for ($i = $hours; $i >= 0; $i--) {
                 $hour = now()->subHours($i);
                 $startOfHour = $hour->copy()->startOfHour();
                 $endOfHour = $hour->copy()->endOfHour();
-                
+
                 // Récupérer les statistiques par statut pour l'heure
                 $stats = Test::whereBetween('created_at', [$startOfHour, $endOfHour])
                     ->select('status', DB::raw('count(*) as count'))
                     ->groupBy('status')
                     ->pluck('count', 'status')
                     ->toArray();
-                    
+
                 $total = array_sum($stats);
                 $cancelled = $stats['cancelled'] ?? 0;
                 $failed = $stats['failed'] ?? 0;
                 $completed = $stats['completed'] ?? 0;
                 $timeout = $stats['timeout'] ?? 0;
-                
+
                 // Calculer les pourcentages
                 $cancelledPercent = $total > 0 ? ($cancelled / $total) * 100 : 0;
                 $failedPercent = $total > 0 ? ($failed / $total) * 100 : 0;
                 $completedPercent = $total > 0 ? ($completed / $total) * 100 : 0;
                 $timeoutPercent = $total > 0 ? ($timeout / $total) * 100 : 0;
-                    
+
                 $trend[] = [
                     'date' => $hour->format('H:00'),
                     'datetime' => $hour->format('Y-m-d H:00'),
@@ -440,7 +448,7 @@ class DashboardController extends Controller
                     'cancelled_percent' => round($cancelledPercent, 1),
                     'failed_percent' => round($failedPercent, 1),
                     'completed_percent' => round($completedPercent, 1),
-                    'timeout_percent' => round($timeoutPercent, 1)
+                    'timeout_percent' => round($timeoutPercent, 1),
                 ];
             }
         } else {
@@ -448,14 +456,14 @@ class DashboardController extends Controller
             $days = $since->diffInDays(now());
             $retentionDays = config('mailsoar.test_retention_days', 7);
             $retentionCutoff = now()->subDays($retentionDays)->startOfDay();
-            
+
             // Récupérer toutes les dates nécessaires
             $allDates = [];
             for ($i = $days; $i >= 0; $i--) {
                 $date = now()->subDays($i);
                 $allDates[$date->format('Y-m-d')] = $date;
             }
-            
+
             // 1. Récupérer les données historiques pour les dates > retention
             if ($since < $retentionCutoff) {
                 $historicalData = DB::table('test_metrics_history')
@@ -474,11 +482,11 @@ class DashboardController extends Controller
             } else {
                 $historicalData = collect();
             }
-            
+
             // 2. Récupérer les données live pour chaque jour récent
             foreach ($allDates as $dateStr => $date) {
                 $dateObj = Carbon::parse($dateStr);
-                
+
                 // Utiliser l'historique si disponible et si la date est au-delà de la retention
                 if ($dateObj < $retentionCutoff && $historicalData->has($dateStr)) {
                     $histData = $historicalData->get($dateStr);
@@ -493,13 +501,13 @@ class DashboardController extends Controller
                     // Utiliser les données live
                     $startOfDay = $dateObj->copy()->startOfDay();
                     $endOfDay = $dateObj->copy()->endOfDay();
-                    
+
                     $stats = Test::whereBetween('created_at', [$startOfDay, $endOfDay])
                         ->select('status', DB::raw('count(*) as count'))
                         ->groupBy('status')
                         ->pluck('count', 'status')
                         ->toArray();
-                        
+
                     $total = array_sum($stats);
                     $cancelled = $stats['cancelled'] ?? 0;
                     $failed = $stats['failed'] ?? 0;
@@ -508,13 +516,13 @@ class DashboardController extends Controller
                     $pending = $stats['pending'] ?? 0;
                     $inProgress = $stats['in_progress'] ?? 0;
                 }
-                
+
                 // Calculer les pourcentages
                 $cancelledPercent = $total > 0 ? ($cancelled / $total) * 100 : 0;
                 $failedPercent = $total > 0 ? ($failed / $total) * 100 : 0;
                 $completedPercent = $total > 0 ? ($completed / $total) * 100 : 0;
                 $timeoutPercent = $total > 0 ? ($timeout / $total) * 100 : 0;
-                    
+
                 $trend[] = [
                     'date' => $dateObj->format('M d'),
                     'datetime' => $dateStr,
@@ -527,11 +535,11 @@ class DashboardController extends Controller
                     'failed_percent' => round($failedPercent, 1),
                     'completed_percent' => round($completedPercent, 1),
                     'timeout_percent' => round($timeoutPercent, 1),
-                    'is_historical' => $dateObj < $retentionCutoff
+                    'is_historical' => $dateObj < $retentionCutoff,
                 ];
             }
         }
-        
+
         return $trend;
     }
 

@@ -20,7 +20,7 @@ class NewsletterSubscriberController extends Controller
 
     public function export()
     {
-        $filename = 'mailsoar-newsletter-' . now()->format('Y-m-d') . '.csv';
+        $filename = 'mailsoar-newsletter-'.now()->format('Y-m-d').'.csv';
 
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
@@ -50,7 +50,7 @@ class NewsletterSubscriberController extends Controller
     {
         return Test::query()
             ->where('marketing_consent', true)
-            ->when($search, fn ($q) => $q->where('visitor_email', 'ilike', '%' . $search . '%'))
+            ->when($search, fn ($q) => $q->where('visitor_email', 'ilike', '%'.$search.'%'))
             ->select(
                 DB::raw('LOWER(visitor_email) as email'),
                 DB::raw('MIN(marketing_consent_at) as consent_at'),

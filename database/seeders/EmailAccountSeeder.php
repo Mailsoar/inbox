@@ -35,7 +35,7 @@ class EmailAccountSeeder extends Seeder
                 'is_active' => true,
                 'is_authenticated' => true,
             ],
-            
+
             // Outlook accounts
             [
                 'email' => 'test1@outlook.com',
@@ -61,7 +61,7 @@ class EmailAccountSeeder extends Seeder
                 'is_active' => true,
                 'is_authenticated' => true,
             ],
-            
+
             // Yahoo account
             [
                 'email' => 'test@yahoo.com',
@@ -80,7 +80,7 @@ class EmailAccountSeeder extends Seeder
                 'imap_username' => 'test@yahoo.com',
                 'imap_password' => encrypt('dummy_password'),
             ],
-            
+
             // IMAP accounts with specific antispam
             [
                 'email' => 'secure@enterprise.com',

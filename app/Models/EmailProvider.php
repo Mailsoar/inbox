@@ -55,7 +55,7 @@ class EmailProvider extends Model
             if (strlen($code) !== 2) {
                 continue;
             }
-            $name = \Locale::getDisplayRegion('-' . strtoupper($code), $locale);
+            $name = \Locale::getDisplayRegion('-'.strtoupper($code), $locale);
             // Codes sans nom connu (ex. drapeaux régionaux) : ignorés
             if ($name && strcasecmp($name, $code) !== 0) {
                 $options[$code] = $name;
@@ -97,7 +97,7 @@ class EmailProvider extends Model
         'requires_app_password',
         'instructions',
         'notes',
-        'logo_url'
+        'logo_url',
     ];
 
     protected $casts = [
@@ -114,9 +114,8 @@ class EmailProvider extends Model
         'imap_port' => 'integer',
         'max_connections_per_hour' => 'integer',
         'max_checks_per_connection' => 'integer',
-        'connection_backoff_minutes' => 'integer'
+        'connection_backoff_minutes' => 'integer',
     ];
-
 
     /**
      * Comptes email associés à ce provider
@@ -125,7 +124,6 @@ class EmailProvider extends Model
     {
         return $this->hasMany(EmailAccount::class, 'provider', 'name');
     }
-
 
     /**
      * Scope pour les providers actifs
@@ -148,7 +146,7 @@ class EmailProvider extends Model
      */
     public function isBlocked(): bool
     {
-        return !$this->is_valid || in_array($this->provider_type, ['temporary', 'blacklisted', 'discontinued']);
+        return ! $this->is_valid || in_array($this->provider_type, ['temporary', 'blacklisted', 'discontinued']);
     }
 
     /**
@@ -166,7 +164,7 @@ class EmailProvider extends Model
     {
         return $this->provider_type === 'b2b';
     }
-    
+
     /**
      * Vérifier si c'est un provider custom
      */
@@ -174,7 +172,7 @@ class EmailProvider extends Model
     {
         return $this->provider_type === 'custom';
     }
-    
+
     /**
      * Obtenir la configuration IMAP
      */
@@ -187,7 +185,6 @@ class EmailProvider extends Model
             'validate_cert' => $this->validate_cert,
         ];
     }
-    
 
     /**
      * Scope pour les providers valides
@@ -215,13 +212,13 @@ class EmailProvider extends Model
     public static function findByDomain(string $domain): ?self
     {
         $domain = strtolower($domain);
-        
+
         // Chercher dans le champ domains JSON
         return self::where(function ($query) use ($domain) {
             $query->whereJsonContains('domains', $domain);
         })
-        ->orderBy('detection_priority')
-        ->first();
+            ->orderBy('detection_priority')
+            ->first();
     }
 
     /**
@@ -230,11 +227,11 @@ class EmailProvider extends Model
     public static function findByMxRecord(string $mxRecord): ?self
     {
         $mxRecord = strtolower($mxRecord);
-        
+
         // Chercher dans mx_patterns JSON
         return self::where(function ($query) use ($mxRecord) {
             $query->whereJsonContains('mx_patterns', $mxRecord);
-            
+
             // Ou avec wildcards
             foreach (['pphosted.com', 'barracudanetworks.com', 'mimecast.com'] as $pattern) {
                 if (strpos($mxRecord, $pattern) !== false) {
@@ -242,7 +239,7 @@ class EmailProvider extends Model
                 }
             }
         })
-        ->orderBy('detection_priority')
-        ->first();
+            ->orderBy('detection_priority')
+            ->first();
     }
 }

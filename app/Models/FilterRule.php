@@ -13,26 +13,30 @@ class FilterRule extends Model
         'action',
         'is_active',
         'description',
-        'options'
+        'options',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
-        'options' => 'array'
+        'options' => 'array',
     ];
 
     /**
      * Types de règles disponibles
      */
     const TYPE_IP = 'ip';
+
     const TYPE_DOMAIN = 'domain';
+
     const TYPE_MX = 'mx';
+
     const TYPE_EMAIL_PATTERN = 'email_pattern';
 
     /**
      * Actions disponibles
      */
     const ACTION_BLOCK = 'block';
+
     const ACTION_ALLOW = 'allow';
 
     /**
@@ -66,14 +70,14 @@ class FilterRule extends Model
                         ->orWhere(function ($q) use ($ip) {
                             // Support des wildcards et CIDR
                             $q->where('value', 'LIKE', '%*%')
-                              ->whereRaw("? LIKE REPLACE(value, '*', '%')", [$ip]);
+                                ->whereRaw("? LIKE REPLACE(value, '*', '%')", [$ip]);
                         });
                 })
                 ->exists();
 
             if ($blocked) {
                 // Vérifier s'il y a une règle d'autorisation qui override
-                return !self::active()
+                return ! self::active()
                     ->ofType(self::TYPE_IP)
                     ->where('action', self::ACTION_ALLOW)
                     ->where('value', $ip)
@@ -95,7 +99,7 @@ class FilterRule extends Model
                 ->where('action', self::ACTION_BLOCK)
                 ->where(function ($query) use ($domain) {
                     $query->where('value', $domain)
-                        ->orWhere('value', '*.' . $domain)
+                        ->orWhere('value', '*.'.$domain)
                         ->orWhereRaw("? LIKE CONCAT('%', value)", [$domain]);
                 })
                 ->exists();
@@ -117,7 +121,7 @@ class FilterRule extends Model
                 'normalize_gmail_dots' => true,
                 'normalize_plus_aliases' => true,
                 'gmail_domains' => ['gmail.com', 'googlemail.com'],
-                'outlook_domains' => ['outlook.com', 'hotmail.com', 'live.com', 'msn.com']
+                'outlook_domains' => ['outlook.com', 'hotmail.com', 'live.com', 'msn.com'],
             ];
         });
     }

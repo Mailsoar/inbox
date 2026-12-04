@@ -20,23 +20,21 @@ class DmarcAnalyzer
 
     private static ?Rules $rules = null;
 
-    public function __construct(private DnsResolver $dns)
-    {
-    }
+    public function __construct(private DnsResolver $dns) {}
 
     public function analyze(string $domain): array
     {
         $findings = [];
         $lookupDomain = $domain;
 
-        $records = $this->dns->txtStartingWith('_dmarc.' . $domain, 'v=DMARC1');
+        $records = $this->dns->txtStartingWith('_dmarc.'.$domain, 'v=DMARC1');
 
         // Repli sur le domaine organisationnel, comme le font les fournisseurs.
         if ($records === []) {
             $organizational = $this->organizationalDomain($domain);
 
             if ($organizational && $organizational !== $domain) {
-                $records = $this->dns->txtStartingWith('_dmarc.' . $organizational, 'v=DMARC1');
+                $records = $this->dns->txtStartingWith('_dmarc.'.$organizational, 'v=DMARC1');
 
                 if ($records !== []) {
                     $lookupDomain = $organizational;
@@ -131,14 +129,14 @@ class DmarcAnalyzer
      */
     private function externalReportingAuthorized(string $dmarcDomain, string $reportDomain): bool
     {
-        $host = $dmarcDomain . '._report._dmarc.' . $reportDomain;
+        $host = $dmarcDomain.'._report._dmarc.'.$reportDomain;
 
         if ($this->dns->txtStartingWith($host, 'v=DMARC1') !== []) {
             return true;
         }
 
         // Autorisation générale, publiée avec un joker.
-        return $this->dns->txtStartingWith('*._report._dmarc.' . $reportDomain, 'v=DMARC1') !== [];
+        return $this->dns->txtStartingWith('*._report._dmarc.'.$reportDomain, 'v=DMARC1') !== [];
     }
 
     /** @return array<int, string> */
@@ -174,6 +172,7 @@ class DmarcAnalyzer
         if ($rules === null) {
             // Repli grossier, mais mieux que rien : les deux derniers libellés.
             $labels = explode('.', $domain);
+
             return count($labels) >= 2 ? implode('.', array_slice($labels, -2)) : $domain;
         }
 
@@ -194,6 +193,7 @@ class DmarcAnalyzer
 
         if (! is_readable($path)) {
             Log::warning('[DmarcAnalyzer] Public Suffix List absente', ['path' => $path]);
+
             return null;
         }
 
@@ -201,6 +201,7 @@ class DmarcAnalyzer
             return self::$rules = Rules::fromPath($path);
         } catch (\Throwable $e) {
             Log::warning('[DmarcAnalyzer] PSL illisible', ['error' => $e->getMessage()]);
+
             return null;
         }
     }

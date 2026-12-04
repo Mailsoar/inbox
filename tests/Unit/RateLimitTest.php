@@ -2,9 +2,9 @@
 
 namespace Tests\Unit;
 
-use Tests\TestCase;
 use App\Models\RateLimit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class RateLimitTest extends TestCase
 {
@@ -23,7 +23,7 @@ class RateLimitTest extends TestCase
             RateLimit::create([
                 'email' => $email,
                 'ip' => '127.0.0.1',
-                'type' => 'test_creation'
+                'type' => 'test_creation',
             ]);
         }
 
@@ -48,7 +48,7 @@ class RateLimitTest extends TestCase
             RateLimit::create([
                 'email' => "test{$i}@example.com",
                 'ip' => $ip,
-                'type' => 'test_creation'
+                'type' => 'test_creation',
             ]);
         }
 
@@ -72,7 +72,7 @@ class RateLimitTest extends TestCase
             'email' => $email,
             'ip' => '127.0.0.1',
             'type' => 'test_creation',
-            'created_at' => now()->subDays(2)
+            'created_at' => now()->subDays(2),
         ]);
 
         // Créer une entrée récente
@@ -80,7 +80,7 @@ class RateLimitTest extends TestCase
             'email' => $email,
             'ip' => '127.0.0.1',
             'type' => 'test_creation',
-            'created_at' => now()
+            'created_at' => now(),
         ]);
 
         // Vérifier que seule l'entrée récente est comptée
@@ -105,7 +105,7 @@ class RateLimitTest extends TestCase
             RateLimit::create([
                 'email' => $email,
                 'ip' => '127.0.0.1',
-                'type' => 'test_creation'
+                'type' => 'test_creation',
             ]);
         }
 

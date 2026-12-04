@@ -23,7 +23,7 @@ class VerificationRateLimit extends Model
 
     public static function checkAndIncrement(string $type, string $identifier): array
     {
-        $limit = $type === 'email' 
+        $limit = $type === 'email'
             ? config('mailsoar.rate_limit_per_email', 10)
             : config('mailsoar.rate_limit_per_ip', 20);
 
@@ -33,21 +33,21 @@ class VerificationRateLimit extends Model
                 ->where('reset_at', '>', now())
                 ->first();
 
-            if (!$record) {
+            if (! $record) {
                 try {
                     $record = static::create([
                         'type' => $type,
                         'identifier' => $identifier,
                         'reset_at' => now()->endOfDay(),
-                        'attempts' => 0
+                        'attempts' => 0,
                     ]);
                 } catch (\Exception $e) {
                     $record = static::where('type', $type)
                         ->where('identifier', $identifier)
                         ->where('reset_at', '>', now())
                         ->first();
-                    
-                    if (!$record) {
+
+                    if (! $record) {
                         throw $e;
                     }
                 }
@@ -84,7 +84,7 @@ class VerificationRateLimit extends Model
 
     public static function getRemaining(string $type, string $identifier): int
     {
-        $limit = $type === 'email' 
+        $limit = $type === 'email'
             ? config('mailsoar.rate_limit_per_email', 10)
             : config('mailsoar.rate_limit_per_ip', 20);
 

@@ -13,6 +13,7 @@ class VerificationCodeMail extends Mailable
     use Queueable, SerializesModels;
 
     public string $code;
+
     public string $language;
 
     /**

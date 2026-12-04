@@ -2,25 +2,27 @@
 
 namespace App\Jobs;
 
+use App\Models\EmailAccount;
 use App\Models\Test;
 use App\Models\TestResult;
-use App\Models\EmailAccount;
+use App\Services\EmailAuthenticationParser;
 use App\Services\EmailServiceFactory;
+use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
-class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
+class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     protected $emailAccount;
+
     public $emailAccountId; // Public property for easier search
 
     /**
@@ -45,7 +47,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
     {
         $this->emailAccount = $emailAccount;
         $this->emailAccountId = $emailAccount->id; // Store ID separately for searching
-        
+
         // All email processing goes to the same queue for consistency
         $this->onQueue('email-addresses');
     }
@@ -55,7 +57,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
      */
     public function uniqueId(): string
     {
-        return 'email-address-' . $this->emailAccount->id;
+        return 'email-address-'.$this->emailAccount->id;
     }
 
     /**
@@ -73,24 +75,25 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
     {
         Log::info('[ProcessEmailAddress] Starting email address processing', [
             'account' => $this->emailAccount->email,
-            'provider' => $this->emailAccount->provider
+            'provider' => $this->emailAccount->provider,
         ]);
 
         try {
             // 1. Get all pending tests for this email address
             $pendingTests = $this->getPendingTests();
-            
+
             if ($pendingTests->isEmpty()) {
                 Log::info('[ProcessEmailAddress] No pending tests for address', [
-                    'account' => $this->emailAccount->email
+                    'account' => $this->emailAccount->email,
                 ]);
+
                 return; // Job naturally ends
             }
 
             Log::info('[ProcessEmailAddress] Found pending tests', [
                 'account' => $this->emailAccount->email,
                 'test_count' => $pendingTests->count(),
-                'test_ids' => $pendingTests->pluck('unique_id')->toArray()
+                'test_ids' => $pendingTests->pluck('unique_id')->toArray(),
             ]);
 
             // 2. Check and mark timeouts
@@ -98,12 +101,12 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
 
             // 3. Filter tests that need checking based on intervals
             $testsToCheck = $this->getTestsToCheck($pendingTests);
-            
+
             if ($testsToCheck->isEmpty()) {
                 Log::debug('[ProcessEmailAddress] No tests need checking right now', [
-                    'account' => $this->emailAccount->email
+                    'account' => $this->emailAccount->email,
                 ]);
-                
+
                 // Don't re-dispatch - let the cron handle it
                 return;
             }
@@ -111,7 +114,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
             Log::info('[ProcessEmailAddress] Tests eligible for checking', [
                 'account' => $this->emailAccount->email,
                 'check_count' => $testsToCheck->count(),
-                'test_ids' => $testsToCheck->pluck('unique_id')->toArray()
+                'test_ids' => $testsToCheck->pluck('unique_id')->toArray(),
             ]);
 
             // 4. Search for all test IDs in one IMAP operation
@@ -126,9 +129,9 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
             Log::error('[ProcessEmailAddress] Error processing address', [
                 'account' => $this->emailAccount->email,
                 'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
+                'trace' => $e->getTraceAsString(),
             ]);
-            
+
             // Don't re-dispatch on error - let the cron retry next time
             throw $e;
         }
@@ -141,9 +144,9 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
     {
         // Only get active tests (not timed out)
         return Test::whereIn('status', ['pending', 'in_progress'])
-            ->whereHas('emailAccounts', function($query) {
+            ->whereHas('emailAccounts', function ($query) {
                 $query->where('email_account_id', $this->emailAccount->id)
-                      ->where('email_received', false);
+                    ->where('email_received', false);
             })
             ->where('timeout_at', '>', now()) // Not yet timed out
             ->get();
@@ -154,7 +157,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
      */
     protected function checkAndMarkTimeouts($tests)
     {
-        $timedOutTests = $tests->filter(function($test) {
+        $timedOutTests = $tests->filter(function ($test) {
             return $test->timeout_at <= now();
         });
 
@@ -162,7 +165,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
             Log::info('[ProcessEmailAddress] Marking tests as timeout', [
                 'account' => $this->emailAccount->email,
                 'timeout_count' => $timedOutTests->count(),
-                'test_ids' => $timedOutTests->pluck('unique_id')->toArray()
+                'test_ids' => $timedOutTests->pluck('unique_id')->toArray(),
             ]);
 
             foreach ($timedOutTests as $test) {
@@ -194,7 +197,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
     protected function shouldCheckTest($test, $now)
     {
         $ageMinutes = $now->diffInMinutes($test->created_at);
-        
+
         // Get the last time we checked this test for this account
         $lastCheck = DB::table('test_email_accounts')
             ->where('test_id', $test->id)
@@ -205,7 +208,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
         $minutesSinceLastCheck = $now->diffInMinutes($lastCheckedAt);
 
         // If never checked, always check
-        if (!$lastCheck) {
+        if (! $lastCheck) {
             return true;
         }
 
@@ -233,23 +236,23 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
         try {
             $service = EmailServiceFactory::make($this->emailAccount);
             $foundEmails = [];
-            
+
             foreach ($tests as $test) {
                 Log::debug('[ProcessEmailAddress] Searching for test', [
                     'account' => $this->emailAccount->email,
-                    'test_id' => $test->unique_id
+                    'test_id' => $test->unique_id,
                 ]);
 
                 // Pass the test object to the service for proper date filtering
                 $results = $service->searchByUniqueId($test->unique_id, $test);
-                
-                if (!empty($results)) {
+
+                if (! empty($results)) {
                     $foundEmails[$test->unique_id] = $results[0]; // Take first result
-                    
+
                     Log::info('[ProcessEmailAddress] Found email for test', [
                         'account' => $this->emailAccount->email,
                         'test_id' => $test->unique_id,
-                        'placement' => $results[0]['placement'] ?? 'unknown'
+                        'placement' => $results[0]['placement'] ?? 'unknown',
                     ]);
                 }
 
@@ -265,8 +268,9 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
         } catch (\Exception $e) {
             Log::error('[ProcessEmailAddress] Error during IMAP search', [
                 'account' => $this->emailAccount->email,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
+
             return [];
         }
     }
@@ -278,7 +282,9 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
     {
         foreach ($foundEmails as $testId => $emailData) {
             $test = $tests->firstWhere('unique_id', $testId);
-            if (!$test) continue;
+            if (! $test) {
+                continue;
+            }
 
             try {
                 // Parse authentication and size data
@@ -294,18 +300,18 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                     'subject' => $emailData['subject'] ?? 'Test Email',
                     'placement' => $emailData['placement'] ?? 'inbox',
                     'folder_name' => $emailData['folder'] ?? 'INBOX',
-                    'email_date' => isset($emailData['date']) ? 
+                    'email_date' => isset($emailData['date']) ?
                         Carbon::parse($emailData['date']) : now(),
                     'size_bytes' => $sizeBytes,
                     'raw_headers' => $emailData['headers'] ?? null,
                     'spf_result' => $authData['spf'],
                     'dkim_result' => $authData['dkim'],
-                    'dmarc_result' => $authData['dmarc']
+                    'dmarc_result' => $authData['dmarc'],
                 ]);
 
                 // Premier email reçu : on diagnostique le domaine d'envoi, hors ligne.
                 if ($test->domain_analyzed_at === null) {
-                    \App\Jobs\AnalyzeSendingDomainJob::dispatch($test->id);
+                    AnalyzeSendingDomainJob::dispatch($test->id);
                 }
 
                 // Update test counts
@@ -313,46 +319,46 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                     'test_id' => $test->unique_id,
                     'account' => $this->emailAccount->email,
                     'current_received' => $test->received_emails,
-                    'will_be' => $test->received_emails + 1
+                    'will_be' => $test->received_emails + 1,
                 ]);
 
                 $test->increment('received_emails');
-                
+
                 // Update pivot table
                 $updated = DB::table('test_email_accounts')
                     ->where('test_id', $test->id)
                     ->where('email_account_id', $this->emailAccount->id)
                     ->update([
                         'email_received' => true,
-                        'received_at' => now()
+                        'received_at' => now(),
                     ]);
-                    
+
                 Log::info('[ProcessEmailAddress] Marked email as received in pivot', [
                     'test_id' => $test->unique_id,
                     'account' => $this->emailAccount->email,
-                    'rows_updated' => $updated
+                    'rows_updated' => $updated,
                 ]);
 
                 // Reload test to get fresh count
                 $test->refresh();
-                
+
                 // Check if test is complete
                 if ($test->received_emails >= $test->expected_emails) {
                     $test->update(['status' => 'completed']);
-                    
+
                     Log::info('[ProcessEmailAddress] ✅ TEST COMPLETED', [
                         'account' => $this->emailAccount->email,
                         'test_id' => $test->unique_id,
                         'received' => $test->received_emails,
                         'expected' => $test->expected_emails,
-                        'status' => 'completed'
+                        'status' => 'completed',
                     ]);
                 } else {
                     Log::info('[ProcessEmailAddress] Test still in progress', [
                         'test_id' => $test->unique_id,
                         'received' => $test->received_emails,
                         'expected' => $test->expected_emails,
-                        'remaining' => $test->expected_emails - $test->received_emails
+                        'remaining' => $test->expected_emails - $test->received_emails,
                     ]);
                 }
 
@@ -361,14 +367,14 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                     'test_id' => $test->unique_id,
                     'placement' => $emailData['placement'] ?? 'unknown',
                     'folder' => $emailData['folder'] ?? 'INBOX',
-                    'test_progress' => "{$test->received_emails}/{$test->expected_emails}"
+                    'test_progress' => "{$test->received_emails}/{$test->expected_emails}",
                 ]);
 
             } catch (\Exception $e) {
                 Log::error('[ProcessEmailAddress] Error processing found email', [
                     'account' => $this->emailAccount->email,
                     'test_id' => $testId,
-                    'error' => $e->getMessage()
+                    'error' => $e->getMessage(),
                 ]);
             }
         }
@@ -386,15 +392,15 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
         $authData = [
             'spf' => null,
             'dkim' => null,
-            'dmarc' => null
+            'dmarc' => null,
         ];
-        
+
         // Verdict de la passerelle amont s'il existe (voir edgeHeaders)
-        $headers = \App\Services\EmailAuthenticationParser::edgeHeaders($emailData['headers'] ?? '');
+        $headers = EmailAuthenticationParser::edgeHeaders($emailData['headers'] ?? '');
         if (empty($headers)) {
             return $authData;
         }
-        
+
         // Parse SPF - DB accepts: pass,fail,softfail,neutral,none,temperror,permerror
         if (preg_match('/Received-SPF:\s*(\w+)/i', $headers, $matches)) {
             $spfValue = strtolower($matches[1]);
@@ -408,7 +414,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                 $authData['spf'] = $spfValue;
             }
         }
-        
+
         // Parse DKIM - DB only accepts: pass,fail,none
         if (preg_match('/dkim=(\w+)/i', $headers, $matches)) {
             $dkimValue = strtolower($matches[1]);
@@ -425,7 +431,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                 $authData['dkim'] = 'pass';
             }
         }
-        
+
         // Parse DMARC - DB only accepts: pass,fail,none
         if (preg_match('/dmarc=(\w+)/i', $headers, $matches)) {
             $dmarcValue = strtolower($matches[1]);
@@ -436,11 +442,11 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                 $authData['dmarc'] = 'fail';
             }
         }
-        
+
         // Extract from Authentication-Results header (override above if found)
         if (preg_match('/Authentication-Results:[^\r\n]*([^\r\n]+)/i', $headers, $matches)) {
             $authResults = $matches[1];
-            
+
             if (preg_match('/spf=(\w+)/i', $authResults, $spfMatch)) {
                 $spfValue = strtolower($spfMatch[1]);
                 if (in_array($spfValue, ['pass', 'fail', 'softfail', 'neutral', 'none', 'temperror', 'permerror'])) {
@@ -464,7 +470,7 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
                 }
             }
         }
-        
+
         return $authData;
     }
 
@@ -476,19 +482,19 @@ class ProcessEmailAddressJob implements ShouldQueue, ShouldBeUnique
         if (isset($emailData['size']) && is_numeric($emailData['size'])) {
             return (int) $emailData['size'];
         }
-        
+
         if (isset($emailData['size_bytes']) && is_numeric($emailData['size_bytes'])) {
             return (int) $emailData['size_bytes'];
         }
-        
+
         $estimatedSize = 0;
-        if (!empty($emailData['headers'])) {
+        if (! empty($emailData['headers'])) {
             $estimatedSize += strlen($emailData['headers']);
         }
-        if (!empty($emailData['body'])) {
+        if (! empty($emailData['body'])) {
             $estimatedSize += strlen($emailData['body']);
         }
-        
+
         return $estimatedSize;
     }
 }

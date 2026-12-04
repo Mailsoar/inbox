@@ -50,6 +50,7 @@ class TrustedDevice extends Model
     public function updateLastUsed(): bool
     {
         $this->last_used_at = now();
+
         return $this->save();
     }
 
@@ -77,7 +78,7 @@ class TrustedDevice extends Model
         if ($this->platform) {
             $parts[] = $this->platform;
         }
-        
+
         return implode(' - ', $parts) ?: 'Unknown Device';
     }
 }

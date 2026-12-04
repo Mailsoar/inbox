@@ -15,7 +15,8 @@ class HomeController extends Controller
             app()->setLocale($language);
         } else {
             $language = session('language', $this->detectLanguage($request));
-            return redirect('/?lang=' . $language);
+
+            return redirect('/?lang='.$language);
         }
 
         // La seed list et l'identifiant sont affichés avant la création du test :

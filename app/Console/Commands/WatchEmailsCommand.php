@@ -66,7 +66,7 @@ class WatchEmailsCommand extends Command
         $maxMemory = (int) $this->option('max-memory') * 1024 * 1024;
         $idleSleep = (int) $this->option('idle-sleep');
 
-        $this->info('emails:watch démarré (pid ' . getmypid() . ')');
+        $this->info('emails:watch démarré (pid '.getmypid().')');
         Log::info('[EmailWatch] Started', ['pid' => getmypid()]);
 
         $lastRun = 0;
@@ -99,6 +99,7 @@ class WatchEmailsCommand extends Command
                 }
 
                 $this->sleepInterruptible($idleSleep);
+
                 continue;
             }
 
@@ -106,6 +107,7 @@ class WatchEmailsCommand extends Command
 
             if ((time() - $lastRun) < $interval) {
                 $this->sleepInterruptible(2);
+
                 continue;
             }
 
@@ -171,7 +173,7 @@ class WatchEmailsCommand extends Command
             ));
         } catch (\Throwable $e) {
             // Une erreur de relevé ne doit jamais tuer la boucle.
-            $this->error('Cycle en échec : ' . $e->getMessage());
+            $this->error('Cycle en échec : '.$e->getMessage());
             Log::error('[EmailWatch] Cycle failed', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
@@ -210,7 +212,7 @@ class WatchEmailsCommand extends Command
                     ->timeout(180)
                     ->command([
                         PHP_BINARY, 'artisan', 'queue:work',
-                        '--queue=' . implode(',', self::QUEUES),
+                        '--queue='.implode(',', self::QUEUES),
                         '--stop-when-empty',
                         '--tries=1',
                         '--max-time=120',

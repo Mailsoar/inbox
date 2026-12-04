@@ -18,11 +18,11 @@ return new class extends Migration
                 Schema::table('email_accounts', function (Blueprint $table) {
                     $table->dropForeign(['imap_provider_id']);
                 });
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 // Ignorer si la foreign key n'existe pas
-                \Log::info('Foreign key does not exist, continuing...');
+                Log::info('Foreign key does not exist, continuing...');
             }
-            
+
             // Supprimer la colonne
             Schema::table('email_accounts', function (Blueprint $table) {
                 $table->dropColumn('imap_provider_id');

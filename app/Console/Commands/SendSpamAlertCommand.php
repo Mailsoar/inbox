@@ -24,7 +24,7 @@ class SendSpamAlertCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('Issue : ' . $alerts->handle($test, (bool) $this->option('force')));
+        $this->info('Issue : '.$alerts->handle($test, (bool) $this->option('force')));
 
         return self::SUCCESS;
     }

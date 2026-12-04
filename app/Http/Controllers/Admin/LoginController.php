@@ -14,7 +14,7 @@ class LoginController extends Controller
         if (auth('admin')->check()) {
             return redirect()->route('admin.dashboard');
         }
-        
+
         return view('admin.login-simple');
     }
 
@@ -29,8 +29,8 @@ class LoginController extends Controller
         // EN PRODUCTION: utiliser une vraie authentification
         $allowedEmails = explode(',', config('services.google.allowed_emails', ''));
         $allowedEmails = array_map('trim', $allowedEmails);
-        
-        if (!in_array($request->email, $allowedEmails)) {
+
+        if (! in_array($request->email, $allowedEmails)) {
             return back()->with('error', 'Email non autorisé pour l\'administration.');
         }
 
@@ -44,10 +44,10 @@ class LoginController extends Controller
         );
 
         $adminUser->updateLastLogin();
-        
+
         // Connexion de l'utilisateur admin
         Auth::guard('admin')->login($adminUser);
-        
+
         return redirect()->route('admin.dashboard');
     }
 
@@ -56,7 +56,7 @@ class LoginController extends Controller
         Auth::guard('admin')->logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
-        
+
         return redirect()->route('home')->with('success', 'Déconnexion réussie.');
     }
 }

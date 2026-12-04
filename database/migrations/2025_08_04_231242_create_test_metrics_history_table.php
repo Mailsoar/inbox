@@ -28,7 +28,7 @@ return new class extends Migration
             $table->json('audience_stats')->nullable();
             $table->json('hourly_distribution')->nullable();
             $table->timestamps();
-            
+
             $table->unique('metric_date');
             $table->index('metric_date');
         });

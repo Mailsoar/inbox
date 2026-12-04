@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Test;
 use App\Models\TestResult;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +15,7 @@ class TestAdminController extends Controller
     {
         // Récupérer la période depuis la requête, la session ou la préférence utilisateur
         $user = auth('admin')->user();
-        
+
         // Priorité : 1. Requête, 2. Session, 3. Préférence utilisateur, 4. Défaut
         if ($request->has('period')) {
             $period = $request->get('period');
@@ -23,19 +24,19 @@ class TestAdminController extends Controller
         } else {
             $period = session('admin_period', $user->dashboard_period ?? '7');
         }
-        
+
         // Sauvegarder la préférence utilisateur si elle a changé
         if ($period !== $user->dashboard_period) {
             $user->dashboard_period = $period;
             $user->save();
         }
-        
+
         $period = (int) $period;
         $periodStart = now()->subDays($period)->startOfDay();
-        
+
         // Vérifier si on doit afficher l'historique
         $showHistory = $request->get('history', false);
-        
+
         $query = Test::with(['receivedEmails', 'emailAccounts']);
 
         // Appliquer le filtre de période global
@@ -55,9 +56,9 @@ class TestAdminController extends Controller
         }
 
         if ($request->filled('search')) {
-            $query->where(function($q) use ($request) {
-                $q->where('unique_id', 'like', '%' . $request->search . '%')
-                  ->orWhere('visitor_email', 'like', '%' . $request->search . '%');
+            $query->where(function ($q) use ($request) {
+                $q->where('unique_id', 'like', '%'.$request->search.'%')
+                    ->orWhere('visitor_email', 'like', '%'.$request->search.'%');
             });
         }
 
@@ -69,7 +70,7 @@ class TestAdminController extends Controller
         $tests->getCollection()->transform(function ($test) {
             $receivedEmails = $test->receivedEmails;
             $totalAccounts = $test->emailAccounts->count();
-            
+
             // Récupérer les stats d'authentification depuis ReceivedEmail
             $authStats = TestResult::where('test_id', $test->id)
                 ->select(
@@ -79,16 +80,16 @@ class TestAdminController extends Controller
                     DB::raw('COUNT(*) as total')
                 )
                 ->first();
-            
+
             $authScore = null; // null = pas de données
             if ($authStats && $authStats->total > 0) {
                 $authScore = round((
-                    ($authStats->spf_pass ?? 0) + 
-                    ($authStats->dkim_pass ?? 0) + 
+                    ($authStats->spf_pass ?? 0) +
+                    ($authStats->dkim_pass ?? 0) +
                     ($authStats->dmarc_pass ?? 0)
                 ) / ($authStats->total * 3) * 100);
             }
-            
+
             return (object) [
                 'id' => $test->id,
                 'unique_id' => $test->unique_id,
@@ -100,12 +101,12 @@ class TestAdminController extends Controller
                 'created_at' => $test->created_at,
                 'total_accounts' => $totalAccounts,
                 'received_count' => $receivedEmails->count(),
-                'inbox_count' => $receivedEmails->whereIn('placement', \App\Models\Test::getInboxPlacements())->count(),
+                'inbox_count' => $receivedEmails->whereIn('placement', Test::getInboxPlacements())->count(),
                 'spam_count' => $receivedEmails->where('placement', 'spam')->count(),
                 'completion_rate' => $totalAccounts > 0 ? round(($receivedEmails->count() / $totalAccounts) * 100, 1) : 0,
                 'auth_score' => $authScore,
                 'has_auth_issues' => $authScore !== null && $authScore < 70,
-                'spam_rate' => $receivedEmails->count() > 0 
+                'spam_rate' => $receivedEmails->count() > 0
                     ? round(($receivedEmails->where('placement', 'spam')->count() / $receivedEmails->count()) * 100)
                     : 0,
             ];
@@ -146,9 +147,10 @@ class TestAdminController extends Controller
                 ->get()
                 ->map(function ($item) {
                     $total = $item->total;
+
                     return [
                         'hour' => $item->hour,
-                        'label' => $item->hour . 'h',
+                        'label' => $item->hour.'h',
                         'total' => $total,
                         'pending_percent' => $total > 0 ? round(($item->pending / $total) * 100, 1) : 0,
                         'progress_percent' => $total > 0 ? round(($item->in_progress / $total) * 100, 1) : 0,
@@ -161,7 +163,7 @@ class TestAdminController extends Controller
             // Plus de 24h : Combiner historique + données live
             $retentionDays = config('mailsoar.test_retention_days', 7);
             $retentionCutoff = now()->subDays($retentionDays)->startOfDay();
-            
+
             // 1. Récupérer les données historiques pour les dates > retention
             $historicalData = [];
             if ($periodStart < $retentionCutoff) {
@@ -179,7 +181,7 @@ class TestAdminController extends Controller
                     ->get()
                     ->keyBy('date');
             }
-            
+
             // 2. Récupérer les données live pour les dates récentes
             $liveData = Test::where('created_at', '>=', max($periodStart, $retentionCutoff))
                 ->select(
@@ -194,17 +196,17 @@ class TestAdminController extends Controller
                 ->groupBy(DB::raw('created_at::date'))
                 ->get()
                 ->keyBy('date');
-            
+
             // 3. Fusionner les données
             $allDates = collect($historicalData)->merge($liveData)->sortKeys();
-            
+
             $testsPerHour = $allDates->map(function ($item) {
                 $total = $item->total ?? 0;
                 $cancelled = $item->cancelled ?? 0; // Peut être null dans l'historique
-                
+
                 return [
                     'hour' => 0,
-                    'label' => \Carbon\Carbon::parse($item->date)->format('M d'),
+                    'label' => Carbon::parse($item->date)->format('M d'),
                     'total' => $total,
                     'pending_percent' => $total > 0 ? round(($item->pending / $total) * 100, 1) : 0,
                     'progress_percent' => $total > 0 ? round((($item->{'in-progress'} ?? $item->in_progress) / $total) * 100, 1) : 0,
@@ -213,7 +215,7 @@ class TestAdminController extends Controller
                     'timeout_percent' => $total > 0 ? round(($item->timeout / $total) * 100, 1) : 0,
                 ];
             })->values();
-            
+
             // Stats pour l'affichage
             if ($showHistory) {
                 // Mode historique complet
@@ -253,18 +255,18 @@ class TestAdminController extends Controller
                     ->where('created_at', '>=', $periodStart)
                     ->where('status', 'completed')
                     ->pluck('id');
-                
+
                 $spamStats = TestResult::whereIn('test_id', $visitorTests)
                     ->select(
                         DB::raw('COUNT(*) as total'),
                         DB::raw("SUM(CASE WHEN placement = 'spam' THEN 1 ELSE 0 END) as spam_count")
                     )
                     ->first();
-                
-                $spamRate = $spamStats && $spamStats->total > 0 
+
+                $spamRate = $spamStats && $spamStats->total > 0
                     ? round(($spamStats->spam_count / $spamStats->total) * 100)
                     : 0;
-                
+
                 // Vérifier les problèmes d'authentification depuis ReceivedEmail
                 $authStats = TestResult::whereIn('test_id', $visitorTests)
                     ->select(
@@ -273,11 +275,11 @@ class TestAdminController extends Controller
                         DB::raw("AVG(CASE WHEN dmarc_result = 'pass' THEN 100 ELSE 0 END) as dmarc_score")
                     )
                     ->first();
-                
+
                 $authScore = $authStats && $authStats->spf_score !== null
                     ? round(($authStats->spf_score + $authStats->dkim_score + $authStats->dmarc_score) / 3)
                     : null;
-                
+
                 return [
                     'email' => $visitor->visitor_email,
                     'test_count' => $visitor->test_count,
@@ -290,9 +292,9 @@ class TestAdminController extends Controller
             });
 
         return view('admin.tests.index', compact(
-            'tests', 
-            'statusCounts', 
-            'testsPerHour', 
+            'tests',
+            'statusCounts',
+            'testsPerHour',
             'topVisitors',
             'period',
             'showHistory',
@@ -323,7 +325,7 @@ class TestAdminController extends Controller
             ->map(function ($emails) {
                 return [
                     'total' => $emails->count(),
-                    'inbox' => $emails->whereIn('placement', \App\Models\Test::getInboxPlacements())->count(),
+                    'inbox' => $emails->whereIn('placement', Test::getInboxPlacements())->count(),
                     'spam' => $emails->where('placement', 'spam')->count(),
                 ];
             })
@@ -354,7 +356,7 @@ class TestAdminController extends Controller
     public function destroy(Test $test)
     {
         $test->delete();
-        
+
         return redirect()->route('admin.tests.index')
             ->with('success', 'Test supprimé avec succès');
     }
@@ -374,45 +376,45 @@ class TestAdminController extends Controller
         try {
             // Déterminer si on doit effacer les résultats existants
             $clearExisting = request()->get('clear', false);
-            
+
             if ($clearExisting) {
                 // Re-vérification complète : effacer tous les résultats
-                
+
                 // 1. Supprimer tous les test results
                 TestResult::where('test_id', $test->id)->delete();
-                
+
                 // 2. Réinitialiser le compteur
                 $test->received_emails = 0;
-                
+
                 // 3. Réinitialiser la table pivot
                 DB::table('test_email_accounts')
                     ->where('test_id', $test->id)
                     ->update([
                         'email_received' => false,
                         'received_at' => null,
-                        'last_checked_at' => null
+                        'last_checked_at' => null,
                     ]);
-                    
+
                 $message = "La re-vérification complète du test #{$test->unique_id} a été lancée (résultats existants effacés).";
             } else {
                 // Re-vérification simple : garder les résultats existants
-                
+
                 // Juste réinitialiser last_checked_at pour forcer une nouvelle vérification
                 DB::table('test_email_accounts')
                     ->where('test_id', $test->id)
                     ->where('email_received', false) // Seulement pour les non-reçus
                     ->update([
-                        'last_checked_at' => null
+                        'last_checked_at' => null,
                     ]);
-                    
+
                 $message = "La re-vérification du test #{$test->unique_id} a été lancée (recherche des emails manquants).";
             }
-            
+
             // Mettre à jour le statut du test
             $test->status = 'in_progress';
             $test->timeout_at = now()->addMinutes(30);
             $test->save();
-            
+
             // Les jobs ProcessEmailAddressJob vont automatiquement traiter ce test
             // car il est maintenant in_progress avec un timeout_at dans le futur
 
@@ -421,7 +423,7 @@ class TestAdminController extends Controller
                 ->with('info', 'Le test sera traité automatiquement dans les prochaines minutes.');
         } catch (\Exception $e) {
             return redirect()->route('admin.tests.index')
-                ->with('error', 'Erreur lors de la re-vérification: ' . $e->getMessage());
+                ->with('error', 'Erreur lors de la re-vérification: '.$e->getMessage());
         }
     }
 
@@ -444,7 +446,7 @@ class TestAdminController extends Controller
                 ->with('success', "Le test #{$test->unique_id} a été annulé.");
         } catch (\Exception $e) {
             return redirect()->route('admin.tests.index')
-                ->with('error', 'Erreur lors de l\'annulation: ' . $e->getMessage());
+                ->with('error', 'Erreur lors de l\'annulation: '.$e->getMessage());
         }
     }
 }

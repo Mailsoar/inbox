@@ -45,7 +45,7 @@ class SendingDomainAnalyzer
         }
 
         // Un résolveur partagé : les mêmes hôtes reviennent d'un analyseur à l'autre.
-        $dns = new DnsResolver();
+        $dns = new DnsResolver;
 
         $spf = (new SpfAnalyzer($dns))->analyze($domain);
         $dkim = (new DkimAnalyzer($dns))->analyze($fromDomain ?: $domain, $signatures);

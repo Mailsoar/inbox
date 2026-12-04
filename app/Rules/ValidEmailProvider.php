@@ -8,14 +8,15 @@ use Illuminate\Contracts\Validation\Rule;
 class ValidEmailProvider implements Rule
 {
     private $reason;
+
     private $mxService;
-    
+
     /**
      * Create a new rule instance.
      */
     public function __construct()
     {
-        $this->mxService = new MxDetectionService();
+        $this->mxService = new MxDetectionService;
     }
 
     /**
@@ -27,18 +28,20 @@ class ValidEmailProvider implements Rule
      */
     public function passes($attribute, $value)
     {
-        if (!filter_var($value, FILTER_VALIDATE_EMAIL)) {
+        if (! filter_var($value, FILTER_VALIDATE_EMAIL)) {
             $this->reason = 'Format d\'email invalide';
+
             return false;
         }
-        
+
         $analysis = $this->mxService->analyzeEmail($value);
-        
+
         if (isset($analysis['blocked']) && $analysis['blocked']) {
             $this->reason = $analysis['reason'] ?? 'Email non autorisé';
+
             return false;
         }
-        
+
         return true;
     }
 

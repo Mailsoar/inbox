@@ -19,7 +19,7 @@ return new class extends Migration
             $table->timestamp('last_used_at');
             $table->timestamp('expires_at');
             $table->timestamps();
-            
+
             $table->index('email');
             $table->index('token');
             $table->index('expires_at');

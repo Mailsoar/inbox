@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class Test extends Model
@@ -52,11 +53,11 @@ class Test extends Model
             if (empty($test->unique_id)) {
                 $test->unique_id = static::generateUniqueId();
             }
-            
+
             if (empty($test->timeout_at)) {
                 $test->timeout_at = now()->addMinutes(config('mailsoar.email_check_timeout_minutes', 30));
             }
-            
+
             if (empty($test->expires_at)) {
                 $test->expires_at = now()->addDays(config('mailsoar.test_retention_days', 7));
             }
@@ -74,7 +75,7 @@ class Test extends Model
     {
         return $this->hasMany(TestResult::class);
     }
-    
+
     // Alias pour compatibilité temporaire
     public function receivedEmails(): HasMany
     {
@@ -142,7 +143,7 @@ class Test extends Model
      * Moment où les résultats seront affichés même si le seuil n'est pas
      * atteint : un délai fixe compté depuis le lancement du test.
      */
-    public function revealAt(): \Illuminate\Support\Carbon
+    public function revealAt(): Carbon
     {
         return $this->created_at->copy()->addSeconds((int) config('mailsoar.results_reveal_delay_seconds', 120));
     }
@@ -188,20 +189,20 @@ class Test extends Model
     public static function getInboxPlacements(): array
     {
         $placements = ['inbox']; // Always include 'inbox'
-        
+
         // Get all additional inbox mappings from database
         $additionalMappings = \DB::table('email_folder_mappings')
             ->where('folder_type', 'additional_inbox')
             ->distinct()
             ->pluck('display_name');
-        
+
         foreach ($additionalMappings as $displayName) {
             $placement = strtolower($displayName);
-            if (!in_array($placement, $placements)) {
+            if (! in_array($placement, $placements)) {
                 $placements[] = $placement;
             }
         }
-        
+
         return $placements;
     }
 
@@ -211,6 +212,7 @@ class Test extends Model
     public function getInboxCount(): int
     {
         $inboxPlacements = self::getInboxPlacements();
+
         return $this->receivedEmails()->whereIn('placement', $inboxPlacements)->count();
     }
 
@@ -221,5 +223,4 @@ class Test extends Model
     {
         return $this->receivedEmails()->where('placement', 'spam')->count();
     }
-    
 }
