@@ -340,8 +340,9 @@ despite a docblock promising it never throws. Called from `EmailAccountControlle
   (`label:` + letters, marks, digits, `_`, hyphens; « Inbox Clients » is a label), then `in:spam`,
   `category:primary` for « INBOX (Primary) », `category:promotions|updates|social|forums` (also
   for a bare tab name such as « Promotions »), `in:inbox`; exact INBOX and « INBOX (…) » are
-  pseudo-folders, system folders (TRASH, SENT, [Gmail]/…) are ignored (`personalLabel`). A tab is
-  only seen if it is mapped.
+  pseudo-folders. Names refused as labels (`personalLabel`) still go through the keyword rules:
+  « [Gmail]/Spam » or SPAM give `in:spam`, a bare « Primary » gives `category:primary`; only names
+  matching no keyword (TRASH, SENT, [Gmail]/All Mail…) are dropped. A tab is only seen if it is mapped.
 - **Yahoo**: app password, aggressive throttling on repeated logins.
 
 ## Investigate, don't connect

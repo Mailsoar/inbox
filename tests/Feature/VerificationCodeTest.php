@@ -168,6 +168,10 @@ class VerificationCodeTest extends TestCase
         }
 
         $this->assertTrue($pending->fresh()->isExpired());
+        // Le plafond ne révèle pas qu'un code était en attente (revue r25) ; le vrai code dit « expiré »
+        $this->from('/my-tests/verify?email=alice@example.com')->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => '000099'])
+            ->assertSessionHasErrors(['code' => __('messages.verification.invalid_code')]);
+        $this->submit('424242')->assertSessionHasErrors(['code' => __('messages.verification.expired_code')]);
     }
 
     public function test_the_owner_gets_in_with_a_new_code_after_the_address_cap(): void
