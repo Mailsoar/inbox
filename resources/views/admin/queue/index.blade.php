@@ -385,7 +385,7 @@ tail -f storage/logs/email-queue-processing.log</code></pre>
                             → Traite les jobs pendant 50 secondes
                         </li>
                         <li>
-                            <strong>Résultat</strong> → Email trouvé ou timeout après 30min
+                            <strong>Résultat</strong> → Email trouvé ou timeout après {{ config('mailsoar.email_check_timeout_minutes', 30) }} min
                         </li>
                     </ol>
                     <hr class="my-2">

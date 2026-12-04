@@ -109,7 +109,8 @@ class VerificationRateLimit extends Model
                     // Fenêtre glissante de 24 h : date et fuseau, l'heure seule pouvait désigner le
                     // lendemain sans le dire (T-066)
                     'time' => $record->reset_at->copy()->setTimezone(config('app.timezone'))
-                        ->locale(app()->getLocale())->isoFormat('D MMM, HH:mm').' ('.config('app.timezone').')',
+                        ->locale(app()->getLocale())->isoFormat('D MMM, HH:mm')
+                        .' ('.__('messages.verification.timezone_label').')',
                 ]);
             }
         }

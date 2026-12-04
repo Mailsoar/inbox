@@ -94,6 +94,7 @@ return [
         'too_many_attempts' => 'Too many attempts. Please try again in 24 hours.',
         'rate_limit_email' => 'Too many requests for this email. Please try again after :time or contact support.',
         'rate_limit_ip' => 'Too many requests from this IP address. Please try again after :time or contact support.',
+        'timezone_label' => 'Paris time',
     ],
 
     // My tests
@@ -426,7 +427,6 @@ return [
         'example_subject' => 'Example Subject',
         'example_body' => 'Example Email Body',
         'time_limit' => 'Time Limit',
-        'time_limit_desc' => 'You have :minutes minutes to send your email. After this time, the test will expire.',
         'time_remaining' => 'Time Remaining',
         'important_notes' => 'Important Notes',
         'note_unique_id' => 'The unique identifier MUST appear in your email',

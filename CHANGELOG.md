@@ -26,7 +26,9 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   partout ; boîte injoignable exclue du calcul et signalée ; Outlook et Yahoo lisent les messages
   récents ; une session par boîte pour tous les tests en attente ; SPF sur le Return-Path, DMARC et
   BIMI sur le From ; règles de filtrage IP (CIDR), domaine (frontière de point) et MX appliquées ;
-  IP d'envoi, DNS inverse et filtres anti-spam enregistrés.
+  IP d'envoi, DNS inverse et filtres anti-spam enregistrés. Le bonus DNS inverse de la note (jusqu'à
+  +1,5) ne s'applique qu'aux tests reçus après ce changement : leurs notes ne se comparent pas
+  exactement à celles des tests plus anciens.
 
 ### Exploitation
 - Seed des fournisseurs, systèmes anti-spam et règles à partir des données de production ; tâches de

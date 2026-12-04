@@ -124,15 +124,6 @@ class TestController extends Controller
                 ], 200);
             }
 
-            // Vérifier si le domaine email est bloqué
-            if ($email && EmailHelper::isBlocked($email)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'This email domain is not allowed.',
-                    'error_code' => 'DOMAIN_BLOCKED',
-                ], 200);
-            }
-
             if ($normalizedEmail) {
                 $emailRemaining = VerificationRateLimit::getRemaining('email', $normalizedEmail);
 
@@ -183,6 +174,16 @@ class TestController extends Controller
             }
 
             $email = $request->input('visitor_email');
+
+            // Domaine ou serveurs MX bloqués : après les quotas et la validation, la résolution MX
+            // d'un domaine choisi par le visiteur ne précède plus aucun contrôle (revue r19)
+            if (EmailHelper::isBlocked($email)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This email domain is not allowed.',
+                    'error_code' => 'DOMAIN_BLOCKED',
+                ], 200);
+            }
             $audienceType = $request->input('audience_type');
 
             if (strlen($ip) > 255) {
@@ -523,14 +524,14 @@ class TestController extends Controller
                 return back()->withErrors(['error' => 'Accès refusé depuis cette adresse IP.']);
             }
 
-            // Vérifier si le domaine email est bloqué
-            if (EmailHelper::isBlocked($email)) {
-                return back()->withErrors(['error' => 'Ce domaine email n\'est pas autorisé.']);
-            }
-
             // Vérifier les limites avec l'email normalisé
             if ($refusal = VerificationRateLimit::codeRequestRefusal($normalizedEmail, $ip)) {
                 return back()->withErrors(['rate_limit' => $refusal]);
+            }
+
+            // Domaine ou serveurs MX bloqués, après le quota : pas de résolution DNS avant (revue r19)
+            if (EmailHelper::isBlocked($email)) {
+                return back()->withErrors(['error' => 'Ce domaine email n\'est pas autorisé.']);
             }
 
             // Un seul code valable à la fois : les précédents expirent (revue de 433f0e9)

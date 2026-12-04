@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\EmailAccount;
 use App\Models\EmailVerification;
+use App\Models\FilterRule;
 use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\VerificationRateLimit;
@@ -252,5 +253,23 @@ class PublicTestCreationTest extends TestCase
         $this->createTest(['audience_type' => 'mixed'])->assertJson(['success' => true]);
 
         $this->assertSame($shown, Test::first()->emailAccounts->pluck('email')->sort()->values()->all());
+    }
+
+    public function test_no_mx_lookup_happens_before_the_quota_check(): void
+    {
+        // Domaine choisi par le visiteur : résolu seulement après quotas et validation (revue r19)
+        FilterRule::create(['type' => 'mx', 'value' => 'mx.blocked.example', 'action' => 'block', 'is_active' => true]);
+        $lookups = 0;
+        FilterRule::$mxResolver = function () use (&$lookups) {
+            $lookups++;
+
+            return [];
+        };
+        config(['mailsoar.rate_limit_per_ip' => 1]);
+        VerificationRateLimit::record('ip', '203.0.113.20');
+
+        $this->createTest(['visitor_email' => 'a@slow-dns.example'])->assertJson(['error_code' => 'RATE_LIMIT_EXCEEDED']);
+
+        $this->assertSame(0, $lookups);
     }
 }

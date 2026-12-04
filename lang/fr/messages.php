@@ -94,6 +94,7 @@ return [
         'too_many_attempts' => 'Trop de tentatives. Veuillez réessayer dans 24 heures.',
         'rate_limit_email' => 'Trop de demandes pour cet email. Veuillez réessayer après :time ou contacter le support.',
         'rate_limit_ip' => 'Trop de demandes depuis cette adresse IP. Veuillez réessayer après :time ou contacter le support.',
+        'timezone_label' => 'heure de Paris',
     ],
 
     // Mes tests
@@ -430,7 +431,6 @@ return [
         'example_subject' => 'Exemple de sujet',
         'example_body' => 'Exemple de corps d\'email',
         'time_limit' => 'Limite de temps',
-        'time_limit_desc' => 'Vous avez :minutes minutes pour envoyer votre email. Après ce délai, le test expirera.',
         'time_remaining' => 'Temps restant',
         'important_notes' => 'Notes importantes',
         'note_unique_id' => 'L\'identifiant unique DOIT apparaître dans votre email',

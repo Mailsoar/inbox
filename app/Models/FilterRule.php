@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Helpers\EmailHelper;
+use App\Services\MxDetectionService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\IpUtils;
@@ -40,6 +40,9 @@ class FilterRule extends Model
     const ACTION_BLOCK = 'block';
 
     const ACTION_ALLOW = 'allow';
+
+    /** @var (\Closure(string): array<int, string>)|null résolveur MX des tests, sans réseau */
+    public static ?\Closure $mxResolver = null;
 
     /**
      * Scope pour les règles actives
@@ -83,17 +86,15 @@ class FilterRule extends Model
     /**
      * Un domaine est bloqué par ses serveurs MX (jetables hébergés sous un domaine neuf) si une
      * règle MX block couvre l'un d'eux et qu'aucune règle MX allow ne le couvre. La résolution n'a
-     * lieu que s'il existe une règle MX active ; un échec DNS ne bloque pas (T-064).
+     * lieu que s'il existe une règle MX active ; un échec DNS ne bloque pas (T-064). Une règle allow
+     * ne lève qu'un blocage de son propre type : un domaine autorisé reste bloqué par son MX.
      */
-    /** @var (\Closure(string): array<int, string>)|null résolveur MX des tests, sans réseau */
-    public static ?\Closure $mxResolver = null;
-
     public static function isMxBlocked(string $domain): bool
     {
         if (self::activeRules(self::TYPE_MX) === []) {
             return false;
         }
-        $resolve = self::$mxResolver ?? fn (string $d) => EmailHelper::getMXRecords($d);
+        $resolve = self::$mxResolver ?? fn (string $d) => MxDetectionService::hosts($d);
         $hosts = array_map(fn ($h) => rtrim(strtolower((string) $h), '.'), $resolve($domain));
         if ($hosts === []) {
             return false;

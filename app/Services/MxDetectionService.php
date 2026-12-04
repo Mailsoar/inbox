@@ -84,6 +84,17 @@ class MxDetectionService
     /**
      * Récupérer les enregistrements MX d'un domaine
      */
+    /**
+     * Serveurs MX d'un domaine, par la même lecture mise en cache une heure que la validation des
+     * adresses : la règle MX et ValidEmailProvider ne résolvent le domaine qu'une fois (revue r19).
+     *
+     * @return array<int, string>
+     */
+    public static function hosts(string $domain): array
+    {
+        return array_column(app(self::class)->getMxRecords(strtolower($domain)), 'host');
+    }
+
     private function getMxRecords(string $domain): array
     {
         $cacheKey = "mx_records:{$domain}";

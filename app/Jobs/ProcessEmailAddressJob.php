@@ -291,7 +291,7 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
                 $headers = (string) ($emailData['headers'] ?? '');
                 $enrichment = SendingServerInspector::inspect($headers) + [
                     'spam_filters_detected' => $headers !== ''
-                        ? array_keys(HeaderAnalyzer::analyzeForAccount($this->emailAccount, $headers)['detected'])
+                        ? array_keys(HeaderAnalyzer::analyzeForAccount($this->emailAccount, SendingServerInspector::receiverBlock($headers))['detected'])
                         : [],
                 ];
 

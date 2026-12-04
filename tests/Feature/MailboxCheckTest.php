@@ -266,7 +266,12 @@ class MailboxCheckTest extends TestCase
         $this->pendingTest('MS-ENR001');
         DB::table('antispam_systems')->insert(['name' => 'vade', 'display_name' => 'Vade', 'is_active' => true,
             'header_patterns' => json_encode(['X-VR-SPAMSCORE']), 'created_at' => now(), 'updated_at' => now()]);
-        $headers = "Received: from out.brand.example (out.brand.example [198.51.100.7])\r\n\tby mx.yahoo.com\r\nX-VR-SPAMSCORE: 12\r\n";
+        // Filtre du récepteur au-dessus de son saut d'entrée ; en dessous, ceux de l'expéditeur et
+        // le poste qui a soumis le message (revue r19)
+        DB::table('antispam_systems')->insert(['name' => 'spamassassin', 'display_name' => 'SpamAssassin', 'is_active' => true,
+            'header_patterns' => json_encode(['X-Spam-Status']), 'created_at' => now(), 'updated_at' => now()]);
+        $headers = "X-VR-SPAMSCORE: 12\r\nReceived: from out.brand.example (out.brand.example [198.51.100.7])\r\n\tby mx.yahoo.com\r\n"
+            ."X-Spam-Status: No\r\nReceived: from laptop-alice.corp.brand.example ([203.0.113.50]) by out.brand.example\r\n";
         SendingServerInspector::$resolver = fn (string $host, int $type) => match ($type) {
             DNS_PTR => $host === '7.100.51.198.in-addr.arpa' ? [['target' => 'out.brand.example']] : [],
             DNS_A => $host === 'out.brand.example' ? [['ip' => '198.51.100.7']] : [],
@@ -291,5 +296,24 @@ class MailboxCheckTest extends TestCase
         // Requête en échec : non vérifiable, hors de la note plutôt qu'un échec
         SendingServerInspector::$resolver = fn () => false;
         $this->assertNull(SendingServerInspector::forwardConfirmed('198.51.100.7'));
+    }
+
+    public function test_the_ip_seen_by_the_receiver_wins_over_lower_hops_and_ipv6_is_read(): void
+    {
+        // Champ du récepteur, IPv6 : l'ancien analyseur IPv4 descendait au poste de l'expéditeur (revue r19)
+        $headers = "Received-SPF: pass (google.com: domain designates 2001:db8:4860::25 as permitted sender) client-ip=2a00:1450:4864:20::25;\r\n"
+            ."Received: from mail.brand.example (mail.brand.example. [2a00:1450:4864:20::25]) by mx.google.com\r\n"
+            ."Received: from laptop.corp.example ([198.51.100.99]) by mail.brand.example\r\n";
+        SendingServerInspector::$resolver = fn (string $host, int $type) => match ($type) {
+            DNS_PTR => str_ends_with($host, '.ip6.arpa') ? [['target' => 'mail.brand.example']] : [],
+            DNS_AAAA => [['ipv6' => '2a00:1450:4864:20:0:0:0:25']],
+            default => [],
+        };
+
+        $server = SendingServerInspector::inspect($headers);
+
+        $this->assertSame('2a00:1450:4864:20::25', $server['sending_ip']);
+        $this->assertSame('mail.brand.example', $server['sending_hostname']);
+        $this->assertTrue($server['reverse_dns_valid']);
     }
 }

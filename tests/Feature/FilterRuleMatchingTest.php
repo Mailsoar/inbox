@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Helpers\EmailHelper;
 use App\Http\Controllers\Admin\FilterRuleController;
 use App\Models\FilterRule;
+use App\Services\MxDetectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
@@ -110,5 +112,28 @@ class FilterRuleMatchingTest extends TestCase
         FilterRule::$mxResolver = fn () => ['mail.guerrillamail.com'];
 
         $this->assertFalse(EmailHelper::isBlocked('a@fresh-throwaway.example'));
+    }
+
+    public function test_the_admin_tester_reports_an_mx_block_like_the_public_form(): void
+    {
+        // L'outil disait « Email autorisé » pour une adresse que le formulaire public refuse (revue r19)
+        $this->rule(FilterRule::TYPE_MX, 'mail.guerrillamail.com');
+        FilterRule::$mxResolver = fn () => ['mail.guerrillamail.com'];
+
+        $result = app(FilterRuleController::class)->test(Request::create('/', 'POST', [
+            'test_value' => 'a@fresh-throwaway.example', 'test_type' => 'email',
+        ]))->getData(true);
+
+        $this->assertFalse($result['domain_blocked']);
+        $this->assertTrue($result['mx_blocked']);
+        $this->assertTrue($result['blocked']);
+    }
+
+    public function test_mx_hosts_are_resolved_once_per_domain(): void
+    {
+        // Même cache que la validation des adresses : une résolution par domaine et par heure (revue r19)
+        Cache::put('mx_records:cached.example', [['host' => 'mx.cached.example', 'priority' => 10]], 3600);
+
+        $this->assertSame(['mx.cached.example'], MxDetectionService::hosts('Cached.Example'));
     }
 }

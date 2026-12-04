@@ -178,6 +178,9 @@ class FilterRuleController extends Controller
             case 'email':
                 $domain = substr($validated['test_value'], strpos($validated['test_value'], '@') + 1);
                 $result['domain_blocked'] = FilterRule::isDomainBlocked($domain);
+                // Même décision que le formulaire public : domaine ou serveurs MX (revue r19)
+                $result['mx_blocked'] = FilterRule::isMxBlocked($domain);
+                $result['blocked'] = EmailHelper::isBlocked($validated['test_value']);
                 $result['normalized'] = EmailHelper::normalize($validated['test_value']);
                 break;
         }

@@ -334,10 +334,11 @@ function testRule() {
         let html = '<div class="alert ';
         
         if (type === 'email') {
-            html += data.domain_blocked ? 'alert-danger' : 'alert-success';
+            html += data.blocked ? 'alert-danger' : 'alert-success';
             html += '">';
             html += '<h6 class="alert-heading">';
-            html += data.domain_blocked ? '<i class="fas fa-ban"></i> Domaine bloqué' : '<i class="fas fa-check-circle"></i> Email autorisé';
+            html += data.domain_blocked ? '<i class="fas fa-ban"></i> Domaine bloqué'
+                : (data.mx_blocked ? '<i class="fas fa-ban"></i> Serveur MX bloqué' : '<i class="fas fa-check-circle"></i> Email autorisé');
             html += '</h6>';
             html += '<hr>';
             html += '<p class="mb-0">Email normalisé : <strong>' + data.normalized + '</strong></p>';
