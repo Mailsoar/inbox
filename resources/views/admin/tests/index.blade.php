@@ -414,7 +414,7 @@
                                                 @endif
                                                 
                                                 {{-- Option pour annuler un test pending --}}
-                                                @if($test->status === 'pending')
+                                                @if(in_array($test->status, \App\Models\Test::OPEN_STATUSES, true))
                                                 <li>
                                                     <form action="{{ route('admin.tests.cancel', $test->id) }}" method="POST">
                                                         @csrf

@@ -392,14 +392,14 @@ class TestAdminController extends Controller
     }
 
     /**
-     * Cancel a pending test
+     * Annule un test ouvert : en attente ou en cours, comme l'annulation publique. Un test passe en
+     * cours dès le premier email (e0ff9e3) : réservée à « pending », elle ne servait presque plus (revue r15).
      */
     public function cancel(Test $test)
     {
-        // Vérifier que le test peut être annulé
-        if ($test->status !== 'pending') {
+        if (! in_array($test->status, Test::OPEN_STATUSES, true)) {
             return redirect()->route('admin.tests.index')
-                ->with('error', 'Seuls les tests en attente peuvent être annulés.');
+                ->with('error', 'Seuls les tests en attente ou en cours peuvent être annulés.');
         }
 
         try {

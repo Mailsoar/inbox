@@ -164,4 +164,15 @@ class AdminPagesLoadTest extends TestCase
             ->assertSee('injoignable')
             ->assertSee('Boîte en pause');
     }
+
+    public function test_an_admin_can_cancel_a_test_in_progress(): void
+    {
+        $this->seedTests(1);
+        $test = Test::first();
+        $test->forceFill(['status' => 'in_progress'])->save();
+
+        $this->actingAs($this->admin(), 'admin')->patch(route('admin.tests.cancel', $test))->assertRedirect();
+
+        $this->assertSame('cancelled', $test->fresh()->status);
+    }
 }
