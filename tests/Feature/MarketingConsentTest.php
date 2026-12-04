@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\WithdrawMarketingConsentJob;
 use App\Models\AdminUser;
+use App\Models\EmailAccount;
 use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\HubSpotLeadService;
@@ -124,6 +125,9 @@ class MarketingConsentTest extends TestCase
 
     private function createTestFor(string $email, bool $verifiedOwner = false): void
     {
+        // Un test sans boîte est refusé (T-036)
+        EmailAccount::firstOrCreate(['email' => 'box@example.com'], ['provider' => 'gmail', 'account_type' => 'b2c', 'is_active' => true]);
+
         app(TestService::class)->createTest([
             'visitor_email' => $email, 'visitor_ip' => '198.51.100.7', 'audience_type' => 'b2c',
             'language' => 'fr', 'marketing_consent' => true, 'verified_owner' => $verifiedOwner,
