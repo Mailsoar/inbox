@@ -126,15 +126,6 @@ config « Increased for testing », 10/20 dans le modèle et `.env`, 50 dans `ch
 
 - Verifier : `grep -c 'test_size' app/Services/TestService.php` (0 = ouvert)
 
-## T-037 [BLOQUANT][métier] SPF, DMARC et BIMI analysés sur le domaine de signature DKIM, pas sur celui de l'expéditeur
-
-`SendingDomainAnalyzer.php:41` : `$domain = $signatures[0]['d'] ?? $fromDomain`. Un envoi via un ESP
-(d=sendgrid.net, mcsv.net…) montre au visiteur le SPF/DMARC/BIMI de l'ESP ; ce domaine devient
-`tests.sending_domain`, qui regroupe les fils Slack et alimente la propriété HubSpot. Revérifié le
-2026-12-04 (lecture du code).
-
-- Verifier : `grep -cF "\$signatures[0]['d'] ?? \$fromDomain" app/Services/SendingDomainAnalyzer.php` (1 = ouvert)
-
 ## T-038 [NORMAL][métier] Le score peut déclarer conforme une authentification qui ne l'est pas
 
 Rapporté par business-rules-scope-reviewer (audit du 2026-12-04), non revérifié :

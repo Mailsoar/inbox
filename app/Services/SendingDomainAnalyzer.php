@@ -15,9 +15,17 @@ use App\Services\DomainAuthentication\SpfAnalyzer;
  * Le domaine et les sélecteurs DKIM se lisent dans les en-têtes du message
  * effectivement reçu : c'est la seule source fiable, aucune énumération n'étant
  * possible depuis le DNS.
+ *
+ * Chaque protocole est lu sur le domaine qu'il authentifie (T-037) : DMARC et BIMI sur le
+ * domaine du From (celui que voit le destinataire), SPF sur le domaine du Return-Path (l'enveloppe),
+ * DKIM sur les signatures présentes. Le domaine de signature d'un ESP (d=sendgrid.net) n'est
+ * jamais pris pour le domaine de l'expéditeur.
  */
 class SendingDomainAnalyzer
 {
+    /** Résolveur imposé par les tests ; sinon un résolveur neuf par analyse. */
+    public function __construct(private ?DnsResolver $resolver = null) {}
+
     public function analyze(Test $test): array
     {
         // Certaines boîtes ne remontent qu'un extrait des en-têtes : on
@@ -36,25 +44,29 @@ class SendingDomainAnalyzer
         $headers = (string) ($result->raw_headers ?? '');
         $signatures = $this->dkimSignatures($headers);
 
-        $fromDomain = $this->domainOf($result->from_email);
-        // Le domaine signataire fait autorité ; à défaut celui de l'expéditeur.
-        $domain = $signatures[0]['d'] ?? $fromDomain;
+        $fromDomain = $this->domainOf($this->headerValue($headers, 'From') ?? $result->from_email)
+            ?? $this->domainOf($result->from_email);
+        // Sans From lisible, le domaine signataire reste la meilleure indication
+        $domain = $fromDomain ?? $signatures[0]['d'] ?? null;
 
         if (! $domain) {
             return ['domain' => null, 'analyzed_at' => now()->toIso8601String()];
         }
 
-        // Un résolveur partagé : les mêmes hôtes reviennent d'un analyseur à l'autre.
-        $dns = new DnsResolver;
+        $spfDomain = $this->domainOf($this->headerValue($headers, 'Return-Path')) ?? $domain;
 
-        $spf = (new SpfAnalyzer($dns))->analyze($domain);
-        $dkim = (new DkimAnalyzer($dns))->analyze($fromDomain ?: $domain, $signatures);
+        // Un résolveur partagé : les mêmes hôtes reviennent d'un analyseur à l'autre.
+        $dns = $this->resolver ?? new DnsResolver;
+
+        $spf = (new SpfAnalyzer($dns))->analyze($spfDomain) + ['domain' => $spfDomain];
+        $dkim = (new DkimAnalyzer($dns))->analyze($domain, $signatures);
         $dmarc = (new DmarcAnalyzer($dns))->analyze($domain);
         $bimi = (new BimiAnalyzer($dns))->analyze($domain, $this->bimiSelector($headers), $dmarc);
 
         return [
             'domain' => $domain,
             'from_domain' => $fromDomain,
+            'spf_domain' => $spfDomain,
             'spf' => $spf,
             'dkim' => $dkim,
             'dmarc' => $dmarc,
@@ -87,6 +99,16 @@ class SendingDomainAnalyzer
         }
 
         return $signatures;
+    }
+
+    /** Valeur du premier en-tête de ce nom (lignes de continuation repliées), ou null. */
+    private function headerValue(string $headers, string $name): ?string
+    {
+        if (! preg_match('/^'.preg_quote($name, '/').':(.*(?:\r?\n[ \t].*)*)/mi', $headers, $m)) {
+            return null;
+        }
+
+        return trim(preg_replace('/\s+/', ' ', $m[1]));
     }
 
     /** Sélecteur BIMI annoncé par le message, sinon « default ». */
