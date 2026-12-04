@@ -9,6 +9,7 @@ return [
         'hero_description' => "Découvrez où atterrissent vos emails chez :providers — avec une analyse complète de l'authentification — en moins de 3 minutes.",
         'email_label' => 'Votre adresse email',
         'email_placeholder' => 'votre@email.com',
+        'email_label' => 'Votre adresse email',
         'email_help' => 'Elle nous sert à rattacher le test et à vous permettre de retrouver vos résultats.',
         // Notice d'information (sans case) : le suivi des résultats repose sur
         // l'intérêt légitime, seul le marketing demande un consentement.
@@ -483,6 +484,8 @@ return [
     ],
 
     // Général
+    'redirecting' => 'Redirection…',
+
     'general' => [
         'header_cta' => 'Être recontacté',
         'header_cta_url' => 'https://www.mailsoar.com/fr/contact/',

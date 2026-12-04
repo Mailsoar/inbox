@@ -179,7 +179,7 @@ Inbox — Free email inbox placement test by MailSoar
 
                 <form id="test-form" novalidate>
                     @csrf
-                    <label for="visitor_email" class="sr-only">{{ __('messages.home.email_placeholder') }}</label>
+                    <label for="visitor_email" class="sr-only">{{ __('messages.home.email_label') }}</label>
                     <input type="email" id="visitor_email" name="visitor_email" class="input"
                            placeholder="{{ __('messages.home.email_placeholder') }}"
                            autocomplete="email" required>

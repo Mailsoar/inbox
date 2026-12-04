@@ -46,4 +46,15 @@ class PublicTextsTest extends TestCase
         $this->assertStringContainsString(route('admin.dashboard'), $html);
         $this->assertStringNotContainsString('expired=1', $html);
     }
+
+    public function test_the_expired_page_and_the_email_field_speak_the_visitor_language(): void
+    {
+        app()->setLocale('en');
+        $html = view('errors.419')->render();
+        $this->assertStringContainsString('<html lang="en">', $html);
+        $this->assertStringContainsString('Redirecting…', $html);
+
+        // Nom accessible du champ : un libellé, pas l'adresse d'exemple (revue r15)
+        $this->get('/?lang=fr')->assertSee('Votre adresse email');
+    }
 }
