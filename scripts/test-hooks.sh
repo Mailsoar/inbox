@@ -53,7 +53,11 @@ for c in "php artisan migrate:fresh" "php artisan db:w" "php artisan -n migrate:
          "echo x | xargs --max-args 1 php artisan db:wipe" "ionice --class 2 php artisan db:wipe" \
          "env --split-string='php artisan db:wipe'" "env -S 'php artisan migrate:fresh'" \
          "setsid php artisan db:wipe" "chrt -o 0 php artisan db:wipe" "taskset -c 0 php artisan db:wipe" \
-         "nice --adjustment=5 php artisan db:wipe"; do
+         "nice --adjustment=5 php artisan db:wipe" "env - php artisan db:wipe" "watch -d -n 1 php artisan db:wipe" \
+         "doas -u forge php artisan db:wipe" "runuser -u forge -- php artisan migrate:fresh" \
+         "sudo -Eu forge php artisan db:wipe" "xargs -tn 1 php artisan db:wipe" "su forge -c 'php artisan db:wipe'" \
+         "flock /tmp/l -c 'php artisan migrate:fresh'" "/usr/bin/time -f x php artisan db:wipe" \
+         "exec -a x php artisan db:wipe" "unknownwrapper --opt v php artisan db:wipe"; do
     expect "guard refuses: $c" 2 "$(guard "$c")"
 done
 for c in "php artisan migrate --force" "php artisan test" "vendor/bin/phpunit" "git status" "git log --oneline" \

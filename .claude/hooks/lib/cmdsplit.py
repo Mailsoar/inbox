@@ -478,7 +478,23 @@ def handle(seg, cwd, depth, out, inherited_bypass):
         out.append((bypass, cwd, ' '.join(['php'] + cmd[j:])))
         return cwd
     out.append((bypass, cwd, ' '.join([name] + cmd[1:]) if name == 'artisan' else ' '.join(cmd)))
+    if name != 'artisan':
+        artisan_anywhere(cmd, cwd, depth, out, bypass)
     return cwd
+
+
+def artisan_anywhere(cmd, cwd, depth, out, bypass):
+    """Filet sous l'analyse des enveloppes : une enveloppe inconnue, des options groupées
+    (`sudo -Eu forge`), une valeur optionnelle (`watch -d`), `env -`, `su u -c '…'`, `flock f -c '…'`
+    laissaient chacune passer `php artisan db:wipe` (revues de ffc43d8 et 61ea585). Toute
+    occurrence d'`artisan` dans les jetons d'une commande qui n'est ni php ni git est donc relue
+    comme un appel artisan, et toute chaîne qui contient `artisan` est relue comme une commande.
+    Prix : `echo php artisan migrate:fresh` est refusé aussi."""
+    for k, t in enumerate(cmd[1:], 1):
+        if re.match(r'^([^\s]*/)?artisan$', t):
+            out.append((bypass, cwd, ' '.join(['php'] + cmd[k:])))
+        elif 'artisan' in t and re.search(r'\s', t) and depth < 8:
+            emit(t, cwd, depth + 1, out, bypass)
 
 
 def main():
