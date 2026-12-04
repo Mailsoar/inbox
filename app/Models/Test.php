@@ -85,8 +85,13 @@ class Test extends Model
             ->wherePivot('email_received', false)
             ->exists();
 
+        // Statut relu sous verrou : un test annulé pendant le relevé ne repasse pas « terminé »
+        $current = static::whereKey($this->getKey())->lockForUpdate()->value('status');
+        $this->status = $current;
+        $this->syncOriginalAttribute('status');
+
         $this->received_emails = $received;
-        $done = ! $waiting && $received > 0 && in_array($this->status, ['pending', 'in_progress'], true);
+        $done = ! $waiting && $received > 0 && in_array($current, ['pending', 'in_progress'], true);
         if ($done) {
             $this->status = 'completed';
         }

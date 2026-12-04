@@ -198,8 +198,9 @@ class ProcessEmailAddressJob implements ShouldBeUnique, ShouldQueue
 
     /**
      * Relevé toutes les minutes pendant 10 min, puis toutes les 2 min, puis toutes les 3 min.
-     * Compté en secondes avec une marge : le planificateur passe toutes les 60 s, et un écart en
-     * minutes entières arrondi vers le bas sautait un passage sur deux (T-045).
+     * Compté en secondes avec une marge : les passages (démon `emails:watch` toutes les 10 à 60 s,
+     * planificateur en secours toutes les 5 min) ne tombent jamais pile, et un écart en minutes
+     * entières arrondi vers le bas sautait un passage sur deux (T-045).
      */
     protected function shouldCheckTest($test, $now)
     {

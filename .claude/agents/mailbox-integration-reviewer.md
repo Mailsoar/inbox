@@ -185,11 +185,13 @@ the refresh token, and both act on production-grade accounts. Verify by reading 
 **Entry point.** `EmailServiceFactory::make()` (`app/Services/EmailServiceFactory.php:17-38`)
 switches on `email_accounts.provider`, which a CHECK constraint limits to `gmail`, `outlook`,
 `yahoo`, `imap` (`database/schema/pgsql-schema.sql`, `email_accounts_provider_check`):
-- `gmail` -> `GmailService`, **Gmail API** (`google/apiclient`), never IMAP. The stored token may
-  be a JSON blob or a bare access token (`GmailService.php:24-33`); mapped folders become Gmail
-  queries (`in:spam`, `category:*`, `GmailService.php:55-75`).
+- `gmail` -> `GmailService`, **Gmail REST API** through Laravel's Http client (`GmailService::api`,
+  timeouts 5/15 s), never IMAP and not `google/apiclient`. The stored token may be a JSON blob or a
+  bare access token (`accessToken()`); mapped folders become Gmail queries (`in:spam`,
+  `category:*`, `mappedLabelQuery()`).
 - `outlook` -> `OutlookService`, **IMAP** on `outlook.office365.com:993` with XOAUTH2
-  (`OutlookService.php:42-99`), password fallback only if `ensureValidToken()` throws.
+  (`connect()`); when `ensureValidToken()` throws, an `oauth` account fails as an authentication
+  failure, only a `password` account falls back to its app password.
   `microsoft/microsoft-graph` is in `composer.json` but **nothing in `app/` uses it**; the
   factory comment says why (`:45`, "Graph API has delays"). A diff that brings Graph back must
   justify the latency trade-off.
@@ -225,15 +227,18 @@ exist; `EmailAccount::needsTokenRefresh()` (`:101-108`) reads the legacy one and
   (`Kernel.php:35-38`), takes active `oauth` Gmail/Outlook accounts expiring within 30 min.
 - `BaseEmailService::ensureValidToken()` (`EmailServices/BaseEmailService.php:22-35`) routes
   Outlook to `testAndRepairConnection()` (`OAuthTokenService.php:236-338`), which opens a **test
-  IMAP session** (`testImapConnection`, `:166-207`) on every connect and only refreshes after a
-  failed login - it never looks at `oauth_expires_at`. Its boolean result is discarded, so a
-  failed repair does not trigger the password fallback in `OutlookService::connect()`.
+  IMAP session** (`testImapConnection`) on every connect and only refreshes after a failed login -
+  it never looks at `oauth_expires_at`. A `false` result now throws `MailboxUnavailableException`
+  (authentication failure).
 - `microsoft:repair-accounts` hourly (`RepairMicrosoftAccounts.php:35-52`) retries Outlook OAuth
   accounts in `failed`/`error`/NULL status.
 
-**Connections.** Each service connects inside `searchByUniqueId()`; `ProcessEmailAddressJob`
-calls it once per pending test (`ProcessEmailAddressJob.php:233-262`), so one job = one login
-per pending test (two for Outlook, see above).
+**Connections.** `ProcessEmailAddressJob` calls `searchForTests()` once per account for all its
+pending tests: one IMAP login (two for Outlook, see above) or one Gmail token. The IMAP trait
+`Concerns/FindsTestMessages` walks each mapped folder once; an error on one folder or one test is
+logged and skipped, a lost session (`ConnectionFailedException`, `AuthFailedException`) or no
+readable folder makes the whole account unavailable. `searchByUniqueId()` remains as a
+non-throwing single-test wrapper for other callers.
 
 **Backoff and tracking.** `App\Services\MailboxConnectionGate`, called by
 `ProcessEmailAddressJob::searchForAllTestIds` before each search: skips the account while

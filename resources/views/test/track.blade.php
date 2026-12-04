@@ -467,6 +467,7 @@
             case 'updates':    return [T.updates, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             case 'social':     return [T.social, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             case 'forums':     return [T.forums, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
+            case 'other':      return [T.promotions, 'text-blue-500', 'bg-blue-50', 'text-blue-600'];
             default:           return [T.spam, 'text-amber-500', 'bg-amber-50', 'text-amber-600'];
         }
     }

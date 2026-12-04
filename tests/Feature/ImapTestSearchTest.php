@@ -157,4 +157,42 @@ class ImapTestSearchTest extends TestCase
 
         $this->assertTrue($since->isSameDay(now()->subDay()));
     }
+
+    public function test_an_id_in_the_body_only_is_found_when_the_index_lags(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $messages = [...$this->noise(30), new FakeImapMessage('Notre newsletter', text: 'Code de test : MS-IMAP01')];
+
+        $results = $this->yahoo(['Inbox' => $messages], search: 'lagging')->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertCount(1, $results);
+    }
+
+    public function test_an_unreadable_folder_does_not_stop_the_others(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $this->map('Bulk', 'spam');
+
+        $results = $this->yahoo([
+            'Inbox' => 'broken',
+            'Bulk' => [new FakeImapMessage('Test MS-IMAP01')],
+        ])->searchByUniqueId('MS-IMAP01', $this->test);
+
+        $this->assertSame('spam', $results[0]['placement']);
+    }
+
+    public function test_every_pending_test_is_found_in_one_pass(): void
+    {
+        $this->map('Inbox', 'inbox');
+        $other = Test::create([
+            'unique_id' => 'MS-IMAP02', 'visitor_email' => 'bob@example.com', 'visitor_ip' => '203.0.113.2',
+            'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7),
+        ]);
+
+        $found = $this->yahoo(['Inbox' => [
+            new FakeImapMessage('Test MS-IMAP01'), ...$this->noise(5), new FakeImapMessage('Test MS-IMAP02'),
+        ]])->searchForTests([$this->test, $other]);
+
+        $this->assertSame(['MS-IMAP01', 'MS-IMAP02'], array_keys($found));
+    }
 }

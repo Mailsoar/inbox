@@ -113,11 +113,15 @@ class OAuthController extends Controller
             $emailAccount->update([
                 'auth_type' => 'oauth', // S'assurer que auth_type est bien oauth
                 'oauth_token' => encrypt($user->token),
-                'oauth_refresh_token' => $user->refreshToken ? encrypt($user->refreshToken) : null,
+                // Google et Microsoft omettent souvent le refresh token à une reconnexion : on garde
+                // l'ancien plutôt que de l'effacer (T-046)
+                'oauth_refresh_token' => $user->refreshToken ? encrypt($user->refreshToken) : $emailAccount->oauth_refresh_token,
                 'oauth_expires_at' => now()->addSeconds($user->expiresIn ?? 3600),
                 'last_connection_check' => now(),
                 'connection_status' => 'success',
             ]);
+            // Reconnectée : la pause posée après un jeton refusé est levée
+            $emailAccount->forceFill(['backoff_until' => null, 'connection_error' => null])->save();
 
             Log::info('Gmail account saved', [
                 'account_id' => $emailAccount->id,
@@ -257,11 +261,15 @@ class OAuthController extends Controller
             $emailAccount->update([
                 'auth_type' => 'oauth', // S'assurer que auth_type est bien oauth
                 'oauth_token' => encrypt($user->token),
-                'oauth_refresh_token' => $user->refreshToken ? encrypt($user->refreshToken) : null,
+                // Google et Microsoft omettent souvent le refresh token à une reconnexion : on garde
+                // l'ancien plutôt que de l'effacer (T-046)
+                'oauth_refresh_token' => $user->refreshToken ? encrypt($user->refreshToken) : $emailAccount->oauth_refresh_token,
                 'oauth_expires_at' => now()->addSeconds($user->expiresIn ?? 3600),
                 'last_connection_check' => now(),
                 'connection_status' => 'success',
             ]);
+            // Reconnectée : la pause posée après un jeton refusé est levée
+            $emailAccount->forceFill(['backoff_until' => null, 'connection_error' => null])->save();
 
             Log::info('Microsoft account saved', [
                 'account_id' => $emailAccount->id,

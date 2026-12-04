@@ -59,11 +59,14 @@ class MailboxConnectionGate
         }
     }
 
-    /** Met la boîte en pause si le fournisseur l'a limitée ; true si c'est le cas. */
+    /**
+     * Met la boîte en pause si le fournisseur l'a limitée, ou si l'authentification est refusée
+     * (insister chaque minute ne la rétablit pas et peut verrouiller le compte) ; true si c'est le cas.
+     */
     public function backOffIfThrottled(EmailAccount $account, MailboxUnavailableException $e): bool
     {
         $message = strtolower($e->getMessage());
-        $throttled = false;
+        $throttled = $e->authFailure;
         foreach (self::THROTTLE_PATTERNS as $pattern) {
             if (str_contains($message, $pattern)) {
                 $throttled = true;

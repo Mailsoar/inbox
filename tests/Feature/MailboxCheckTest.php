@@ -220,4 +220,41 @@ class MailboxCheckTest extends TestCase
 
         $this->assertSame(1, $calls);
     }
+
+    public function test_a_test_cancelled_during_the_check_stays_cancelled(): void
+    {
+        $test = $this->pendingTest('MS-CAN001');
+        $this->serviceDoing(function () use ($test) {
+            // Le visiteur annule pendant que la boîte est relevée
+            Test::whereKey($test->id)->update(['status' => 'cancelled']);
+
+            return ['MS-CAN001' => $this->foundEmail('MS-CAN001')];
+        });
+
+        (new ProcessEmailAddressJob($this->account))->handle();
+
+        $this->assertSame('cancelled', $test->fresh()->status);
+    }
+
+    public function test_a_gmail_message_deleted_between_list_and_read_is_skipped(): void
+    {
+        Http::fake([
+            'gmail.googleapis.com/gmail/v1/users/me/messages?*' => Http::response(['messages' => [['id' => 'gone']]]),
+            'gmail.googleapis.com/gmail/v1/users/me/messages/gone' => Http::response(['error' => ['code' => 404]], 404),
+        ]);
+
+        $this->assertSame([], $this->gmail()->searchForTests([$this->pendingTest('MS-GML004')]));
+    }
+
+    public function test_a_gmail_daily_quota_is_not_an_authentication_failure(): void
+    {
+        Http::fake(['*' => Http::response(['error' => ['errors' => [['reason' => 'dailyLimitExceeded']]]], 403)]);
+
+        try {
+            $this->gmail()->searchForTests([$this->pendingTest('MS-GML005')]);
+            $this->fail('Une réponse 403 doit lever MailboxUnavailableException');
+        } catch (MailboxUnavailableException $e) {
+            $this->assertFalse($e->authFailure);
+        }
+    }
 }

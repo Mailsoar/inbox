@@ -6,6 +6,8 @@ use App\Models\Test;
 use App\Services\EmailServices\MailboxUnavailableException;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use Webklex\PHPIMAP\Exceptions\AuthFailedException;
+use Webklex\PHPIMAP\Exceptions\ConnectionFailedException;
 
 /**
  * Recherche de l'email d'un test dans les dossiers IMAP mappés d'un compte (T-042, T-043).
@@ -18,8 +20,11 @@ use Illuminate\Support\Facades\Log;
  */
 trait FindsTestMessages
 {
-    /** Messages relus quand la recherche serveur ne donne rien. */
+    /** En-têtes relus quand la recherche serveur ne donne rien. */
     protected int $scanLimit = 100;
+
+    /** Corps chargés au plus par dossier et par relevé pour chercher l'ID hors du sujet. */
+    protected int $bodyLimit = 20;
 
     /**
      * Dossiers à chercher et placement de chacun : Inbox mappée, boîtes additionnelles, spam.
@@ -48,12 +53,15 @@ trait FindsTestMessages
     abstract protected function parseFoundMessage($message): array;
 
     /**
-     * Cherche l'email de chaque test en une seule session IMAP (T-047).
+     * Cherche l'email de chaque test en une seule session IMAP (T-047), dossier par dossier : un
+     * dossier n'est ouvert et relu qu'une fois pour tous les tests en attente. Une erreur sur un
+     * dossier ou sur un test n'arrête pas les autres ; seule une session perdue, ou aucun dossier
+     * lisible, rend la boîte injoignable (revue r11).
      *
      * @param  iterable<Test>  $tests
      * @return array<string, array> unique_id => email trouvé
      *
-     * @throws MailboxUnavailableException connexion ou authentification impossible, erreur en cours de relevé
+     * @throws MailboxUnavailableException connexion ou authentification impossible, session perdue
      */
     public function searchForTests(iterable $tests): array
     {
@@ -64,23 +72,58 @@ trait FindsTestMessages
             return [];
         }
 
+        $tests = is_array($tests) ? $tests : iterator_to_array($tests, false);
+
         try {
             $this->connect();
 
             $found = [];
-            foreach ($tests as $test) {
-                $since = $this->searchSince($test);
-                foreach ($folders as $folderName => $placement) {
+            $unreadable = 0;
+            foreach ($folders as $folderName => $placement) {
+                $remaining = array_filter($tests, fn ($test) => ! isset($found[$test->unique_id]));
+                if ($remaining === []) {
+                    break;
+                }
+
+                try {
                     $folder = $this->client->getFolder($folderName);
-                    $message = $folder ? $this->findTestMessage($folder, $test->unique_id, $since) : null;
+                } catch (\Throwable $e) {
+                    $this->rethrowIfSessionLost($e);
+                    $unreadable++;
+                    Log::warning('IMAP: dossier illisible', ['account_id' => $this->account->id, 'folder' => $folderName, 'error' => $e->getMessage()]);
+
+                    continue;
+                }
+                if (! $folder) {
+                    $unreadable++;
+
+                    continue;
+                }
+
+                $scan = ['since' => min(array_map(fn ($test) => $this->searchSince($test), $remaining))];
+                foreach ($remaining as $test) {
+                    try {
+                        $message = $this->findTestMessage($folder, $test, $scan);
+                    } catch (\Throwable $e) {
+                        $this->rethrowIfSessionLost($e);
+                        Log::warning('IMAP: recherche en échec pour un test', [
+                            'account_id' => $this->account->id, 'folder' => $folderName, 'error' => $e->getMessage(),
+                        ]);
+
+                        continue;
+                    }
+
                     if ($message) {
                         $email = $this->parseFoundMessage($message);
                         $email['placement'] = $placement;
                         $email['folder'] = $folderName;
                         $found[$test->unique_id] = $email;
-                        break;
                     }
                 }
+            }
+
+            if ($found === [] && $unreadable === count($folders)) {
+                throw new MailboxUnavailableException('Aucun dossier mappé n\'est lisible');
             }
 
             return $found;
@@ -92,6 +135,14 @@ trait FindsTestMessages
             } catch (\Throwable) {
                 // La session est déjà perdue
             }
+        }
+    }
+
+    /** Connexion coupée ou authentification refusée : la session entière est perdue. */
+    private function rethrowIfSessionLost(\Throwable $e): void
+    {
+        if ($e instanceof ConnectionFailedException || $e instanceof AuthFailedException || $e instanceof MailboxUnavailableException) {
+            throw $e;
         }
     }
 
@@ -131,34 +182,91 @@ trait FindsTestMessages
         return max($test->created_at->copy()->subDay()->startOfDay(), now()->subDays(7)->startOfDay());
     }
 
-    /** Le message du test dans ce dossier, ou null. */
-    protected function findTestMessage($folder, string $uniqueId, \DateTimeInterface $since)
+    /**
+     * Le message du test dans ce dossier, ou null. `$scan` est partagé par les tests du dossier :
+     * les en-têtes récents ne sont lus qu'une fois, les corps déjà chargés ne le sont pas deux fois.
+     */
+    protected function findTestMessage($folder, $test, array &$scan)
     {
-        $searched = false;
+        $uniqueId = $test->unique_id;
+
         try {
-            $hit = $folder->query()->since($since)->text($uniqueId)->setFetchOrderDesc()->limit(1)->get()->first();
+            $hit = $folder->query()->since($this->searchSince($test))->text($uniqueId)->setFetchOrderDesc()->limit(1)->get()->first();
             if ($hit) {
                 return $hit;
             }
-            $searched = true;
         } catch (\Throwable $e) {
+            $this->rethrowIfSessionLost($e);
             Log::debug('IMAP: recherche serveur refusée, relecture des messages récents', [
                 'account_id' => $this->account->id,
                 'error' => $e->getMessage(),
             ]);
         }
 
-        // Le cas normal d'un test en attente : le serveur n'a rien trouvé. Seuls les en-têtes sont
-        // relus, puis le message retrouvé par son sujet est chargé en entier.
-        $recent = $folder->query()->since($since)->setFetchOrderDesc()->limit($this->scanLimit)
-            ->setFetchBody(! $searched)->get();
-        foreach ($recent as $message) {
-            if ($this->mentionsTestId($message, $uniqueId, withBody: ! $searched)) {
-                return $searched ? $folder->query()->getMessageByUid($message->getUid()) : $message;
+        // Le serveur n'a rien trouvé (index en retard, corps non indexés) : en-têtes des messages
+        // les plus récents, une seule fois par dossier
+        $scan['headers'] ??= $folder->query()->since($scan['since'])->setFetchOrderDesc()
+            ->limit($this->scanLimit)->setFetchBody(false)->get()->all();
+
+        foreach ($scan['headers'] as $message) {
+            if ($this->mentionsTestId($message, $uniqueId, withBody: false)) {
+                return $this->fullMessage($folder, $message, $scan) ?? $message;
+            }
+        }
+
+        // L'ID est souvent dans le corps : corps des messages arrivés depuis la création du test,
+        // en nombre borné
+        $arrivedFrom = $test->created_at ? Carbon::parse($test->created_at)->subMinutes(10) : null;
+        foreach ($scan['headers'] as $message) {
+            $date = $this->messageDate($message);
+            if ($arrivedFrom && $date && $date->lt($arrivedFrom)) {
+                continue;
+            }
+
+            $full = $this->fullMessage($folder, $message, $scan);
+            if ($full === false) {
+                break; // plafond de corps atteint pour ce dossier
+            }
+            if ($full && $this->mentionsTestId($full, $uniqueId)) {
+                return $full;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Le message complet (corps compris), mis en cache pour le dossier ; null s'il a disparu
+     * entre-temps, false quand le plafond de corps chargés est atteint.
+     */
+    private function fullMessage($folder, $message, array &$scan)
+    {
+        $uid = $message->getUid();
+        if (array_key_exists($uid, $scan['bodies'] ?? [])) {
+            return $scan['bodies'][$uid];
+        }
+        if (count($scan['bodies'] ?? []) >= $this->bodyLimit) {
+            return false;
+        }
+
+        try {
+            return $scan['bodies'][$uid] = $folder->query()->getMessageByUid($uid);
+        } catch (\Throwable $e) {
+            $this->rethrowIfSessionLost($e);
+
+            return $scan['bodies'][$uid] = null;
+        }
+    }
+
+    private function messageDate($message): ?Carbon
+    {
+        try {
+            $date = $message->getDate();
+
+            return is_object($date) && method_exists($date, 'toDate') ? $date->toDate() : Carbon::parse((string) $date);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** L'ID apparaît dans le sujet (et le texte ou le HTML si chargés), quelle que soit la casse. */

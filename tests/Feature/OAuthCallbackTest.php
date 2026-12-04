@@ -25,11 +25,11 @@ class OAuthCallbackTest extends TestCase
         ]);
     }
 
-    private function fakeGmailUser(string $email = 'box@gmail.com'): void
+    private function fakeGmailUser(string $email = 'box@gmail.com', ?string $refreshToken = 'refresh-token'): void
     {
         $user = (new SocialiteUser)->map(['email' => $email, 'name' => 'Box']);
         $user->token = 'access-token';
-        $user->refreshToken = 'refresh-token';
+        $user->refreshToken = $refreshToken;
         $user->expiresIn = 3600;
 
         $driver = Mockery::mock();
@@ -126,5 +126,23 @@ class OAuthCallbackTest extends TestCase
     public function test_no_admin_route_points_to_an_undefined_oauth_route(): void
     {
         $this->assertFalse(Route::has('admin.email-accounts.oauth'));
+    }
+
+    public function test_a_reconnection_without_refresh_token_keeps_the_stored_one_and_lifts_the_pause(): void
+    {
+        $account = EmailAccount::create([
+            'email' => 'box@gmail.com', 'provider' => 'gmail', 'auth_type' => 'oauth', 'is_active' => true,
+            'oauth_refresh_token' => encrypt('old-refresh'),
+        ]);
+        $account->forceFill(['backoff_until' => now()->addMinutes(30)])->save();
+        $this->fakeGmailUser(refreshToken: null);
+
+        $this->actingAs($this->admin(), 'admin')
+            ->withSession(['oauth_state' => 'expected-state', 'oauth_provider' => 'gmail'])
+            ->get('/oauth/gmail/callback?code=abc&state=expected-state');
+
+        $account->refresh();
+        $this->assertSame('old-refresh', decrypt($account->oauth_refresh_token));
+        $this->assertNull($account->backoff_until);
     }
 }

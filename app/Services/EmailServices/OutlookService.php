@@ -63,14 +63,16 @@ class OutlookService extends BaseEmailService
                 $config['password'] = decrypt($this->account->oauth_token);
                 $config['authentication'] = 'oauth';
             } catch (\Exception $e) {
+                // Un compte OAuth ne retente pas un mot de passe à chaque relevé : Microsoft refuse
+                // l'authentification basique et finit par protéger le compte (revue r11)
+                if ($this->account->auth_type === 'oauth' || ! $this->account->password) {
+                    throw new MailboxUnavailableException('Jeton OAuth Outlook refusé : '.$e->getMessage(), authFailure: true, previous: $e);
+                }
+
                 \Log::warning('OAuth token failed for Outlook account, trying password fallback', [
-                    'account' => $this->account->email,
+                    'account_id' => $this->account->id,
                     'error' => $e->getMessage(),
                 ]);
-
-                if (! $this->account->password) {
-                    throw new \Exception('No valid authentication method for Outlook account');
-                }
 
                 $config['password'] = decrypt($this->account->password);
                 $config['authentication'] = 'login';
@@ -80,7 +82,7 @@ class OutlookService extends BaseEmailService
             $config['password'] = decrypt($this->account->password);
             $config['authentication'] = 'login';
         } else {
-            throw new \Exception('No authentication method configured for Outlook account');
+            throw new MailboxUnavailableException('Aucune méthode d\'authentification configurée pour ce compte Outlook', authFailure: true);
         }
 
         \Log::info('Outlook: Attempting connection', [

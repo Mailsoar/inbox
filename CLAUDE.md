@@ -38,7 +38,7 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
 
 Laravel 10, PHP 8.5, PostgreSQL. Pages publiques et iframe : Blade + Tailwind (Vite) ; admin :
 Bootstrap 5 et Font Awesome par CDN. Boîtes du panel : IMAP (`webklex/laravel-imap`, Outlook en
-IMAP XOAUTH2), API Gmail (`google/apiclient`) ; `microsoft/microsoft-graph` est installé mais
+IMAP XOAUTH2), API REST Gmail par le client HTTP de Laravel ; `microsoft/microsoft-graph` est installé mais
 inutilisé (2026-12-04). Connexion admin : Google OAuth seul (Socialite). HubSpot, alertes Slack.
 Files : driver `database` ; démon `emails:watch`, planificateur en secours toutes les 5 minutes.
 Langues : `lang/en`, `lang/fr`. Docs : `docs/` (CRON, IMAP IDLE, orchestrateur), `README.md`.

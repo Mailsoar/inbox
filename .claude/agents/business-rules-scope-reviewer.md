@@ -222,8 +222,10 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   (`app/Services/OptimizedEmailCheckService.php:640-647`), but `Test::isTimedOut()`/`scopeTimedOut`
   (`app/Models/Test.php:103-117`) consider `pending` only — so `isFinished()` is false for an
   `in_progress` test past its deadline until a sweep runs.
-- `completed` when received ≥ expected (`Test::updateProgress`, `app/Models/Test.php:167-183`), but
-  several other writers set it (see architecture-steward's list); check a new rule on all of them.
+- `completed` on the live path when no ACTIVE box is still awaited and at least one email arrived
+  (`Test::syncReceivedAndComplete`, called by the job and by each scheduler pass; status re-read
+  under lock so a cancelled test stays cancelled). Dead writers still use received ≥ expected
+  (`Test::updateProgress` and others, see architecture-steward's list).
 - Results shown at `ceil(seeds × results_reveal_ratio)` (0.8) or `results_reveal_delay_seconds`
   (120) after launch (`app/Models/Test.php:134-165`).
 - Seed count: `selectAccountsForTest(..., int $limit = 10)` (`app/Services/TestService.php:101`),

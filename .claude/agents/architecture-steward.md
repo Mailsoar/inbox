@@ -213,8 +213,8 @@ These are the places where "add it next to the existing code" silently creates a
    and both import it. The canonical home is that parser.
 3. **Test status transitions.** `timeout` is written by `OptimizedEmailCheckService.php:647`,
    `ProcessEmailAddressJob.php:169`, `ProcessEmailsCommand.php:207` and `FixTestStatus.php:72`;
-   `completed` by `Test::updateProgress` (`app/Models/Test.php:176`), `OptimizedEmailCheckService.php:525`,
-   `ProcessEmailAddressJob.php:341`, `EmailProcessingOrchestrator.php:532`, `TestResultProcessor.php:135`.
+   `completed` on the live path by `Test::syncReceivedAndComplete` (job and scheduler pass), and by
+   dead or manual writers: `Test::updateProgress`, `EmailProcessingOrchestrator`, `TestResultProcessor`.
    The sweeps time out `pending` and `in_progress`, but `Test::scopeTimedOut`/`isTimedOut`
    (`app/Models/Test.php:103-117`) consider `pending` only. Side effects hang on the transition via
    `app/Observers/TestObserver.php` — a new side effect belongs there, not in one of the writers.

@@ -36,6 +36,9 @@ class GmailService extends BaseEmailService
 
             foreach ($list['messages'] ?? [] as $message) {
                 $full = $this->api($token, 'messages/'.$message['id']);
+                if ($full === []) {
+                    continue;
+                }
                 $email = $this->parseGmailMessage($full);
                 $email['placement'] = $this->placementFromLabels($full['labelIds'] ?? []);
                 $found[$test->unique_id] = $email;
@@ -142,9 +145,14 @@ class GmailService extends BaseEmailService
             return $response->json() ?? [];
         }
 
-        $reason = (string) $response->json('error.errors.0.reason', '');
-        $auth = $response->status() === 401
-            || ($response->status() === 403 && ! str_contains(strtolower($reason), 'ratelimit'));
+        // Message supprimé entre la liste et sa lecture : absent, pas une panne de la boîte
+        if ($response->status() === 404) {
+            return [];
+        }
+
+        $reason = strtolower((string) $response->json('error.errors.0.reason', ''));
+        $quota = str_contains($reason, 'ratelimit') || str_contains($reason, 'limitexceeded') || str_contains($reason, 'quota');
+        $auth = $response->status() === 401 || ($response->status() === 403 && ! $quota);
 
         throw new MailboxUnavailableException("API Gmail : HTTP {$response->status()}".($reason ? " ({$reason})" : ''), $auth);
     }

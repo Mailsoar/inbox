@@ -20,6 +20,8 @@ abstract class BaseEmailService implements EmailServiceInterface
 
     /**
      * Ensure the OAuth token is valid before making requests
+     *
+     * @throws MailboxUnavailableException when the token cannot be validated or refreshed
      */
     protected function ensureValidToken(): void
     {
@@ -71,25 +73,6 @@ abstract class BaseEmailService implements EmailServiceInterface
         } catch (\Exception $e) {
             return null;
         }
-    }
-
-    /**
-     * Cherche l'email de chaque test, une recherche par test.
-     *
-     * @param  iterable<Test>  $tests
-     * @return array<string, array> unique_id => email trouvé
-     */
-    public function searchForTests(iterable $tests): array
-    {
-        $found = [];
-        foreach ($tests as $test) {
-            $results = $this->searchByUniqueId($test->unique_id, $test);
-            if (! empty($results)) {
-                $found[$test->unique_id] = $results[0];
-            }
-        }
-
-        return $found;
     }
 
     /**

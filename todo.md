@@ -160,7 +160,6 @@ relevé a échoué, et le score la compte comme non délivrée. À traiter avec 
 ## T-046 [NORMAL][boîtes] Robustesse des fournisseurs : timeouts, jetons, statuts
 
 Rapporté par mailbox-integration-reviewer (audit du 2026-12-04), non revérifié :
-- les callbacks OAuth (`OAuthController.php:107,264`) écrasent le refresh token par null s'il est omis ;
 - aucun verrou autour du rafraîchissement Microsoft (`OAuthTokenService.php:99`), quatre chemins concurrents ;
 - `microsoft:repair-accounts` marque `success` sans tester IMAP (`RepairMicrosoftAccounts.php:70`) ;
 - `email:check-connections` garde `failed` même si le rafraîchissement Gmail réussit (`:102`) ;

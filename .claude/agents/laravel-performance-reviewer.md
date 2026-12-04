@@ -226,7 +226,7 @@ O(accounts x queued jobs) SELECTs per cycle, on top of `ShouldBeUnique`
 eligible tests: one IMAP session (`Concerns/FindsTestMessages::searchForTests`) or one Gmail token.
 Per test and mapped folder the cost is one server `SEARCH TEXT`, then, while nothing is found, a
 header-only fetch of the 100 most recent messages. Consequence: the daemon's 10 s cadence cannot
-re-check a test sooner than the job's 1-minute gate - a cadence change that ignores
+re-check a test sooner than the job's gate (60 s minus 15 s slack) - a cadence change that ignores
 `shouldCheckTest` changes nothing but DB load.
 
 **Rate limiting on the live path.** `MailboxConnectionGate` (`backoff_until`,
