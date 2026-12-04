@@ -51,12 +51,6 @@ offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, 
 
 Rapportés par la revue groupée des commits de951c1 à c40b3c9, vérifiés par les agents sur le code
 du 2026-12-04 :
-- Verrou de code déclenchable par un tiers : 5 mauvais codes / 15 min tiennent la victime hors de
-  « mes tests » (`TestController::verifyCode`) ; le verrou devrait se compter par adresse ET par IP.
-- Quota contrôlé puis enregistré en deux temps : des créations parallèles le dépassent
-  (`TestController::store`, `VerificationRateLimit::record`).
-- `hd` comparé au domaine de l'adresse et non à `GOOGLE_ALLOWED_DOMAINS` (domaine secondaire d'un
-  même Workspace refusé ; sans effet avec un seul domaine).
 - Logique de verrou et `ownsTest()` dans `TestController` plutôt que dans un service.
 - Tests faibles : `SafeFetcherTest` (redirection, épinglage non testé hors réseau), reCAPTCHA valide
   (n'affirme pas l'appel à Google), verrou (message et expiration des codes), callbacks OAuth à état
@@ -70,11 +64,11 @@ du 2026-12-04 :
 - `layouts/standalone.blade.php` : une origine avec `/` final est écartée sans message.
 - `renderTrack()` appelle `ownsTest()` à chaque affichage, même quand l'adresse n'est pas rendue.
 - Revue r3 (2026-12-04) : sous-requêtes `LOWER(tests.visitor_email)` de la liste des inscrits sans
-  index fonctionnel ; `VerificationRateLimit::record()` non atomique ; message reCAPTCHA en anglais
+  index fonctionnel ; message reCAPTCHA en anglais
   en dur ; `btn btn-primary` sur la page de désinscription ; consentements (retirés compris) sans
   durée de conservation ; reprise des consentements : langue `fr` et date de création supposées,
   source différente de celle envoyée à HubSpot ; `gdpr:erase` ne touche pas les compteurs par IP ;
-  verrou de code sans plafond sur 24 h ; garde « compte plus large » dupliquée dans
+  garde « compte plus large » dupliquée dans
   `AdminUserController` ; closures de redirection (→ `Route::permanentRedirect`) ; `CLAUDE.md` ne dit
   pas comment reporter une migration dans le dump à la main ; CHANGELOG.
 - Revues r4-r5 (2026-12-04) : `gdpr:erase` supprime aussi un retrait de consentement (un test non

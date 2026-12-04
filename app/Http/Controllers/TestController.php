@@ -31,6 +31,17 @@ class TestController extends Controller
     /** Codes faux tolérés par adresse et par quart d'heure (T-008). */
     private const MAX_CODE_ATTEMPTS = 5;
 
+    /** Codes faux pour une adresse en 24 h, toutes IP confondues, avant annulation des codes (T-062). */
+    private const MAX_CODE_ATTEMPTS_PER_DAY = 20;
+
+    /** @return array{0: string, 1: string} clé adresse+IP (15 min), clé adresse seule (24 h) */
+    private static function codeAttemptKeys(string $email, ?string $ip): array
+    {
+        $address = sha1(strtolower(trim($email)));
+
+        return ['verify-code:'.$address.':'.sha1((string) $ip), 'verify-code-address:'.$address];
+    }
+
     public function __construct(TestService $testService)
     {
         $this->testService = $testService;
@@ -551,7 +562,10 @@ class TestController extends Controller
             VerificationRateLimit::recordCodeRequest($normalizedEmail, $ip);
             // Un nouveau code ouvre de nouveaux essais : le verrou ne bloque pas un code valide
             // (l'envoi reste limité à 3 par jour) (revue de 3c309c6)
-            RateLimiter::clear('verify-code:'.sha1(strtolower(trim($email))));
+            // Un nouveau code lève les verrous de l'adresse (la demande de code est elle-même limitée)
+            foreach (self::codeAttemptKeys($email, $request->ip()) as $key) {
+                RateLimiter::clear($key);
+            }
 
             // Envoyer l'email
             \Mail::to($email)->send(new VerificationCodeMail($code, $language));
@@ -587,10 +601,13 @@ class TestController extends Controller
                 'code' => 'required|digits:6',
             ]);
 
-            // 5 codes faux par adresse et par quart d'heure, puis les codes en attente sont
-            // annulés : un code à 6 chiffres valable une heure ne se devine plus (T-008).
-            $attemptsKey = 'verify-code:'.sha1(strtolower(trim($email)));
-            if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
+            // 5 codes faux par adresse ET par IP et par quart d'heure : un tiers ne tient plus la
+            // victime hors de « mes tests » depuis sa propre IP. Au-delà de 20 codes faux en 24 h
+            // pour l'adresse, toutes IP confondues, les codes en attente sont annulés : un code à 6
+            // chiffres ne se devine pas en multipliant les IP (T-008, T-062).
+            [$attemptsKey, $addressKey] = self::codeAttemptKeys($email, $request->ip());
+            if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)
+                || RateLimiter::tooManyAttempts($addressKey, self::MAX_CODE_ATTEMPTS_PER_DAY)) {
                 return back()->withErrors(['code' => __('messages.verification.code_locked')]);
             }
 
@@ -607,13 +624,17 @@ class TestController extends Controller
 
             if (! $verification) {
                 RateLimiter::hit($attemptsKey, 15 * 60);
+                RateLimiter::hit($addressKey, 24 * 3600);
                 \Log::warning('Code verification failed', ['ip' => $request->ip()]);
 
-                if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
+                if (RateLimiter::tooManyAttempts($addressKey, self::MAX_CODE_ATTEMPTS_PER_DAY)) {
                     EmailVerification::whereEmailIs($email)
                         ->whereNull('verified_at')
                         ->update(['expires_at' => now()]);
 
+                    return back()->withErrors(['code' => __('messages.verification.code_locked')]);
+                }
+                if (RateLimiter::tooManyAttempts($attemptsKey, self::MAX_CODE_ATTEMPTS)) {
                     return back()->withErrors(['code' => __('messages.verification.code_locked')]);
                 }
 
@@ -626,6 +647,7 @@ class TestController extends Controller
 
             // Marquer comme vérifié et créer la session
             RateLimiter::clear($attemptsKey);
+            RateLimiter::clear($addressKey);
             $verification->markAsVerified();
 
             // Créer une session sécurisée avec empreinte du navigateur, sous un nouvel identifiant

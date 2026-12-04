@@ -27,9 +27,9 @@ class GoogleAuthController extends Controller
 
             // Vérifier si l'email est autorisé par domaine
             $allowedDomains = explode(',', config('services.google.allowed_domains', ''));
-            $allowedDomains = array_map('trim', $allowedDomains);
+            $allowedDomains = array_filter(array_map(fn ($d) => strtolower(trim($d)), $allowedDomains));
 
-            $emailDomain = substr(strrchr($googleUser->getEmail(), '@'), 1);
+            $emailDomain = strtolower(substr(strrchr($googleUser->getEmail(), '@'), 1));
 
             // Debug : log des informations
             \Log::info('Google Auth Attempt', [
@@ -46,9 +46,11 @@ class GoogleAuthController extends Controller
             }
 
             // Adresse vérifiée par Google, et compte géré par le Workspace du domaine (hd) : une
-            // adresse du domaine ouverte comme compte Google personnel ne suffit pas (T-030).
+            // adresse du domaine ouverte comme compte Google personnel ne suffit pas (T-030). Le hd est
+            // le domaine principal du Workspace : comparé à la liste autorisée, pas au domaine de
+            // l'adresse, qui peut être un domaine secondaire du même Workspace (T-062).
             $raw = $googleUser->getRaw();
-            if (($raw['email_verified'] ?? false) !== true || ($raw['hd'] ?? null) !== $emailDomain) {
+            if (($raw['email_verified'] ?? false) !== true || ! in_array(strtolower((string) ($raw['hd'] ?? '')), $allowedDomains, true)) {
                 \Log::warning('Google Auth refused: unverified email or not a Workspace account', ['email_domain' => $emailDomain]);
 
                 return redirect()->route('admin.login')->with('error', 'Accès non autorisé : connectez-vous avec votre compte Google Workspace.');

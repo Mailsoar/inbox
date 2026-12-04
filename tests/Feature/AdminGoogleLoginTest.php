@@ -87,4 +87,24 @@ class AdminGoogleLoginTest extends TestCase
         $this->assertSame('viewer', $admin->role);
         $this->assertAuthenticatedAs($admin, 'admin');
     }
+
+    public function test_a_secondary_domain_of_an_allowed_workspace_can_log_in(): void
+    {
+        // hd = domaine principal du Workspace, comparé à la liste autorisée (T-062)
+        config(['services.google.allowed_domains' => 'example.com, example.fr']);
+        AdminUser::create(['name' => 'Fr', 'email' => 'fr@example.fr', 'role' => 'admin', 'is_active' => true]);
+        $this->googleReturns('fr@example.fr', hd: 'example.com');
+
+        $this->get(route('admin.auth.google.callback'));
+
+        $this->assertAuthenticated('admin');
+    }
+
+    public function test_a_workspace_outside_the_allowed_list_is_refused(): void
+    {
+        $this->googleReturns('someone@example.com', hd: 'other.example');
+
+        $this->get(route('admin.auth.google.callback'))->assertRedirect(route('admin.login'));
+        $this->assertGuest('admin');
+    }
 }

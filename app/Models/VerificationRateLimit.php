@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class VerificationRateLimit extends Model
 {
@@ -58,20 +59,7 @@ class VerificationRateLimit extends Model
     public static function record(string $type, string $identifier): void
     {
         try {
-            $record = static::row($type, $identifier) ?? new static([
-                'type' => self::TYPES[$type],
-                'identifier' => $identifier,
-                'attempts' => 0,
-                'reset_at' => now()->endOfDay(),
-            ]);
-
-            if ($record->exists && $record->reset_at->isPast()) {
-                $record->attempts = 0;
-                $record->reset_at = now()->endOfDay();
-            }
-
-            $record->attempts++;
-            $record->save();
+            static::bump(self::TYPES[$type], $identifier, now()->endOfDay());
         } catch (\Throwable $e) {
             \Log::warning('Rate limit not recorded', ['type' => $type, 'error' => $e->getMessage()]);
         }
@@ -122,13 +110,27 @@ class VerificationRateLimit extends Model
     public static function recordCodeRequest(string $email, string $ip): void
     {
         foreach (['email' => $email, 'ip' => $ip] as $type => $identifier) {
-            $record = static::firstOrNew(['type' => $type, 'identifier' => $identifier]);
-            if (! $record->exists || $record->reset_at->isPast()) {
-                $record->attempts = 0;
-                $record->reset_at = now()->addHours(self::CODE_WINDOW_HOURS);
-            }
-            $record->attempts++;
-            $record->save();
+            static::bump($type, $identifier, now()->addHours(self::CODE_WINDOW_HOURS));
         }
+    }
+
+    /**
+     * +1 en une seule requête (INSERT … ON CONFLICT) : deux requêtes simultanées comptent deux, la
+     * lecture puis l'écriture en perdaient une (T-062). Une fenêtre passée repart à 1. Décision : le
+     * contrôle reste fait avant la création, des créations parallèles peuvent donc dépasser le quota
+     * du nombre de requêtes simultanées, jamais l'effacer.
+     */
+    private static function bump(string $type, string $identifier, Carbon $resetAt): void
+    {
+        $now = now();
+        DB::statement(
+            'INSERT INTO verification_rate_limits (identifier, type, attempts, reset_at, created_at, updated_at)
+             VALUES (?, ?, 1, ?, ?, ?)
+             ON CONFLICT (identifier, type) DO UPDATE SET
+               attempts = CASE WHEN verification_rate_limits.reset_at < ? THEN 1 ELSE verification_rate_limits.attempts + 1 END,
+               reset_at = CASE WHEN verification_rate_limits.reset_at < ? THEN EXCLUDED.reset_at ELSE verification_rate_limits.reset_at END,
+               updated_at = EXCLUDED.updated_at',
+            [$identifier, $type, $resetAt, $now, $now, $now, $now]
+        );
     }
 }

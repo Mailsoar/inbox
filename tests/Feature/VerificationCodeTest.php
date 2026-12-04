@@ -8,7 +8,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -22,7 +21,7 @@ class VerificationCodeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        RateLimiter::clear('verify-code:'.sha1('alice@example.com'));
+        // Cache array : propre à chaque test, rien à effacer
     }
 
     private function pendingCode(string $code = '424242'): EmailVerification
@@ -143,5 +142,31 @@ class VerificationCodeTest extends TestCase
 
         $this->travel(25)->hours();
         $this->assertNull(VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
+    }
+
+    public function test_wrong_codes_from_another_ip_do_not_lock_the_owner_out(): void
+    {
+        // Un tiers qui tape 5 codes faux ne tient plus la victime hors de « mes tests » (T-062)
+        $this->pendingCode('424242');
+        foreach (['000001', '000002', '000003', '000004', '000005', '000006'] as $wrong) {
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.66'])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => $wrong]);
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.5'])->from('/my-tests/verify?email=alice@example.com')
+            ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => '424242'])
+            ->assertRedirect(route('test.my-tests-authenticated'));
+    }
+
+    public function test_twenty_wrong_codes_from_many_ips_cancel_the_pending_code(): void
+    {
+        // Des IP multiples ne permettent pas de deviner le code : plafond par adresse sur 24 h
+        $pending = $this->pendingCode('424242');
+        foreach (range(1, 20) as $i) {
+            $this->withServerVariables(['REMOTE_ADDR' => "198.51.100.{$i}"])->from('/my-tests/verify?email=alice@example.com')
+                ->post('/my-tests/verify', ['email' => 'alice@example.com', 'code' => sprintf('%06d', $i)]);
+        }
+
+        $this->assertTrue($pending->fresh()->isExpired());
     }
 }
