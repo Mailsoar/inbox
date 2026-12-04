@@ -140,6 +140,19 @@ class MailboxLimitsTest extends TestCase
         $this->assertNull(DB::table('test_email_accounts')->value('check_error'));
     }
 
+    public function test_a_box_read_once_then_paused_for_long_is_marked_unreachable(): void
+    {
+        $this->pendingTest();
+        // Lue il y a 45 minutes, en pause depuis : au-delà de deux intervalles de sa cadence (plafond 3/h : 40 min)
+        DB::table('test_email_accounts')->update(['last_checked_at' => now()->subMinutes(45)]);
+        $this->account->forceFill(['backoff_until' => now()->addMinutes(20)])->save();
+        $this->service();
+
+        $this->runJob();
+
+        $this->assertStringContainsString('pause', (string) DB::table('test_email_accounts')->value('check_error'));
+    }
+
     public function test_a_gmail_daily_quota_pauses_the_box(): void
     {
         $this->pendingTest();

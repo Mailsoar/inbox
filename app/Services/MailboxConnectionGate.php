@@ -63,6 +63,18 @@ class MailboxConnectionGate
         return null;
     }
 
+    /**
+     * Au-delà de cette durée sans lecture, une boîte reportée est tenue pour injoignable : deux fois
+     * l'intervalle de sa cadence, cinq minutes au moins (revue r14). En deçà, elle vient d'être lue
+     * et le report n'est qu'une attente.
+     */
+    public function staleAfterSeconds(EmailAccount $account): int
+    {
+        $limit = (int) $this->provider($account)?->max_connections_per_hour;
+
+        return max(300, $limit > 0 ? 2 * intdiv(3600, $limit) : 0);
+    }
+
     /** Compte une connexion de l'heure en cours. */
     public function record(EmailAccount $account): void
     {
