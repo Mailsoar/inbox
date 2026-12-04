@@ -69,3 +69,9 @@ yarn-error.log
 .DS_Store
 Thumbs.db
 
+
+# Claude Code: local state, review registry and personal settings (never versioned)
+/.claude/state/
+/.claude/reviews/
+/.claude/settings.local.json
+/.claude/worktrees/

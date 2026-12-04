@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# git pre-commit, on what is being COMMITTED (the index):
+#  1. a staged test file must extend Tests\TestCase (which refuses any database but inbox_testing),
+#     never Laravel's TestCase directly — a test that bypasses it runs RefreshDatabase on whatever the
+#     config resolves, the live database inbox included. No bypass: a refusal means the test is wrong.
+#  2. Pint on the staged PHP files:
+#     - fully staged file with issues: Pint fixes it in place, the commit is refused, re-stage;
+#     - partially staged file: the INDEX version is checked (a temp copy), never rewritten in place,
+#       since the working copy may hold another session's work in progress.
+# Ported from AEDA on 2026-12-04. Threat model: errors, not malice (.claude/hooks/lib/common.sh).
+set -uo pipefail
+ROOT=$(git rev-parse --show-toplevel)
+TOOLS=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+HOOK_NAME=pre-commit
+export CLAUDE_PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$TOOLS}"
+source "$TOOLS/.claude/hooks/lib/common.sh"
+
+# ── 1. tests extend Tests\TestCase ────────────────────────────────────────────────────────────
+mapfile -d '' TESTS < <(git -c core.quotePath=false diff --cached -z --name-only --diff-filter=ACMR -- 'tests/*.php')
+bad=""
+for f in "${TESTS[@]}"; do
+    [[ "$f" == tests/TestCase.php || "$f" == tests/CreatesApplication.php ]] && continue
+    blob=$(git cat-file blob ":$f" 2>/dev/null) || { echo "pre-commit: REFUSED — cannot read the staged version of $f." >&2; exit 1; }
+    # A class that extends something named TestCase must be Tests\TestCase (imported or FQCN).
+    if grep -qE '^[[:space:]]*(abstract[[:space:]]+|final[[:space:]]+)*class[[:space:]].*extends[[:space:]]+\\?([A-Za-z_\\]*\\)?(BaseTestCase|TestCase)\b' <<<"$blob"; then
+        if grep -qE 'Illuminate\\Foundation\\Testing\\TestCase|PHPUnit\\Framework\\TestCase|extends[[:space:]]+BaseTestCase' <<<"$blob"; then
+            bad+="  - $f"$'\n'
+        fi
+    fi
+done
+if [[ -n "$bad" ]]; then
+    printf 'pre-commit: REFUSED — these staged tests do not extend Tests\\TestCase (the only base that refuses a database other than inbox_testing):\n%s' "$bad" >&2
+    exit 1
+fi
+
+# ── 2. Pint ───────────────────────────────────────────────────────────────────────────────────
+PINT="$ROOT/vendor/bin/pint"
+[[ -x "$PINT" ]] || { echo "pre-commit: vendor/bin/pint missing (composer install), formatting NOT checked" >&2; exit 0; }
+command -v php >/dev/null || { echo "pre-commit: php not on PATH, formatting NOT checked" >&2; exit 0; }
+
+mapfile -d '' FILES < <(git -c core.quotePath=false diff --cached -z --name-only --diff-filter=ACMR -- '*.php')
+[[ ${#FILES[@]} -eq 0 ]] && exit 0
+
+# Warn-only until PINT_ENFORCE_FROM (.claude/guards.conf): on 2026-12-04 almost every PHP file of the
+# project failed Pint, so enforcing at once would reformat each file wholesale on its first touch and
+# bury the real change of that commit. T-002 formats the codebase in one dedicated commit first.
+if ! guard_enforced PINT_ENFORCE_FROM; then
+    if ! (cd "$ROOT" && "$PINT" --test "${FILES[@]}" >/dev/null 2>&1); then
+        echo "pre-commit: warning — staged PHP file(s) fail Pint (not fixed, not blocking until $(guard_conf PINT_ENFORCE_FROM ?); T-002 formats the codebase first)" >&2
+        hook_log "pint: warned on ${#FILES[@]} file(s)"
+    fi
+    exit 0
+fi
+
+full=(); partial=()
+for f in "${FILES[@]}"; do
+    if git diff --quiet -- "$f"; then full+=("$f"); else partial+=("$f"); fi
+done
+
+fail=0
+for f in "${partial[@]}"; do
+    tmp=$(cd "$ROOT" && git checkout-index --temp -- "$f" | cut -f1)
+    out=$(cd "$ROOT" && "$PINT" --test "$tmp" 2>&1); rc=$?
+    rm -f "$ROOT/$tmp"
+    if (( rc != 0 )); then
+        echo "pre-commit: the STAGED version of $f fails Pint (not auto-fixed: the file also has unstaged changes)." >&2
+        fail=1
+    fi
+done
+
+if (( ${#full[@]} > 0 )); then
+    if ! (cd "$ROOT" && "$PINT" --test "${full[@]}" >/dev/null 2>&1); then
+        before=$(cd "$ROOT" && sha1sum -- "${full[@]}")
+        out=$(cd "$ROOT" && "$PINT" "${full[@]}" 2>&1)
+        after=$(cd "$ROOT" && sha1sum -- "${full[@]}")
+        if [[ "$before" != "$after" ]]; then
+            echo "pre-commit: Pint reformatted staged PHP file(s). Review, re-stage (git add <paths>), commit again." >&2
+        else
+            echo "pre-commit: Pint FAILED without changing anything (parse error? broken vendor?):" >&2
+            echo "$out" | tail -15 >&2
+        fi
+        fail=1
+    fi
+fi
+exit $fail

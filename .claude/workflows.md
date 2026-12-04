@@ -1,0 +1,60 @@
+# Workflows — commits, push, déploiement
+
+## Commit
+
+1. Indexer par **chemin explicite** : `git add <chemins>`. Jamais `git add -A` / `git add .` : le
+   checkout est partagé avec d'autres sessions, et `storage/` (lien symbolique Forge) apparaît comme
+   supprimé/non suivi — il ne doit jamais être commité.
+2. Message : un sujet court à l'impératif (`feat:`, `fix:`, `docs:`, `chore:`, `test:` + portée
+   facultative), **sans `$NOM`** ni apostrophe (le sujet est injecté dans les scripts de déploiement
+   Forge, qui y substituent leurs macros). Corps libre. Dernier paragraphe : les trailers, avec
+   `Co-Authored-By` :
+   ```
+   Todo: T-042            (ou  n/a: <raison de 5 caractères ou plus>)
+   Tests: tests/Feature/XTest.php   (ou  n/a: <raison>)
+   Co-Authored-By: …
+   ```
+   `scripts/check-commit-dod.sh` (hook `commit-msg`) les contrôle : avertissement jusqu'à
+   `DOD_ENFORCE_FROM`, refus ensuite. Le contrôle du sujet bloque dès maintenant.
+3. Le hook `pre-commit` refuse un test qui n'étend pas `Tests\TestCase` et passe Pint sur les fichiers
+   PHP indexés (avertissement jusqu'à `PINT_ENFORCE_FROM`, refus ensuite : faire T-002 avant).
+4. Après le commit : la directive `<post-commit-review>` liste les agents à lancer (CLAUDE.md ›
+   « Revue post-commit et registre de revue »).
+
+**Jamais** `--no-verify`, `commit -n`, ni modification de `core.hooksPath` : un hook qui refuse se
+corrige (le trailer, le statut d'un constat, ou la garde elle-même), il ne se contourne pas.
+
+## Push
+
+- **Toujours sur accord explicite de l'utilisateur**, à chaque fois.
+- `git push origin main` depuis ce checkout. Le pre-push : registre de revue (chaque commit nouveau
+  revu, aucun constat `CRITICAL`/`HIGH`/inconnu sans statut), contrat synchronisé, tests des hooks si
+  l'outillage change, audit des dépendances si un lock change, puis la suite de tests (sur
+  `inbox_testing`). Il peut prendre une à deux minutes : le lancer en arrière-plan si besoin.
+- Un refus du pre-push n'est jamais contourné : `scripts/review-registry.sh status origin/main..HEAD`
+  dit ce qui manque.
+
+## Déploiement
+
+Ce checkout EST le site de dev (`/home/forge/inbox-dev.mailsoar.com/current` → `releases/84827353`) :
+un fichier modifié est servi immédiatement, sans étape de déploiement. Il n'y a pas d'auto-déploiement
+Forge, et l'utilisateur a décidé le 2026-12-04 de ne plus déployer par Forge : un déploiement Forge
+créerait une nouvelle release et déplacerait `current` (le rappel de début de session le signale).
+
+Après un changement de code servi :
+- vues Blade : rien à faire (compilées à la volée) ;
+- routes : `bootstrap/cache/routes-v7.php` existe — `php artisan route:clear` (ou `route:cache` sur
+  accord) pour qu'une nouvelle route soit servie ;
+- config : ne JAMAIS la mettre en cache (`config:cache`, `optimize` : refusés par la garde) ;
+- assets : `npm run build` (écrit `public/build`) ; jamais `npm run dev` ici (il écrit `public/hot` et
+  détache le site de ses assets compilés) ;
+- jobs et commandes planifiées : `php artisan queue:restart` si un worker tourne.
+
+## Migrations
+
+- Compatibles PostgreSQL ; `down()` défait réellement `up()`.
+- `php artisan migrate --force` sur la base vivante (APP_ENV=production) uniquement sur accord de
+  l'utilisateur, après la revue du commit qui porte la migration.
+- Une base vide se monte depuis `database/schema/pgsql-schema.sql` : une migration qui crée ou modifie
+  une table de base doit garder ce dump cohérent (mais jamais `schema:dump` sur la base vivante sans
+  accord : la garde le refuse).

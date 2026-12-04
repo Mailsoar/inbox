@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The main checkout's tooling, found through THIS file's path (core.hooksPath is absolute): a
+# worktree created from an older commit has no scripts/check-commit-dod.sh of its own.
+exec "$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)/scripts/check-commit-dod.sh" "$1"
