@@ -45,6 +45,10 @@
         <div class="text-3xl font-bold font-heading">
             {{ $placement['inbox'] }}/{{ $placement['total'] }} {{ __('messages.results.inbox') }}
         </div>
+        {{-- Boîtes injoignables retirées du total : le dire, sinon X/Y rétrécit en silence (T-066) --}}
+        @if (($placement['unavailable'] ?? 0) > 0)
+            <div class="text-xs text-muted-foreground mt-1">{{ trans_choice('messages.results.unavailable_excluded', $placement['unavailable'], ['count' => $placement['unavailable']]) }}</div>
+        @endif
         @php
             // Le constat doit désigner ce qui tire la note vers le bas :
             // dire « l'authentification a échoué » quand elle est parfaite
@@ -282,6 +286,9 @@
                                     </div>
                                     <span class="text-sm font-medium tabular-nums w-12 text-right">{{ $row['rate'] }}%</span>
                                 </div>
+                                @if ($row['unavailable'] > 0 && $row['placement'] !== 'unavailable')
+                                    <div class="text-xs text-muted-foreground mt-1">{{ trans_choice('messages.results.unavailable_excluded', $row['unavailable'], ['count' => $row['unavailable']]) }}</div>
+                                @endif
                             </div>
                         </div>
                     @endforeach

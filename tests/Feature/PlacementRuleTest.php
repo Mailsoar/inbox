@@ -150,4 +150,13 @@ class PlacementRuleTest extends TestCase
         $page->assertSee('"inboxPlacements":["inbox","promotions","updates","forums","social"]', false);
         $page->assertSee(json_encode(__('messages.results.other_folder')), false);
     }
+
+    public function test_the_results_say_how_many_boxes_were_unreachable(): void
+    {
+        $test = $this->scenario(['inbox', 'unreachable', null]);
+        DB::table('tests')->where('id', $test->id)->update(['status' => 'completed', 'language' => 'fr']);
+
+        // X/Y et la barre du fournisseur rétrécissent : la page dit pourquoi (T-066)
+        $this->get('/MS-PLC001?lang=fr')->assertOk()->assertSee('1 boîte injoignable, hors du calcul');
+    }
 }

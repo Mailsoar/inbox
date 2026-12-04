@@ -202,13 +202,8 @@ class TestController extends Controller
                 $accountCount = EmailAccount::where('is_active', true)->count();
 
                 if ($accountCount === 0) {
-                    Log::error('[TEST_CREATE] No accounts available');
-
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'No email accounts available for testing. Please contact support.',
-                        'error_code' => 'NO_ACCOUNTS_AVAILABLE',
-                    ], 200);
+                    // Une seule réponse NO_ACCOUNTS_AVAILABLE, celle du catch ci-dessous (T-066)
+                    throw new NoAccountsAvailableException('Aucune boîte active');
                 }
 
                 Log::info('[TEST_CREATE] Creating test', ['accounts' => $accountCount]);
@@ -251,7 +246,7 @@ class TestController extends Controller
                     'message' => 'Test created successfully!',
                 ]);
             } catch (NoAccountsAvailableException $e) {
-                Log::error('[TEST_CREATE] No accounts for this audience', ['audience' => $audienceType]);
+                Log::error('[TEST_CREATE] No accounts available', ['audience' => $audienceType, 'reason' => $e->getMessage()]);
 
                 return response()->json([
                     'success' => false,

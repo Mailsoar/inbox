@@ -16,7 +16,7 @@
         {{-- Identifiant du test --}}
         <div>
             <h2 class="font-semibold text-lg mb-1">{{ __('messages.test.unique_id') }}</h2>
-            <p class="text-sm text-muted-foreground mb-4">{{ __('messages.test.note_1') }}</p>
+            <p class="text-sm text-muted-foreground mb-4">{{ __('messages.test.note_1', ['minutes' => config('mailsoar.email_check_timeout_minutes', 30)]) }}</p>
             <div class="flex flex-col sm:flex-row gap-3">
                 <code id="tracking-id"
                       class="flex-1 px-4 py-3 rounded-lg bg-muted font-mono text-base tracking-wider select-all border border-border text-center sm:text-left">{{ $test->unique_id }}</code>

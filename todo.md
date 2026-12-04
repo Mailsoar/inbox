@@ -167,16 +167,3 @@ Revue r13 (2026-12-04) :
 - `SpamAlertService` cherche le fil sur `LOWER(sending_domain)`, sans index fonctionnel.
 
 - Verifier : manuel : l'item se ferme quand chaque puce est corrigée ou décidée
-
-## T-066 [NORMAL][ui] Textes de durée et d'indisponibilité ; doublons mineurs
-
-Revue r13 (2026-12-04) :
-- une partie des boîtes d'un fournisseur injoignable : rien ne le dit au visiteur (seul le cas
-  « toutes » est affiché), le titre X/Y rétrécit en silence ;
-- « 30 minutes » encore en dur dans des textes affichés (fr et en) au lieu de
-  `email_check_timeout_minutes` ;
-- refus de code « mes tests » : heure sans date ni fuseau (fenêtre glissante de 24 h, heure de Paris) ;
-- `NO_ACCOUNTS_AVAILABLE` construit à deux endroits de `TestController::store` ;
-  `Test::INBOX_PLACEMENTS` et `getInboxPlacements()` coexistent.
-
-- Verifier : `grep -rn "30 minutes" lang | wc -l` (> 0 = ouvert)

@@ -468,7 +468,7 @@ class EmailAccountController extends Controller
         }
 
         $inboxEmails = $account->receivedEmails()
-            ->whereIn('placement', Test::getInboxPlacements())
+            ->whereIn('placement', Test::INBOX_PLACEMENTS)
             ->count();
 
         return round(($inboxEmails / $totalEmails) * 100, 1);

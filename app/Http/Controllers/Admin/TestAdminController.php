@@ -88,7 +88,7 @@ class TestAdminController extends Controller
                 'created_at' => $test->created_at,
                 'total_accounts' => $totalAccounts,
                 'received_count' => $receivedEmails->count(),
-                'inbox_count' => $receivedEmails->whereIn('placement', Test::getInboxPlacements())->count(),
+                'inbox_count' => $receivedEmails->whereIn('placement', Test::INBOX_PLACEMENTS)->count(),
                 'spam_count' => $receivedEmails->where('placement', 'spam')->count(),
                 'completion_rate' => $totalAccounts > 0 ? round(($receivedEmails->count() / $totalAccounts) * 100, 1) : 0,
                 'auth_score' => $authScore,

@@ -157,7 +157,7 @@
                     ]) }}
                 </span>
                 {{-- Les boîtes restent surveillées jusqu'à l'expiration du test --}}
-                <span class="text-xs text-muted-foreground shrink-0 text-right" title="{{ __('messages.test.watching_hint') }}">
+                <span class="text-xs text-muted-foreground shrink-0 text-right" title="{{ __('messages.test.watching_hint', ['minutes' => config('mailsoar.email_check_timeout_minutes', 30)]) }}">
                     <span data-refresh-note></span>
                     <span data-watch>
                         {{ __('messages.test.watching_for') }}

@@ -134,6 +134,10 @@ class VerificationCodeTest extends TestCase
         }
 
         $this->assertStringStartsWith('Trop de demandes pour cet email', (string) VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
+        // Date et fuseau : la fenêtre glissante de 24 h peut finir le lendemain (T-066)
+        $this->assertStringContainsString('(Europe/Paris)', (string) VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
+        $this->assertStringContainsString(now()->addDay()->setTimezone('Europe/Paris')->locale('fr')->isoFormat('D MMM'),
+            (string) VerificationRateLimit::codeRequestRefusal('alice@example.com', '203.0.113.5'));
         // Le quota de création de tests n'est pas touché
         $this->assertSame((int) config('mailsoar.rate_limit_per_email'), VerificationRateLimit::getRemaining('email', 'alice@example.com'));
 

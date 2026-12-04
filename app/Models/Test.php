@@ -250,17 +250,12 @@ class Test extends Model
      */
     public const INBOX_PLACEMENTS = ['inbox', 'promotions', 'updates', 'forums', 'social'];
 
-    public static function getInboxPlacements(): array
-    {
-        return self::INBOX_PLACEMENTS;
-    }
-
     /**
      * Emails comptés en boîte de réception (Test::INBOX_PLACEMENTS : boîte principale et onglets)
      */
     public function getInboxCount(): int
     {
-        $inboxPlacements = self::getInboxPlacements();
+        $inboxPlacements = self::INBOX_PLACEMENTS;
 
         return $this->receivedEmails()->whereIn('placement', $inboxPlacements)->count();
     }

@@ -106,7 +106,10 @@ class VerificationRateLimit extends Model
             $record = static::where('type', $type)->where('identifier', $identifier)->first();
             if ($record && $record->reset_at->isFuture() && $record->attempts >= self::CODE_LIMITS[$type]) {
                 return __("messages.verification.rate_limit_{$type}", [
-                    'time' => $record->reset_at->copy()->setTimezone(config('app.timezone'))->format('H:i'),
+                    // Fenêtre glissante de 24 h : date et fuseau, l'heure seule pouvait désigner le
+                    // lendemain sans le dire (T-066)
+                    'time' => $record->reset_at->copy()->setTimezone(config('app.timezone'))
+                        ->locale(app()->getLocale())->isoFormat('D MMM, HH:mm').' ('.config('app.timezone').')',
                 ]);
             }
         }
