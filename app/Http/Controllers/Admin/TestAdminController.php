@@ -31,7 +31,9 @@ class TestAdminController extends Controller
         $query = Test::with(['receivedEmails' => fn ($q) => $q->select(['id', 'test_id', 'placement', 'spf_result', 'dkim_result', 'dmarc_result'])])
             ->withCount(['emailAccounts', 'emailAccounts as unavailable_count' => fn ($q) => $q
                 // Boîtes injoignables, hors du dénominateur comme sur la page publique (revue r14)
-                ->whereNotNull('test_email_accounts.check_error')->where('test_email_accounts.email_received', false)]);
+                // même définition que ComplianceScoreService::isUnavailable : erreur non vide, rien reçu (revue r15)
+                ->whereNotNull('test_email_accounts.check_error')->where('test_email_accounts.check_error', '!=', '')
+                ->where('test_email_accounts.email_received', false)]);
 
         // Appliquer le filtre de période global
         $query->where('created_at', '>=', $periodStart);
