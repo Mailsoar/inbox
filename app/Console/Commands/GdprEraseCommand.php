@@ -10,7 +10,9 @@ use App\Models\TrustedDevice;
 use App\Models\UserPreference;
 use App\Models\VerificationRateLimit;
 use App\Services\HubSpotLeadService;
+use App\Services\SpamAlertService;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -22,8 +24,13 @@ use Illuminate\Support\Facades\DB;
  *
  * Fiche de domaine (tests.hubspot_domain_contact_id, T-067) : celle d'un autre testeur du même
  * domaine professionnel, où l'alerte de cette adresse n'a écrit que les chiffres du test (taux,
- * score, domaine d'envoi, date, compteur), sans son adresse ni rien de nominatif. Elle est listée à
- * part, avec la consigne de ne pas la supprimer, jamais comme une fiche à effacer.
+ * score, domaine d'envoi, date, compteur), sans son adresse. Elle est listée à part, avec la consigne
+ * de ne pas la supprimer, jamais comme une fiche à effacer ; HubSpot garde l'historique de ces
+ * propriétés, que vider une valeur n'efface pas (docs/HUBSPOT.md).
+ *
+ * Fiche propre de l'adresse : les tests des collègues qui y sont rattachés en sont détachés, dans la
+ * transaction de l'effacement pour les fiches connues de ses tests, après la recherche par adresse
+ * pour une fiche que seul HubSpot connaît (à relancer si HubSpot était injoignable).
  */
 class GdprEraseCommand extends Command
 {
@@ -41,6 +48,30 @@ class GdprEraseCommand extends Command
             return self::FAILURE;
         }
         $dryRun = (bool) $this->option('dry-run');
+
+        // Le verrou des alertes du domaine, tenu toute la commande : un job d'alerte en vol a pu lire la
+        // fiche du domaine, et la rattacherait à un collègue juste après le détachement (revue de 595b172)
+        $groupBy = $dryRun ? null : SpamAlertService::hubspotGroupingDomain($email);
+        $lock = $groupBy !== null ? SpamAlertService::hubspotLock($groupBy) : null;
+        try {
+            $lock?->block(SpamAlertService::HUBSPOT_LOCK_WAIT);
+        } catch (LockTimeoutException) {
+            $this->error('Une alerte de ce domaine écrit en ce moment dans HubSpot : rien n\'a été effacé,'
+                .' relancer la commande dans une minute.');
+
+            return self::FAILURE;
+        }
+
+        try {
+            return $this->erase($email, $dryRun, $hubspot);
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    /** L'effacement lui-même, sous le verrou du domaine. */
+    private function erase(string $email, bool $dryRun, HubSpotLeadService $hubspot): int
+    {
         $normalized = EmailHelper::normalize($email);
 
         $tests = Test::whereRaw('LOWER(visitor_email) = ?', [$email]);
@@ -71,10 +102,11 @@ class GdprEraseCommand extends Command
             }
         });
 
-        // Les tests purgés emportent leur hubspot_contact_id : on cherche aussi la fiche par adresse
+        // Les tests purgés emportent leur hubspot_contact_id : on cherche aussi la fiche par adresse.
+        // concat() et non push() : push() modifie la collection sur place, $ownIds avec (revue de 595b172)
         $ownIds = $hubspotIds;
         try {
-            $hubspotIds = $hubspotIds->push($hubspot->contactIdFor($email))->filter()->unique()->values();
+            $hubspotIds = $ownIds->concat([$hubspot->contactIdFor($email)])->filter()->unique()->values();
         } catch (\Throwable $e) {
             // La classe seule : le message d'un échec de connexion porte l'URL, donc l'adresse
             $this->warn('HubSpot injoignable : chercher la fiche à la main ('.$e::class.'), et relancer la'

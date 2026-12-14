@@ -10,10 +10,12 @@ use App\Models\Test;
 use App\Services\HubSpotLeadService;
 use App\Services\TestService;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\AssertionFailedError;
 use Tests\TestCase;
 
 /**
@@ -202,6 +204,27 @@ class MarketingConsentTest extends TestCase
             for ($chained = $e; $chained !== null; $chained = $chained->getPrevious()) {
                 $this->assertStringNotContainsString('alice', $chained->getMessage());
             }
+        }
+    }
+
+    public function test_a_hubspot_transfer_failure_carries_no_address_out_of_the_lookup(): void
+    {
+        // Hors des 5 erreurs de connexion, Guzzle lève sa RequestException, que Laravel ne convertit pas :
+        // son message finit aussi par l'URL (cURL 56, connexion coupée ; revue de 595b172)
+        config(['services.hubspot.access_token' => 'token']);
+        Http::fake(fn ($request) => throw new RequestException(
+            'cURL error 56: Recv failure: Connection reset by peer for '.$request->url(), $request->toPsrRequest(),
+            null, null, ['errno' => 56]));
+
+        try {
+            app()->call([new WithdrawMarketingConsentJob('alice@example.com'), 'handle']);
+            $this->fail('La panne de HubSpot doit faire échouer le job');
+        } catch (\Throwable $e) {
+            $this->assertNotInstanceOf(AssertionFailedError::class, $e);
+            for ($chained = $e; $chained !== null; $chained = $chained->getPrevious()) {
+                $this->assertStringNotContainsString('alice', $chained->getMessage());
+            }
+            $this->assertStringContainsString('56', $e->getMessage());
         }
     }
 

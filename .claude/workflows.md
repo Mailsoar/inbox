@@ -51,15 +51,20 @@ Après un changement de code servi :
   détache le site de ses assets compilés) ;
 - jobs et commandes planifiées : `queue:restart` ne suffit pas, il n'arrête pas le démon (voir
   ci-dessous) ; les `queue:work` qu'il lance meurent seuls à chaque cycle, et lisent le nouveau code.
-  Exception : `$timeout`, `$tries`, `$backoff`, `retryUntil`, `uniqueFor` et la file d'un job sont
-  figés dans la file au moment de l'envoi ; le démon envoie lui-même `ProcessEmailAddressJob` (à
-  chaque relevé) et `SendSpamAlertJob` (tests qu'il passe en timeout ou termine, via `TestObserver`) :
-  changer l'une de ces valeurs pour ces deux jobs demande de le redémarrer ;
+  Exception : `$timeout`, `$tries`, `$backoff`, `retryUntil` et la file d'un job sont figés dans la
+  file au moment de l'envoi, et `uniqueId()`/`uniqueFor` dans le verrou d'unicité que prend le
+  processus qui envoie (le worker le libère avec le nouveau code : une clé changée laisse le verrou
+  courir `uniqueFor`) ; le démon envoie lui-même `ProcessEmailAddressJob` (à chaque relevé) et
+  `SendSpamAlertJob` (tests qu'il passe en timeout ou termine, via `TestObserver`) : changer l'une de
+  ces valeurs pour ces deux jobs demande de le redémarrer ;
 - démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire,
   et se relance seul toutes les heures (`--max-runtime=3600`) ; pour ne pas attendre, le redémarrer
-  après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
-  sur l'API Forge, ou depuis l'interface Forge ; un `kill -TERM` du processus revient au même :
-  Supervisor le relance, en quelques minutes).
+  après un changement qu'il charge. Préférer un `kill -TERM` du seul processus du démon : il finit le
+  drainage en cours (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Un
+  redémarrage Supervisor (API Forge `POST /servers/972169/background-processes/1274993/actions`, ou
+  l'interface Forge, si c'est bien un `supervisorctl restart` : non vérifié) arrête tout le groupe
+  (`stopasgroup`, `killasgroup`, `stopwaitsecs=60`) : un relevé de plus de 60 s y est coupé en plein
+  job.
 
 ## Migrations
 

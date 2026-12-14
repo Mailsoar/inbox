@@ -192,7 +192,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
 | Rate-limit counters | `verification_rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
-| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, pruned by the app after 7 days), `storage/logs/laravel.log` (`single` channel written by `LoggerService`), plus per-command logs appended by `app/Console/Kernel.php`; on the dev server, Forge's logrotate (`/etc/logrotate.d/forge-3535238`) rotates `storage/logs/*.log` weekly and keeps 2 `.gz` copies, daily files included (production not verified) | IPs and some admin emails, see below |
+| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`; Monolog keeps the 7 most recent daily files, not 7 days: a day without a log line makes no file), `storage/logs/laravel.log` (`single` channel written by `LoggerService`), plus per-command logs appended by `app/Console/Kernel.php`; on the dev server, Forge's logrotate (`/etc/logrotate.d/forge-3535238`: `storage/logs/*.log` weekly or past 100M, `rotate 2`, `notifempty`) keeps 2 `.gz` copies of the other files, but the `.gz` of a daily file is never deleted by anything (T-090; production not verified) | IPs and some admin emails, see below |
 
 `ReceivedEmail` is a deprecated alias of `TestResult` on table `test_results`
 (`app/Models/ReceivedEmail.php`): `grep` both names when following received-email data.
@@ -208,9 +208,10 @@ Report against a GDPR article only when the change actually bears on it, and nam
   address, links, language, consent, legal basis, lifecycle or owner; otherwise a contact is created.
   No grouping without the Public Suffix List. Logs carry the test id, the domain and the contact id;
   a sync failure logs the exception class and HTTP status only, never its message (a connection
-  failure's message ends with the lookup URL, hence the address; `HubSpotLeadService::find` rethrows a
-  connection failure without it, for the queue worker's report). `gdpr:erase` of the address a
-  contact belongs to detaches the colleagues' tests from it; `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
+  failure's message ends with the lookup URL, hence the address; `HubSpotLeadService::find` rethrows any
+  transport failure, Laravel `ConnectionException` or Guzzle `TransferException`, without it, keeping
+  only the cURL error number, for the queue worker's report). `gdpr:erase` of the address a contact
+  belongs to detaches the colleagues' tests from it, under the alerts' domain lock; `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
   (queue `alerts`) on unsubscribe and from the 3-year consent purge
   (`CleanOldTestsCommand::purgeExpiredConsents`) for each active consent it deletes; `contactIdFor`
   from `gdpr:erase`. Consent and its proof (date,
@@ -273,22 +274,27 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
   job carries an address). NOT purged by the application: pending `jobs` payloads until processed,
   the per-command logs appended by `Kernel` (`appendOutputTo`) and `storage/logs/laravel.log`
   (`single` channel, written by `LoggerService`; `WithdrawMarketingConsentJob` logs an email domain
-  there). The app prunes the `daily` and `email_processing` channels at 7 days. On the dev server,
-  Forge's logrotate (`/etc/logrotate.d/forge-3535238`) rotates every `storage/logs/*.log` weekly and
-  keeps 2 compressed copies, including `.gz` copies of daily files that the 7-day pruning never
-  removes (production not verified). `marketing_consents` are purged 3 years after their last activity, withdrawn
+  there). The app keeps the 7 most recent files of the `daily` and `email_processing` channels
+  (Monolog `maxFiles`, not 7 days). On the dev server, Forge's logrotate
+  (`/etc/logrotate.d/forge-3535238`) rotates every `storage/logs/*.log` weekly or past 100M and keeps 2
+  compressed copies; a daily file is rotated once (`create` leaves it empty, `notifempty` never
+  rotates it again, Monolog then deletes it), so its `.gz` is kept with no end date (T-090; production
+  not verified). `marketing_consents` are purged 3 years after their last activity, withdrawn
   ones included (`CleanOldTestsCommand::purgeExpiredConsents`, `MarketingConsent::RETENTION_YEARS`).
 - Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
   preferences, quota rows, consent) prints the HubSpot contact to erase by hand; a domain contact
   (`hubspot_domain_contact_id`) is listed apart with « ne pas la supprimer » (another tester's
-  profile); when the address has its own contact, the colleagues' tests attached to it are detached
-  in the same transaction; Slack by hand. A
+  profile); when the address has its own contact, the colleagues' tests attached to it are detached:
+  contacts known from its tests in the erasure transaction, a contact only HubSpot knows after the
+  lookup and only if HubSpot answers (otherwise re-run the command); the whole command holds the
+  alerts' domain lock (`SpamAlertService::hubspotLock`) and stops, erasing nothing, if an alert holds
+  it; Slack by hand. A
   change that spreads an email to a new table must add it there.
 
 ## Checklist — logs
 
-Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day, pruned by the app after
-7 days (see the logrotate copies above), shown to
+Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day with a log line, the 7
+most recent kept by the app (see the logrotate copies above, kept with no end date), shown to
 admins on the « Logs » page (`Admin\LogsController`). After the 2026-12-04 clean-up the logs keep:
 the IP on code verification attempts (`TestController::verifyCode`), the email domain at the start
 of `TestController::store` and the business domain on a domain-quota refusal, the business domain

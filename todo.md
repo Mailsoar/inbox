@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-089
+> Prochain ID : T-093
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -297,7 +297,10 @@ mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
 hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revues de 56684a5 et
-29fcf9a) ; 1, 2, 5, 6 et 7 avant le déploiement, 3 et 4 avec lui, 9 après :
+29fcf9a, 595b172) ; 1, 2, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi
+(migrations additives, sans effet sur l'ancien code ; sinon `recordTest` échoue sur `test_domain`,
+11 caractères dans un varchar(10), et chaque alerte de domaine part en saisie manuelle) ; 3 juste
+après le code ; 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
@@ -331,3 +334,45 @@ mailbox-integration-reviewer le 2026-12-14 (revue de 56684a5), vérifié dans le
 démon, portée de 180 à 300 s, ne tue plus un worker en plein job ordinaire, les autres causes
 restent.
 - Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), et le nouvel essai envoie l'alerte
+
+## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
+
+`InteractsWithIO::parseVerbosity` (vendor, Laravel 10) lit `$this->verbosityMap[null]` : PHP 8.5 le
+déprécie (« Using null as an array offset »). Vu le 2026-12-14 dans tinker pendant la vérification de
+T-067 (`Artisan::call('gdpr:erase', …)` : une ligne par `line()`/`warn()`). Silencieux ailleurs : le
+canal `deprecations` est `null` par défaut (`config/logging.php`). Une version de PHP qui en ferait
+une erreur casserait la sortie de toute commande appelée ainsi (planificateur compris). Laravel 10 ne
+prend pas PHP 8.5 en charge : montée de version du framework, ou version de PHP, à décider.
+- Verifier : `php artisan tinker --execute="Artisan::call('inspire');" 2>&1 | grep -c "array offset"` (plus de 0 = ouvert ; 1 le 2026-12-14)
+
+## T-090 [NORMAL][rgpd] Copies `.gz` des journaux quotidiens jamais supprimées sur le dev
+
+Le logrotate de Forge (`/etc/logrotate.d/forge-3535238` : `storage/logs/*.log`, `weekly`, `rotate 2`,
+`notifempty`, `create`) tourne une fois un `laravel-AAAA-MM-JJ.log` : recréé vide, il ne l'est plus,
+Monolog le supprime ensuite (7 fichiers les plus récents), et sa copie `.gz` reste sans fin. Ces
+journaux portent des IP de vérification et des adresses d'admin, au-delà de la conservation annoncée
+(gdpr-compliance-reviewer et claude-docs-auditor, revue de 595b172 ; `laravel-2026-12-04.log.1.gz`
+présent le 2026-12-14). Pistes : tâche planifiée qui supprime les `storage/logs/*.gz` de plus de 7
+jours, ou sortir les fichiers quotidiens du motif de Forge ; production non vérifiée.
+- Verifier : `find storage/logs/ -name 'laravel-*.log.*.gz' -mtime +7 | wc -l` (plus de 0 = ouvert ; 1 le 2026-12-14)
+
+## T-091 [NORMAL][rgpd] Effacer l'historique d'une propriété HubSpot sur la fiche d'un collègue
+
+`gdpr:erase` dit de ne pas supprimer la fiche de domaine d'un autre testeur ; l'historique des
+propriétés `mailsoar_test_spam_rate`, `_score`, `_sending_domain` et `_alerted_at` y garde les chiffres
+des alertes de la personne effacée, et vider une valeur ne l'efface pas. Quand le domaine d'envoi
+désigne la personne (`jean-dupont.fr`), aucune méthode connue : l'API HubSpot ne semble pas effacer
+une valeur d'historique sans supprimer la fiche (non vérifié). Réponse à obtenir de l'équipe ou du
+support HubSpot, puis l'écrire dans `docs/HUBSPOT.md` (gdpr-compliance-reviewer, revue de 595b172).
+- Verifier : `grep -c "reste à établir avec l'équipe (T-091)" docs/HUBSPOT.md` (plus de 0 = ouvert)
+
+## T-092 [NORMAL][securite] Domaine d'envoi pris du `d=` DKIM sans contrôle de nom d'hôte
+
+Sans From lisible, `SendingDomainAnalyzer` garde le `d=` de la première signature DKIM tel quel
+(`[^;\s]+`), puis `AnalyzeSendingDomainJob` l'enregistre en `sending_domain`. Un testeur anonyme peut
+ainsi faire afficher n'importe quelle chaîne : échappée dans l'alerte Slack depuis la revue de 595b172, elle y
+reste un lien cliquable si c'est une URL (`d=https://…`), et paraît ailleurs (page publique, admin,
+HubSpot `mailsoar_test_sending_domain`). Piste : le même contrôle `[A-Za-z0-9.-]+` que `domainOf`
+(laravel-security-reviewer, revue de 595b172).
+- Verifier : `grep -c "signatures\[0\]\['d'\] ?? null" app/Services/SendingDomainAnalyzer.php` (plus de 0 = ouvert)
+

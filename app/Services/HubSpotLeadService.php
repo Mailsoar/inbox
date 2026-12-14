@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MarketingConsent;
 use App\Models\Test;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -252,9 +253,12 @@ class HubSpotLeadService
 
     /**
      * Lecture d'une fiche par adresse (ou par id), à jour immédiatement contrairement à l'API search.
-     * Un échec de connexion est relancé sans le message de cURL ni l'exception d'origine : ce message
+     * Un échec de transport est relancé sans le message de cURL ni l'exception d'origine : ce message
      * finit par l'URL, donc par l'adresse, et le worker journalise le message d'un job en échec avec ses
-     * exceptions chaînées (revue de 29fcf9a).
+     * exceptions chaînées (revue de 29fcf9a). Laravel ne convertit en ConnectionException que 5 erreurs
+     * cURL (28, 6, 7, 35, 52) : les autres (56 connexion coupée, 60 certificat…) arrivent en exception
+     * Guzzle (revue de 595b172). Seul le numéro de l'erreur cURL est gardé. Sans ->throw(), get() ne
+     * lève rien sur une réponse 4xx/5xx.
      */
     private function find(string $key, bool $byEmail = true): ?array
     {
@@ -263,8 +267,11 @@ class HubSpotLeadService
                 'idProperty' => $byEmail ? 'email' : null,
                 'properties' => implode(',', self::READ),
             ]));
-        } catch (ConnectionException) {
-            throw new ConnectionException('HubSpot unreachable while looking up a contact');
+        } catch (ConnectionException|TransferException $e) {
+            $guzzle = $e instanceof TransferException ? $e : $e->getPrevious();
+            $errno = $guzzle !== null && method_exists($guzzle, 'getHandlerContext') ? ($guzzle->getHandlerContext()['errno'] ?? null) : null;
+
+            throw new ConnectionException('HubSpot unreachable while looking up a contact'.($errno ? " (cURL error {$errno})" : ''));
         }
 
         if ($response->status() === 404) {

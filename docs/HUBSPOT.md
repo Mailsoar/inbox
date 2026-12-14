@@ -84,7 +84,10 @@ de la fiche : chiffres et liens peuvent décrire deux tests différents.
 L'adresse du collègue n'est écrite nulle part dans HubSpot, ni dans Slack, ni dans les journaux
 (seuls l'identifiant du test, le domaine et l'id de fiche y paraissent). La note Slack dit
 « HubSpot: added to the existing contact for acme.com, owned by Pierre » (le propriétaire, s'il est
-l'un de ceux qu'on attribue).
+l'un de ceux qu'on attribue). Sur la fiche propre de l'adresse, elle dit « HubSpot: new lead assigned
+to <propriétaire> » (fiche créée) ou « HubSpot: existing contact, owned by <propriétaire> » (fiche
+existante) ; à la reprise d'un job d'alerte dont la synchro HubSpot avait déjà abouti, « HubSpot:
+contact already synced on a previous attempt ».
 
 Le propriétaire d'une fiche créée suit la langue du test (`services.hubspot.lead_owners` : `fr` ou
 `en`) ; depuis 2c0b6c6 cette langue est celle de la page du formulaire.
@@ -97,18 +100,22 @@ la consigne de ne pas la supprimer. De l'adresse effacée, elle porte les incré
 `mailsoar_test_alert_count` et, dans l'historique des propriétés `mailsoar_test_spam_rate`,
 `mailsoar_test_score`, `mailsoar_test_sending_domain` et `mailsoar_test_alerted_at`, les chiffres de
 ses alertes (la valeur courante si la sienne est la plus récente). Vider une propriété n'efface pas
-son historique dans HubSpot : si le domaine d'envoi désigne la personne (`jean-dupont.fr`), voir avec
-l'équipe comment HubSpot efface cet historique (non vérifié ici) ; ne jamais supprimer la fiche du
+son historique dans HubSpot : si le domaine d'envoi désigne la personne (`jean-dupont.fr`), la méthode
+pour effacer cet historique reste à établir avec l'équipe (T-091) ; ne jamais supprimer la fiche du
 collègue pour autant.
 
 Quand l'adresse effacée possède elle-même une fiche, les tests des collègues qui y sont rattachés en
 sont détachés (`hubspot_domain_contact_id` vidé, dans la transaction de l'effacement ; compté, sans
-rien toucher, en `--dry-run`) : le regroupement n'écrit plus sur la fiche d'une personne effacée. Une
-fiche que seul HubSpot connaît (tests déjà purgés) ne se trouve que si HubSpot répond : sinon, relancer
-la commande plus tard, sans risque. Ensuite, la prochaine alerte d'un collègue sans fiche crée une
+rien toucher, en `--dry-run`) : le regroupement n'écrit plus sur la fiche d'une personne effacée. La
+commande tient pour cela le verrou des alertes du domaine (`SpamAlertService::hubspotLock`) : une alerte
+en cours de synchronisation a pu lire la fiche et la rattacherait juste après ; si le verrou est pris
+plus de 3 s, la commande s'arrête sans rien effacer, à relancer une minute plus tard. Une fiche que
+seul HubSpot connaît (tests déjà purgés) ne se trouve que si HubSpot répond : sinon, relancer la
+commande plus tard, sans risque. Ensuite, la prochaine alerte d'un collègue sans fiche crée une
 nouvelle fiche (nouveau lead, workflow de création), à moins qu'un autre test du domaine en référence
 une ; et le job d'alerte d'un collègue détaché qui attendait sa reprise (Slack en échec) resynchronise
-le test et compte l'alerte une seconde fois.
+le test : il rattache l'alerte à une autre fiche, ou en crée une (nouveau lead), la fiche effacée
+l'ayant déjà comptée.
 
 ## À faire côté HubSpot
 

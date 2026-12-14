@@ -9,10 +9,14 @@ use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\UserPreference;
 use App\Models\VerificationRateLimit;
+use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\HubSpotLeadService;
+use App\Services\SpamAlertService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Pdp\Rules;
 use Tests\TestCase;
 
 /**
@@ -113,6 +117,39 @@ class GdprEraseTest extends TestCase
 
         $this->assertNull($attachedDuringLookup);
         $this->assertStringNotContainsString('alice%40acme.com', Artisan::output());
+    }
+
+    public function test_a_contact_only_hubspot_knows_is_detached_from_the_colleagues(): void
+    {
+        // Les tests d'alice déjà purgés : seule la recherche HubSpot par adresse retrouve sa fiche (revue de 595b172)
+        Test::create(['unique_id' => 'MS-ERDOM5', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDOM5')->update(['hubspot_domain_contact_id' => '95555']);
+        $this->partialMock(HubSpotLeadService::class, fn ($mock) => $mock->shouldReceive('contactIdFor')->andReturn('95555'));
+
+        $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+
+        $this->assertNull(Test::where('unique_id', 'MS-ERDOM5')->value('hubspot_domain_contact_id'));
+        $this->assertStringContainsString('Tests de collègues détachés de cette fiche : 1', Artisan::output());
+    }
+
+    public function test_an_alert_syncing_the_domain_holds_the_erasure_back(): void
+    {
+        // Un job d'alerte en vol a lu la fiche du domaine : détacher pendant qu'il tient le verrou, il la
+        // rattacherait juste après ; la commande attend le verrou des alertes, sinon s'arrête sans rien effacer (revue de 595b172)
+        DmarcAnalyzer::useRules(Rules::fromString("com\n"));
+        $this->seedFor('alice@acme.com', '7777');
+        $lock = Cache::lock(SpamAlertService::hubspotLockKey('acme.com'), 60);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+            $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
+            $this->assertStringContainsString('relancer la commande', Artisan::output());
+        } finally {
+            $lock->release();
+            DmarcAnalyzer::useRules(null);
+        }
     }
 
     public function test_a_dry_run_detaches_no_colleague(): void

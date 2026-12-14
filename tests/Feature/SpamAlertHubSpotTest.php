@@ -256,6 +256,17 @@ class SpamAlertHubSpotTest extends TestCase
         $this->assertStringNotContainsString('existing contact updated', $this->lastSlackText());
     }
 
+    public function test_a_sending_domain_cannot_ping_the_channel_from_the_notification_text(): void
+    {
+        // Le domaine d'envoi peut venir du d= DKIM, sans contrôle : le texte de notification est du mrkdwn (revue de 595b172)
+        $test = $this->scenario(['spam'], 'MS-HSPING', '<!channel>', 'alice@acme.com');
+        app(SpamAlertService::class)->handle($test);
+
+        $slack = Http::recorded(fn (Request $request) => str_contains($request->url(), 'slack.com'))->last()[0];
+        $this->assertStringNotContainsString('<!channel>', $slack['text']);
+        $this->assertStringContainsString('&lt;!channel&gt;', $slack['text']);
+    }
+
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void
     {
         $this->alert('alice@acme.com');

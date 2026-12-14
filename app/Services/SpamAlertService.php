@@ -6,6 +6,7 @@ use App\Helpers\EmailHelper;
 use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -28,8 +29,8 @@ class SpamAlertService
      */
     private const HUBSPOT_LOCK_SECONDS = 90;
 
-    /** Attente du verrou avant de rendre la main au job, qui retentera. */
-    private const HUBSPOT_LOCK_WAIT = 3;
+    /** Attente du verrou avant de rendre la main au job, qui retentera (ou à l'opérateur de gdpr:erase). */
+    public const HUBSPOT_LOCK_WAIT = 3;
 
     public function __construct(
         private ComplianceScoreService $compliance,
@@ -127,6 +128,23 @@ class SpamAlertService
     }
 
     /**
+     * Domaine sous lequel les alertes regroupent les fiches HubSpot, donc celui de leur verrou : le
+     * domaine professionnel de l'adresse, s'il y a une Public Suffix List (sans elle, aucun regroupement).
+     */
+    public static function hubspotGroupingDomain(?string $email): ?string
+    {
+        $domain = EmailHelper::businessDomain($email);
+
+        return $domain !== null && DmarcAnalyzer::hasPublicSuffixList() ? $domain : null;
+    }
+
+    /** Verrou de la fiche HubSpot d'un domaine, partagé par les alertes et gdpr:erase. */
+    public static function hubspotLock(string $domain): Lock
+    {
+        return Cache::lock(self::hubspotLockKey($domain), self::HUBSPOT_LOCK_SECONDS);
+    }
+
+    /**
      * Crée ou met à jour le lead HubSpot, une seule fois par test même si l'envoi Slack est retenté :
      * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec HubSpot
      * n'empêche pas l'alerte : il est signalé dans le message pour une saisie manuelle.
@@ -159,8 +177,8 @@ class SpamAlertService
             return null;
         }
 
-        $groupBy = $businessDomain !== null && DmarcAnalyzer::hasPublicSuffixList() ? $businessDomain : null;
-        $lock = $groupBy !== null ? Cache::lock(self::hubspotLockKey($groupBy), self::HUBSPOT_LOCK_SECONDS) : null;
+        $groupBy = self::hubspotGroupingDomain($test->visitor_email);
+        $lock = $groupBy !== null ? self::hubspotLock($groupBy) : null;
 
         // Hors du catch : un verrou occupé doit faire retenter le job, pas partir en saisie manuelle
         try {
@@ -368,7 +386,8 @@ class SpamAlertService
         }
 
         return [
-            'text' => "{$pct}% in spam for {$domain}",
+            // Le texte de notification est du mrkdwn, et le domaine d'envoi peut venir du d= DKIM (revue de 595b172)
+            'text' => "{$pct}% in spam for ".$this->escape($domain),
             'blocks' => [
                 ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => mb_substr($title, 0, 150)]],
                 ['type' => 'section', 'fields' => [

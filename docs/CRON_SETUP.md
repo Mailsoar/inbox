@@ -17,7 +17,9 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
 3. **Logs** : chaque tâche écrit dans son propre fichier de `storage/logs/` (`appendOutputTo` dans
    `app/Console/Kernel.php`). Rotation hors dépôt, par le logrotate que Forge installe pour le site
    (`/etc/logrotate.d/forge-*` : `storage/logs/*.log` chaque semaine ou au-delà de 100 Mo, deux
-   générations compressées). Un nouveau serveur sans site Forge doit en prévoir une équivalente.
+   générations compressées). Un fichier quotidien (`laravel-AAAA-MM-JJ.log`) n'est tourné qu'une fois :
+   recréé vide, il ne l'est plus (`notifempty`), et sa copie `.gz` n'est jamais supprimée (T-090). Un
+   nouveau serveur sans site Forge doit en prévoir une équivalente.
 4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
    `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main, par
    l'API ou l'interface Forge, ou par un `kill -TERM` du processus que Supervisor relance (voir

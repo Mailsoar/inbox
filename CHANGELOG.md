@@ -55,13 +55,15 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   Détail : `docs/HUBSPOT.md`.
 - `gdpr:erase` liste à part la fiche de domaine d'un collègue, avec la consigne de ne pas la
   supprimer ; quand l'adresse effacée a sa propre fiche, les tests des collègues qui y sont rattachés
-  en sont détachés.
+  en sont détachés, y compris d'une fiche que seule la recherche HubSpot retrouve, sous le verrou des
+  alertes du domaine (pris par une alerte : la commande s'arrête sans rien effacer, à relancer).
 - Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
   `alerts:spam`, une fiche de domaine encore verrouillée ne retient plus l'alerte (note de saisie
   manuelle). L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
   statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur ; la recherche d'une
-  fiche par adresse relance un tel échec sans ce message, pour le journal du worker (retrait de
-  consentement compris). À la reprise d'une alerte déjà synchronisée, la note Slack dit « contact
+  fiche par adresse relance tout échec de transport (connexion, connexion coupée, certificat…) sans ce
+  message, avec le seul numéro d'erreur cURL, pour le journal du worker (retrait de consentement
+  compris). Le domaine d'envoi est échappé dans le texte de notification Slack. À la reprise d'une alerte déjà synchronisée, la note Slack dit « contact
   already synced on a previous attempt » au lieu de « existing contact updated ».
 - Démon `emails:watch` : limite de chaque worker portée de 180 à 300 s (120 s de file, le plus long
   job, une lecture IMAP bloquée de 30 s et une marge) ; à 180 s, un worker pouvait être tué en plein
