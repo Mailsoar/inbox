@@ -398,17 +398,28 @@ ligne de 2 et 3) :
    jour de `spam_alert_sent_at`) : ni réservation ni marque de cet essai (une marque d'un essai
    précédent, cas 4, peut rester, et l'alerte être déjà dans le canal), aucune reprise des
    réservations ne le voit : alerte perdue, ou postée sans trace. Issue exigée : la reprise voit les
-   tests terminés sans réservation, par un balayage des tests `completed` / `timeout` sans
+   tests terminés sans réservation (une relance depuis `failed()` ne suffit pas seule : pour un
+   worker tué de l'extérieur, elle ne tourne qu'après `retry_after` (180 s), quand le job est repris
+   et marqué en échec ; pour un dernier essai tué par son propre `$timeout` (90 s), aussitôt, dans
+   le gestionnaire d'alarme, avant la sortie du worker ; dans les deux cas en un seul appel jamais
+   réessayé, perdu si le worker est tué ou la base indisponible pendant `failed()`, et avec une
+   garde contre la boucle), par un balayage des tests `completed` / `timeout` sans
    `spam_alert_sent_at` borné sur `created_at` (la fenêtre de fin, au moins l'âge plafond de 5 et
-   l'horizon des essais de 7, élargie de `test_retention_days` : `forceRecheck` rouvre un test de
-   tout âge jusqu'à sa purge, et `tests` n'a pas de colonne de fin indexée ;
-   `tests_created_at_index` suffit alors, sans index nouveau ; un test du sous-cas « test rouvert
-   par l'admin, dernier essai tué avant la réservation »), le taux calculé en une requête pour la
-   fenêtre ou une marque d'évaluation pour sortir les tests sous le seuil (une relance depuis
-   `failed()` ne tourne, pour un worker tué, qu'après `retry_after` (180 s), quand le job est repris
-   et marqué en échec, en un seul appel jamais réessayé (perdu si le worker est tué ou la base
-   indisponible pendant `failed()`), et demande une garde contre la boucle) ; puis l'issue de 7 pour
-   la suite (recherche avant tout renvoi, ou doublon accepté).
+   l'horizon des essais de 7 ; `tests` n'a pas de colonne de fin indexée ; le taux de la fenêtre
+   calculé en une requête groupée, pas une par test), et pour un test rouvert par `forceRecheck`,
+   qui rouvre un test de tout âge jusqu'à sa purge (la rétention plus jusqu'à un jour, la purge
+   passant chaque nuit à 02:00 sans rattrapage d'une nuit manquée), une prise en charge à la
+   réouverture (marque posée par `forceRecheck`, ou contrôle lancé par lui ; un test du sous-cas
+   « test rouvert par l'admin, dernier essai tué avant la réservation ») : élargir la fenêtre de
+   `test_retention_days` (il faudrait d'ailleurs `test_retention_days` + 1 jour +
+   `email_check_timeout_minutes`, plus une nuit de purge manquée) ferait lire au balayage, toutes
+   les 5 minutes, tous les tests terminés de la rétention (90 jours en production,
+   `TEST_RETENTION_DAYS` lu sur le serveur de production pendant l'enquête de T-067), puisque
+   `spam_alert_sent_at` est vide sur presque tous et que `tests_created_at_index` ne borne que
+   `created_at` ; une fenêtre large exige donc une marque d'évaluation qui sort les tests sous le
+   seuil, ou un index partiel sur `spam_alert_sent_at IS NULL` et le statut, à dimensionner sur le
+   nombre de tests par jour multiplié par la rétention ; puis l'issue de 7 pour la suite (recherche
+   avant tout renvoi, ou doublon accepté).
 - Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet et 2 se couvre par trois tests : alerte trouvée au premier niveau ; suite trouvée dans un fil que `openThreadFor` recalculé ne rend plus, fenêtre `thread_days` passée ou fil plus récent du domaine, avec le ts du parent écrit ; alerte absente) ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
@@ -633,18 +644,21 @@ revue de 08c9ade).
 `verification_rate_limits` ; l'adresse reste ailleurs : dans la charge des jobs en file ou en échec
 (`WithdrawMarketingConsentJob` porte `public string $email`, jusqu'à 2,6 h de reprises en file ;
 `failed_jobs` est purgé après 7 à 8 jours, `app/Console/Kernel.php`), dans les fichiers de session
-(`verified_email`, `verified_ip`, et `_previous.url` qui garde /my-tests/verify?email=…, même sans
-vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les journaux de Laravel (T-090) et du
-serveur web (les URL /my-tests/verify?email=… et /unsubscribe?email=… la portent ; nginx tourne
-chaque jour et garde 14 copies), chez le fournisseur d'envoi des codes de vérification (à vérifier
-en production), et dans les résultats (`from_email` / `from_name`, `raw_headers`, `subject`,
-`body_preview`) des tests d'autres visiteurs (la recherche ne porte que sur `tests.visitor_email`).
-Le docblock de la commande les nomme ; les messages reçus dans les boîtes du panel sont suivis à
-part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92, 08c9ade et bda90f7). Piste :
-faire d'abord le retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il
-ait tourné : un job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les
-lignes de `jobs` / `failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui
-part à sa propre échéance.
+(`verified_email`, `verified_ip`, et `_previous.url` qui garde /my-tests/verify?email=… ou
+/unsubscribe?email=…, même sans vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les
+journaux de Laravel (T-090) et dans le journal d'erreurs de nginx (le journal d'accès du site est
+coupé, `access_log off` ; la ligne d'une requête en erreur sur /my-tests/verify?email=… ou
+/unsubscribe?email=…, ou qui les a pour Referer, la porte ; 14 rotations d'un fichier non vide,
+`notifempty`, donc sans borne en jours ; constaté sur le dev, production à vérifier), chez le
+fournisseur d'envoi des codes de vérification (à vérifier en production), et dans les résultats
+(`from_email` / `from_name`, `raw_headers`, `subject`, `body_preview`) des tests d'autres visiteurs
+(la recherche ne porte que sur `tests.visitor_email`). Le docblock de la commande les nomme ; les
+messages reçus dans les boîtes du panel sont suivis à part (T-105). Signalé par
+gdpr-compliance-reviewer (revues de b12db92, 08c9ade, bda90f7 et 6ce330b). Piste : faire d'abord le
+retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il ait tourné : un
+job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les lignes de `jobs` /
+`failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui part à sa propre
+échéance.
 - Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_queued_and_failed_jobs lists_what_expires_on_its_own; do grep -rqE "function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-105 [NORMAL][rgpd] Les messages reçus restent sans échéance dans les boîtes du panel
@@ -652,11 +666,13 @@ part à sa propre échéance.
 Aucun code ne supprime, ne déplace ni ne met à la corbeille un message relevé dans les boîtes du
 panel (Gmail, Outlook, IMAP) : `tests:clean` et `gdpr:erase` n'effacent que les copies en base
 (`test_results`). Les messages des tests, en-têtes complets (From, Return-Path, `d=` DKIM, IP
-d'envoi) et corps, y restent sans échéance de notre fait (le dossier spam est vidé par le
-fournisseur à son propre délai, 30 jours chez Gmail selon sa documentation), au-delà de la rétention
-annoncée des tests, et un effacement demandé ne les atteint pas. Signalé par
-gdpr-compliance-reviewer (revue de 08c9ade). Piste : supprimer le message à la purge du test (ou
-après relevé), par l'API Gmail et IMAP, avec un plan qui passe par mailbox-integration-reviewer.
+d'envoi) et corps, y restent sans échéance de notre fait (le dossier spam de Gmail est vidé après 30
+jours selon sa documentation ; pour les autres boîtes du panel, Outlook sur domaine propre
+(probablement Microsoft 365) et IMAP, aucune purge par défaut n'est connue : à vérifier par boîte,
+stratégie de rétention du tenant ou date du plus ancien message), au-delà de la rétention annoncée
+des tests, et un effacement demandé ne les atteint pas. Signalé par gdpr-compliance-reviewer (revue
+de 08c9ade). Piste : supprimer le message à la purge du test (ou après relevé), par l'API Gmail et
+IMAP, avec un plan qui passe par mailbox-integration-reviewer.
 - Verifier : `n=0; for t in a_purged_test_removes_its_messages_from_the_panel_mailboxes erasure_removes_the_messages_from_the_panel_mailboxes; do grep -rqE "function test_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-106 [NORMAL][rgpd] `gdpr:erase` ignore les alias de l'adresse hors quotas
@@ -667,7 +683,17 @@ préférences et consentements seulement sous l'adresse exacte en minuscules, al
 enregistrés telle que saisie. Une personne qui a testé avec `jean.dupont+promo@gmail.com` et
 `jeandupont@gmail.com` puis demande l'effacement de `jean.dupont@gmail.com` garde ses tests
 (résultats compris), vérifications, appareils, préférences et consentements sous les deux autres
-formes, et la commande ne le dit pas. Signalé par gdpr-compliance-reviewer (revue de bda90f7).
-Piste : lister (ou effacer, sur décision de l'utilisateur) les valeurs de `visitor_email` / `email`
-dont `normalize()` égale l'adresse normalisée.
+formes, ainsi que la fiche HubSpot créée sous chacune (`HubSpotLeadService` cherche et crée la fiche
+sous l'adresse telle que saisie, une par adresse pour un webmail, sans limite de conservation) et
+les identifiants MS-… de leurs tests pour l'étape Slack ; la commande n'en dit rien. Signalé par
+gdpr-compliance-reviewer (revues de bda90f7 et 6ce330b, gdpr-compliance-reviewer et
+business-rules-scope-reviewer). Piste : lister (ou effacer, sur décision de l'utilisateur) les
+valeurs de `visitor_email` / `email` dont `normalize()` égale l'adresse normalisée, avec leurs
+fiches HubSpot et les identifiants MS-… de leurs tests ; une fois les tests d'un alias purgés, plus
+rien en base ne le retrouve (sauf un consentement) : la commande dit alors de chercher les alias à
+la main dans HubSpot et dans le canal des alertes. Ce qui compte comme alias dépend des options de
+normalisation, qu'un admin peut changer (`FilterRule::getNormalizationOptions`) : des quotas
+enregistrés sous d'anciennes options ont une autre clé normalisée, que la commande manque
+aujourd'hui ; lister aussi chaque normalisation possible de l'adresse (avec et sans +étiquette, avec
+et sans les points Gmail).
 - Verifier : `grep -rc 'function test_erasure_reaches_the_aliases_of_the_address(' tests/ | grep -vc ':0$'` (0 = ouvert)
