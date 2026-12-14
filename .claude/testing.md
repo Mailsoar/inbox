@@ -25,10 +25,13 @@
   Donc, dans un même `$this->artisan()` : une `doesntExpectOutputToContain()` n'est vue que sur un
   message qu'aucune positive ne reconnaît, et deux `expectsOutputToContain()` qui ne trouvent leur
   texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
-  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans un test
-  à part, sur le même état (un second appel relance la commande sur ce que le premier a laissé : le
-  PREMIER appel en `--dry-run`, si la commande en a un, et seulement pour un message identique dans
-  les deux modes).
+  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
+  propre appel : un test à part sur le même état, ou, dans le même test, un PREMIER appel en
+  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes, avec des
+  doubles sans compte d'appels ni séquence : le `--dry-run` de `gdpr:erase` interroge HubSpot) — un
+  second appel ordinaire relance la commande sur ce que le premier a laissé. Chaque appel chaîné
+  jusqu'au bout, sans variable : un `PendingCommand` gardé dans une variable ne tourne qu'à sa
+  destruction, après l'appel suivant, et ses attentes vont au test, donc au mock de cet appel.
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

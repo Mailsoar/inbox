@@ -274,6 +274,21 @@ class SpamAlertHubSpotTest extends TestCase
         $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com', $this->lastSlackText());
     }
 
+    public function test_a_retry_without_the_public_suffix_list_does_not_guess_the_domain(): void
+    {
+        // Le repli à libellés donnerait gouv.fr pour une fiche regroupée sous dgfip.gouv.fr : sans la
+        // liste, la reprise ne nomme pas de domaine (revue de 0e598ef)
+        $this->alert('alice@dgfip.gouv.fr');
+        $bob = $this->alert('bob@dgfip.gouv.fr');
+        $this->assertNotNull($bob->fresh()->hubspot_domain_contact_id);
+        Test::whereKey($bob->id)->update(['spam_alert_sent_at' => null]);
+        DmarcAnalyzer::useRules(false);
+
+        app(SpamAlertService::class)->handle($bob->fresh());
+
+        $this->assertStringContainsString('HubSpot: added to the existing contact for its domain', $this->lastSlackText());
+    }
+
     public function test_a_retry_after_creating_the_contact_does_not_call_it_an_existing_one(): void
     {
         // Le premier essai a créé la fiche puis Slack a échoué : la reprise ne sait plus qui l'a créée

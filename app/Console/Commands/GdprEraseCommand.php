@@ -111,10 +111,11 @@ class GdprEraseCommand extends Command
         // domaine d'envoi et l'identifiant du test, qui partent avec lui : les relever avant l'effacement
         // (revues de 487d67c et e8c6f7b)
         $testIds = (clone $tests)->orderBy('id')->pluck('unique_id');
-        // Sans caractères de contrôle (C0, C1) ni de mise en forme (bidi) : escape() les laisse passer
-        // jusqu'au terminal (revues de a896e9c et c7a61e0, T-101)
+        // Sans caractères de contrôle (C0, C1) ni de mise en forme (bidi) : escape() les laisse
+        // passer jusqu'au terminal (revues de a896e9c et c7a61e0, T-101)
         $sendingDomains = (clone $tests)->whereNotNull('sending_domain')->distinct()->orderBy('sending_domain')
-            ->pluck('sending_domain')->map(fn (string $domain) => preg_replace('/[\p{Cc}\p{Cf}]/u', '', $domain) ?? '?');
+            ->pluck('sending_domain')
+            ->map(fn (string $domain) => preg_replace('/[\p{Cc}\p{Cf}]/u', '', $domain) ?? '?');
 
         $queries = [
             // Les résultats et le pivot partent en cascade avec chaque test
@@ -152,10 +153,10 @@ class GdprEraseCommand extends Command
         }
 
         foreach ($hubspotIds as $contactId) {
-            // mailsoar_test_report_url porte l'identifiant MS-… et n'est écrit que pour l'adresse
-            // elle-même (comme _admin_url et _language) ; spam_rate, score, sending_domain, alerted_at
-            // et alert_count reçoivent aussi les alertes des collègues rattachés (revues de e8c6f7b,
-            // be82838 et a896e9c)
+            // mailsoar_test_report_url porte l'identifiant MS-… et n'est écrit que pour
+            // l'adresse elle-même (comme _admin_url et _language) ; spam_rate, score,
+            // sending_domain, alerted_at et alert_count reçoivent aussi les alertes des collègues
+            // rattachés (revues de e8c6f7b, be82838 et a896e9c)
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
                 .' — avant de l\'effacer, relever dans l\'historique de mailsoar_test_report_url les tests de'
                 .' ses alertes synchronisées sur cette fiche, purgés compris, à chercher dans Slack.');
@@ -189,11 +190,11 @@ class GdprEraseCommand extends Command
                 .' les chiffres de ses alertes (valeur courante si la sienne est la plus récente) : vider une'
                 .' propriété n\'efface pas son historique ; si le domaine d\'envoi désigne la personne, voir docs/HUBSPOT.md.');
         }
-        // Les tests purgés par la rétention laissent leurs alertes : l'adresse masquée les retrouve,
-        // mais aussi celles d'autres testeurs de même initiale ; un collègue rattaché à la fiche à
-        // effacer a le même bouton HubSpot, et souvent le même domaine d'envoi (revues de c53b7af,
-        // e8c6f7b et be82838). Ligne échappée : le domaine d'envoi peut venir du d= d'une signature
-        // DKIM (revue de be82838)
+        // Les tests purgés par la rétention laissent leurs alertes : l'adresse masquée les
+        // retrouve, mais aussi celles d'autres testeurs de même initiale ; un collègue rattaché à
+        // la fiche à effacer a le même bouton HubSpot, et souvent le même domaine d'envoi (revues
+        // de c53b7af, e8c6f7b et be82838). Ligne échappée : le domaine d'envoi peut venir du d=
+        // d'une signature DKIM (revue de be82838)
         $this->line(OutputFormatter::escape('Alertes Slack éventuelles : à effacer dans Slack (canal des'
             .' alertes spam). Y chercher'.($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
             .' l\'adresse masquée '.SpamAlertService::mask($email).' (casse ignorée), qui retrouve aussi les'
