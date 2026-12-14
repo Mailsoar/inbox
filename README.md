@@ -112,8 +112,10 @@ APP_NAME="Inbox by MailSoar"
 APP_URL=https://inbox.mailsoar.com
 
 # Limites et rétention
-RATE_LIMIT_PER_EMAIL=50        # Tests par jour par email
-RATE_LIMIT_PER_IP=100          # Tests par jour par IP
+RATE_LIMIT_PER_EMAIL=50        # Tests par jour par email (défaut du code ; production : 10)
+RATE_LIMIT_PER_IP=100          # Tests par jour par IP (défaut du code ; production : 20)
+RATE_LIMIT_PER_DOMAIN=20       # Tests par jour par domaine professionnel (webmails exemptés)
+# FREE_EMAIL_DOMAINS=a.net,b.org # Webmails à exempter en plus de config/mailsoar.php
 TEST_RETENTION_DAYS=7          # Jours avant suppression des tests
 EMAIL_CHECK_TIMEOUT_MINUTES=30 # Timeout pour la réception des emails
 
@@ -258,8 +260,16 @@ routes/
 ## Sécurité
 
 - Protection CSRF sur tous les formulaires ; reCAPTCHA obligatoire quand il est configuré.
-- Quotas de tests par adresse normalisée (alias `+` et points Gmail compris) et par IP ; codes
-  « mes tests » limités par adresse et IP, et par adresse toutes IP confondues.
+- Quotas quotidiens de tests par adresse normalisée (alias `+` et points Gmail compris), par IP et
+  par domaine professionnel (domaine enregistrable de l'adresse : a@acme.com et b@mail.acme.com
+  comptent ensemble), contrôlés avant toute résolution DNS ; codes « mes tests » limités par adresse
+  et IP, et par adresse toutes IP confondues.
+- Quota par domaine : les webmails (lignes b2c d'`email_providers`, `mailsoar.free_email_domains`,
+  `FREE_EMAIL_DOMAINS`) et les tenants partagés (`onmicrosoft.com`) en sont exemptés. Limites
+  acceptées : une adresse inventée sur un webmail ou sur un domaine sans MX n'est freinée que par les
+  quotas par adresse et par IP et par reCAPTCHA (T-069, T-076) ; un sous-domaine de la section privée
+  de la Public Suffix List (x.github.io) compte comme un domaine ; n'importe qui peut épuiser le quota
+  d'un domaine jusqu'à minuit (risque accepté).
 - Admin : connexion Google OAuth seule, compte Google Workspace d'un domaine autorisé
   (`GOOGLE_ALLOWED_DOMAINS`) à l'adresse vérifiée ; un compte désactivé reste refusé ; une
   première connexion donne le rôle `viewer`. Permissions par rôle, rôle super-admin réservé aux

@@ -249,11 +249,12 @@ key unused or missing, enumerate the values the variable can take.
   Inconsistent language *within* one admin screen is a `NIT`.
 - `emails/connection-error-alert.blade.php` goes to admins only; `emails/verification-code`
   goes to visitors and uses `__()` - keep it that way.
-- Visitor-facing text produced in PHP is NOT exempt: on 2026-12-04 the JSON errors of
-  `POST /test` were English literals (`TestController.php:59-189`, e.g. "Daily limit reached for
-  this email...") displayed verbatim by the form (`welcome.blade.php:318`, fallback `'Error'`,
-  `:332` `'Network error'`). The "my tests" code-request refusal is translated
-  (`messages.verification.rate_limit_email|ip`, since T-016). New code must not add
+- Visitor-facing text produced in PHP is NOT exempt: the JSON errors of `POST /test` are displayed
+  verbatim by the form (`welcome.blade.php`, fallbacks `'Error'` and `'Network error'`); several are
+  still English literals in `TestController::store` (T-071). The daily quota refusals are translated
+  (`messages.verification.test_limit_email|ip|domain`, T-067, in `VerificationRateLimit`) and must
+  never suggest using another address; `POST /test` sets the locale from the form's `lang` field. The
+  "my tests" code-request refusal is translated (`messages.verification.rate_limit_email|ip`, T-016). New code must not add
   to that list; touching those lines without translating them is worth one line.
 
 ## Checklist

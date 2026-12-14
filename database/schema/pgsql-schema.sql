@@ -1131,7 +1131,7 @@ ALTER SEQUENCE public.user_preferences_id_seq OWNED BY public.user_preferences.i
 CREATE TABLE public.verification_rate_limits (
     id bigint NOT NULL,
     identifier character varying(255) NOT NULL,
-    type character varying(10) NOT NULL,
+    type character varying(20) NOT NULL,
     attempts integer DEFAULT 0 NOT NULL,
     reset_at timestamp(0) without time zone NOT NULL,
     created_at timestamp(0) without time zone,
@@ -2205,6 +2205,8 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 55	2026_12_04_170000_add_check_error_to_test_email_accounts	29
 56	2026_12_04_180000_add_lower_email_and_created_at_indexes	30
 57	2026_12_04_190000_make_user_preferences_email_unique_case_insensitive	31
+58	2026_12_14_085000_widen_verification_rate_limits_type	32
+59	2026_12_14_090000_add_free_mail_domains_to_email_providers	32
 \.
 
 
@@ -2212,7 +2214,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 57, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 59, true);
 
 
 --

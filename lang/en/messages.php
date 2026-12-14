@@ -90,6 +90,10 @@ return [
         'code_expires' => 'Code expires in :minutes minutes',
         'invalid_code' => 'Invalid code. Please try again.',
         'recaptcha_failed' => 'Anti-robot verification failed. Please try again.',
+        // Daily test-creation quota refusals (T-067): never suggest switching to another address
+        'test_limit_email' => 'Daily test limit reached for this email address. Please try again tomorrow.',
+        'test_limit_ip' => 'Daily test limit reached for this connection. Please try again tomorrow.',
+        'test_limit_domain' => 'Daily test limit reached for your domain. Please try again tomorrow.',
         'code_locked' => 'Too many wrong codes: this code is no longer valid. Please request a new one.',
         'expired_code' => 'This code has expired. Please request a new one.',
         'too_many_attempts' => 'Too many attempts. Please try again in 24 hours.',

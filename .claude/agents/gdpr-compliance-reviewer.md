@@ -188,7 +188,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
 | Received email | `test_results.from_email`, `from_name`, `subject`, `body_preview`, `raw_headers` (NOT NULL), `raw_email`, `sending_ip`, `sending_hostname` (`pgsql-schema.sql:871-900`) | sender identity, and whatever the campaign body contains (names, tracking links with recipient ids) |
 | Email verification codes | `email_verifications` (email, code, ip_address) | email + IP |
 | Trusted devices | `trusted_devices` (email, token, browser, platform, ip_address, expires_at) | device fingerprint per email |
-| Rate-limit counters | `verification_rate_limits`, `rate_limits` | email/IP keyed |
+| Rate-limit counters | `verification_rate_limits`, `rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
 | Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, 7 days), plus per-command logs appended by `app/Console/Kernel.php` | IPs and some admin emails, see below |
@@ -261,7 +261,8 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 
 Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day, kept 7 days, shown to
 admins on the « Logs » page (`Admin\LogsController`). After the 2026-12-04 clean-up the logs keep:
-the IP on code verification attempts (`TestController::verifyCode`), the email domain on refused
+the IP on code verification attempts (`TestController::verifyCode`), the email domain at the start
+of `TestController::store` and the business domain on a domain-quota refusal, the email domain on refused
 Google logins and the admin's email when a role is assigned (`GoogleAuthController`), the expected
 and returned addresses on an OAuth re-authentication mismatch (`Admin\OAuthController`). Flag a new
 log line that adds an email, IP, email subject/body or header to a log, unless it is needed and

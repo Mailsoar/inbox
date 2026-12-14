@@ -178,7 +178,9 @@ class DmarcAnalyzer
 
     /**
      * Domaine enregistrable, déterminé par la Public Suffix List ; seule définition du domaine
-     * organisationnel, partagée avec l'alignement DKIM d'EmailAuthenticationParser (revue r12).
+     * organisationnel, partagée avec l'alignement DKIM d'EmailAuthenticationParser (revue r12) et avec
+     * le domaine professionnel d'un testeur (EmailHelper::businessDomain : quota par domaine, T-067).
+     * Null pour un domaine qui est lui-même un suffixe public (co.uk).
      */
     public static function organizationalDomain(string $domain): ?string
     {

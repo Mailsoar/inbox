@@ -90,6 +90,10 @@ return [
         'code_expires' => 'Le code expire dans :minutes minutes',
         'invalid_code' => 'Code invalide. Veuillez réessayer.',
         'recaptcha_failed' => 'Vérification anti-robot échouée. Veuillez réessayer.',
+        // Refus du quota quotidien de création de tests (T-067) : ne jamais inviter à changer d'adresse
+        'test_limit_email' => 'Limite quotidienne de tests atteinte pour cette adresse. Réessayez demain.',
+        'test_limit_ip' => 'Limite quotidienne de tests atteinte pour cette connexion. Réessayez demain.',
+        'test_limit_domain' => 'Limite quotidienne de tests atteinte pour votre domaine. Réessayez demain.',
         'code_locked' => 'Trop de codes incorrects : ce code n\'est plus valable. Demandez-en un nouveau.',
         'expired_code' => 'Ce code a expiré. Veuillez en demander un nouveau.',
         'too_many_attempts' => 'Trop de tentatives. Veuillez réessayer dans 24 heures.',

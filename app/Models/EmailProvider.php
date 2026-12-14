@@ -179,7 +179,9 @@ class EmailProvider extends Model
     }
 
     /**
-     * Vérifier si c'est un provider B2C
+     * Webmail grand public. Le type d'une ligne décide aussi, avec ses domaines, de l'exemption du
+     * quota par domaine et du regroupement HubSpot par domaine (EmailHelper::webmailDomains, T-067) :
+     * passer une ligne en b2c ou l'en sortir change ces deux règles pour tous ses domaines.
      */
     public function isB2C(): bool
     {

@@ -117,8 +117,16 @@ class TestController extends Controller
                 ], 200);
             }
 
-            // Quotas quotidiens (adresse normalisée, puis IP), avant toute résolution MX (revue r19)
-            if ($refusal = VerificationRateLimit::testQuotaRefusal($normalizedEmail, $ip)) {
+            // Quotas quotidiens (adresse normalisée, IP, domaine professionnel), avant toute
+            // résolution MX (revue r19) : le domaine se calcule sans DNS (T-067)
+            $businessDomain = is_string($email) ? EmailHelper::businessDomain($email) : null;
+            if ($refusal = VerificationRateLimit::testQuotaRefusal($normalizedEmail, $ip, $businessDomain)) {
+                // Le domaine seul, jamais l'adresse ni l'IP (T-033)
+                Log::warning('[TEST_CREATE] Daily test quota reached', array_filter([
+                    'quota' => $refusal['quota'],
+                    'domain' => $refusal['quota'] === 'domain' ? $businessDomain : null,
+                ]));
+
                 return response()->json($refusal, 200);
             }
 
@@ -192,7 +200,7 @@ class TestController extends Controller
                     'account_ids' => $audienceType === 'mixed' ? $preview->reservedAccountIds() : [],
                 ]);
                 $preview->release();
-                VerificationRateLimit::recordTest($normalizedEmail, $ip);
+                VerificationRateLimit::recordTest($normalizedEmail, $ip, $businessDomain);
                 // La session qui crée le test en est propriétaire (annulation, adresse affichée)
                 session()->push('owned_tests', $test->unique_id);
                 Log::info('[TEST_CREATE] Test created successfully', ['test_id' => $test->unique_id]);
@@ -738,14 +746,13 @@ class TestController extends Controller
         $language = $this->getLanguage($request);
         app()->setLocale($language);
 
-        // Récupérer les limites
-        // Quota sur l'adresse normalisée, comme à la création (T-035)
-        $quotaIdentifier = EmailHelper::normalize($email);
-        $emailRemaining = VerificationRateLimit::getRemaining('email', $quotaIdentifier);
-        $emailLimit = config('mailsoar.rate_limit_per_email', 50);
-
-        // Remise à zéro : celle de la fenêtre en cours, pas d'une ligne quelconque
-        $resetTime = VerificationRateLimit::resetsAt('email', $quotaIdentifier);
+        // Le quota le plus serré pour le prochain test, avec les mêmes identifiants qu'à la création :
+        // adresse normalisée (T-035), IP, domaine professionnel (T-067) ; remise à zéro de celui-là
+        $quota = VerificationRateLimit::testQuotaStatus(EmailHelper::normalize($email), (string) $request->ip(),
+            EmailHelper::businessDomain($email));
+        $quotaRemaining = $quota['remaining'];
+        $quotaLimit = $quota['limit'];
+        $resetTime = $quota['resets_at'];
 
         // Récupérer les tests
         // Fenêtre = rétention réelle des tests (tests:clean), annoncée telle quelle à l'écran (T-034)
@@ -776,7 +783,7 @@ class TestController extends Controller
         // Lien de désinscription, si l'adresse est inscrite aux emails marketing (T-013)
         $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email, $language) : null;
 
-        return view('test.my-tests', compact('tests', 'email', 'language', 'emailRemaining', 'emailLimit', 'resetTime', 'unsubscribeUrl', 'retentionDays', 'historyLimit'));
+        return view('test.my-tests', compact('tests', 'email', 'language', 'quotaRemaining', 'quotaLimit', 'resetTime', 'unsubscribeUrl', 'retentionDays', 'historyLimit'));
     }
 
     /**

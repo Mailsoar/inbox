@@ -67,12 +67,14 @@ Un premier consentement est enregistré sans vérifier à qui appartient l'adres
 2026-12-14, confirmé dans le code : euploading.com a ainsi fait passer 70 consentements scriptés du 2026-12-09 au
 2026-12-11 (mesuré en production le 2026-12-14, lecture seule).
 Comprend le nettoyage de ces consentements dans HubSpot et dans `marketing_consents` (décision de
-l'utilisateur : retrait ou suppression). Noter aussi la date de déploiement de 2c0b6c6 : avant elle,
+l'utilisateur : retrait ou suppression). Écrire aussi la date de déploiement en production de 2c0b6c6
+dans `CHANGELOG.md` (ligne « Langue du test » de la section T-067), qui survit à cet item : avant elle,
 chaque preuve de consentement porte `language = en` et le texte anglais, même quand la case était
 affichée en français (rapporté par gdpr-compliance-reviewer le 2026-12-14 ; les deux textes disent la
 même chose, le consentement reste valable).
 - Verifier : manuel : un test Feature prouve qu'un consentement donné par une adresse non vérifiée n'est
-  plus envoyé à HubSpot avec `hs_legal_basis`, et le nettoyage des consentements euploading.com est fait
+  plus envoyé à HubSpot avec `hs_legal_basis`, le nettoyage des consentements euploading.com est fait, et
+  `CHANGELOG.md` porte la date de déploiement de 2c0b6c6 (revue de 2d838ea)
 
 ## T-069 [BLOQUANT][securite] Clés reCAPTCHA absentes en production, sans aucun signal
 
@@ -89,7 +91,7 @@ contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-1
 Mesuré en production le 2026-12-14 : 34 tests d'un seul client (bitgate.com) ont `pm.mtasv.net`
 (Return-Path partagé de Postmark) pour domaine d'envoi. Que deux clients sans rapport de ce routeur
 partagent un même fil est déduit du code, non mesuré.
-- Verifier : manuel : un test Feature nommé ici prouve que deux clients d'un même domaine d'envoi partagé ont deux fils Slack distincts ; tant qu'il n'existe pas, `grep -c "sending_domain" app/Services/SpamAlertService.php` (le regroupement lit toujours ce seul champ)
+- Verifier : manuel : un test Feature nommé ici prouve que deux clients d'un même domaine d'envoi partagé ont deux fils Slack distincts
 
 ## T-071 [NORMAL][ui] Refus de création de test en anglais en dur
 
@@ -110,12 +112,13 @@ d'un compte développeur : non vérifié, à confirmer dans le portail et la doc
 
 ## T-073 [NORMAL][config] Défauts des quotas dans le code (50/100) différents des valeurs réelles (10/20)
 
-`config/mailsoar.php` (défauts des variables d'environnement) et 3 replis dans `app/` (compté le
-2026-12-14 après 2c0b6c6 : `VerificationRateLimit::limitFor`, `TestController::myTestsAuthenticated`)
+`config/mailsoar.php` (défauts des variables d'environnement) et 2 replis dans `app/`
+(`VerificationRateLimit::limitFor` ; celui de `TestController::myTestsAuthenticated` est parti avec
+T-067, recompté le 2026-12-14)
 restituent 50 tests par adresse et 100 par IP, alors que
 le dev et la production tournent à 10 et 20 (`.env`, vérifié le 2026-12-10). Un serveur sans ces
 variables a des quotas 5 fois plus lâches.
-- Verifier : `grep -rnE "(rate_limit_per_(email|ip)'|RATE_LIMIT_PER_(EMAIL|IP)'), (50|100)" app config | wc -l` (plus de 0 = ouvert ; 5 le 2026-12-14 après 2c0b6c6)
+- Verifier : `grep -rnE "(rate_limit_per_(email|ip)'|RATE_LIMIT_PER_(EMAIL|IP)'), (50|100)" app config | wc -l` (plus de 0 = ouvert ; 4 le 2026-12-14, T-067 commit 2)
 
 ## T-074 [NORMAL][outillage] plan_files garde une virgule finale après un chemin
 
@@ -178,7 +181,7 @@ des noms de méthodes : `ui-consistency-reviewer.md` (lignes de `setLocale`), `f
 (`default_test_size`), `laravel-security-reviewer.md` (`verifyRecaptcha`), `laravel-best-practices.md`
 (taille de `TestController`). La liste des journaux de `gdpr-compliance-reviewer.md` omet le journal
 `[TEST_CREATE]` de `store()` (corrigé avec T-067 commit 2, qui modifie ce fichier).
-- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert) ; manuel : les numéros de ligne cités dans les quatre fichiers d'agents sont remplacés par des noms de méthodes
+- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert) ; `grep -lE "\.php:[0-9]+" .claude/agents/*.md | wc -l` (plus de 0 = ouvert ; 9 fichiers le 2026-12-14 : la dérive touche aussi `business-rules-scope-reviewer.md`, revue de 2d838ea)
 
 ## T-080 [BLOQUANT][rgpd] Une erreur SQL peut écrire l'adresse et l'IP d'un testeur dans le journal
 
@@ -187,9 +190,14 @@ de `TrustedDevice::create` dans `TestController::verifyCode` journalise `$e->get
 le message d'une `QueryException` reprend toutes les valeurs liées (adresse, navigateur, IP). Ailleurs,
 `app/Exceptions/Handler.php` laisse le rapport par défaut écrire ces mêmes valeurs pour toute requête non
 interceptée (`VerificationRateLimit::codeRequestRefusal`, `recordCodeRequest`, `resetsAt`…). Journal
-gardé 7 jours et affiché dans l'admin. À faire : un rapporteur unique qui réduit une `QueryException` à
-son SQLSTATE et sa classe, et le catch du trusted device aligné.
-- Verifier : `grep -c "QueryException" app/Exceptions/Handler.php` (0 = ouvert)
+gardé 7 jours et affiché dans l'admin (rôles `view_logs`). À faire : un rapporteur unique qui réduit une
+`QueryException` à son SQLSTATE et sa classe, extrait du réducteur déjà écrit dans le catch de
+`TestController::store` (SQLSTATE, première ligne, valeurs et adresses masquées), et le catch du
+trusted device aligné, comme celui de `ProcessEmailAddressJob::processFoundEmails`, qui journalise le
+message d'un `TestResult::updateOrCreate` (adresse d'envoi, sujet, en-têtes bruts). Précisions des revues
+de 2d838ea : le jeton du trusted device figure aussi dans les valeurs liées, sans être utilisable
+(l'insertion a échoué) ; le second catch est de business-rules-scope-reviewer, vérifié.
+- Verifier : `sed -n '/function verifyCode/,/^    }/p' app/Http/Controllers/TestController.php | grep -c 'getMessage()'` et `sed -n '/function processFoundEmails/,/^    }/p' app/Jobs/ProcessEmailAddressJob.php | grep -c 'getMessage()'` (1 chacun le 2026-12-14, plus de 0 = ouvert) ; manuel : `app/Exceptions/Handler.php` réduit toute `QueryException` (un test Feature nommé ici le prouve)
 
 ## T-081 [NORMAL][crm] Propriétaire HubSpot des nouveaux leads FR : prévenir les commerciaux avant le déploiement
 

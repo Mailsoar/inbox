@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\EmailAccount;
+use App\Models\EmailProvider;
 use App\Models\EmailVerification;
 use App\Models\FilterRule;
 use App\Models\Test;
@@ -103,33 +104,27 @@ class PublicTestCreationTest extends TestCase
 
     public function test_the_page_language_becomes_the_test_language(): void
     {
-        // TestService enregistre app()->getLocale() : la langue du test, donc le propriétaire HubSpot
-        // du lead et la langue du consentement, suit désormais la page ; avant 2c0b6c6 tout était « en »
-        EmailAccount::create(['email' => 'seed@example.com', 'provider' => 'imap', 'is_active' => true]);
-        $locales = [];
-        $this->mock(TestService::class, function ($mock) use (&$locales) {
-            $mock->shouldReceive('createTest')->andReturnUsing(function (array $data) use (&$locales) {
-                $locales[] = app()->getLocale();
+        // Le vrai TestService enregistre app()->getLocale() : la langue du test, donc le propriétaire
+        // HubSpot du lead et la langue du consentement, suit la page ; avant 2c0b6c6 tout était « en »
+        // (T-081 : à annoncer aux commerciaux)
+        config(['mailsoar.default_test_size' => 1]);
+        EmailAccount::create(['email' => 'seed@example.com', 'provider' => 'gmail', 'account_type' => 'b2c', 'is_active' => true]);
 
-                return Test::create(['unique_id' => 'MS-'.strtoupper(substr(md5((string) microtime(true)), 0, 6)),
-                    'visitor_email' => $data['visitor_email'], 'visitor_ip' => $data['visitor_ip'],
-                    'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
-            });
-        });
-
+        $this->get('/?lang=fr')->assertOk();
         $this->createTest(['lang' => 'fr'])->assertJson(['success' => true]);
+        $this->get('/?lang=en')->assertOk();
         $this->createTest(['visitor_email' => 'bob@example.com', 'lang' => 'en'])->assertJson(['success' => true]);
 
-        $this->assertSame(['fr', 'en'], $locales);
+        $this->assertSame(['fr', 'en'], Test::orderBy('id')->pluck('language')->all());
     }
 
     public function test_an_unreadable_quota_counter_refuses_and_is_logged(): void
     {
         // Un compteur illisible refuse (T-035), mais plus en silence (revue de 2c0b6c6)
         Log::spy();
-        $this->assertSame(0, VerificationRateLimit::getRemaining('domain', 'acme.com'));
+        $this->assertSame(0, VerificationRateLimit::getRemaining('unknown', 'acme.com'));
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context) => str_contains($message, 'quota')
-            && $context['type'] === 'domain' && ! str_contains(json_encode($context), 'acme.com'))->once();
+            && $context['type'] === 'unknown' && ! str_contains(json_encode($context), 'acme.com'))->once();
     }
 
     public function test_the_check_limits_endpoint_is_gone(): void
@@ -147,7 +142,7 @@ class PublicTestCreationTest extends TestCase
         $limitFor = new \ReflectionMethod(VerificationRateLimit::class, 'limitFor');
 
         $this->expectException(\InvalidArgumentException::class);
-        $limitFor->invoke(null, 'domain');
+        $limitFor->invoke(null, 'unknown');
     }
 
     /** Une boîte active et un TestService simulé : la création réussit sans toucher aux boîtes. */
@@ -350,6 +345,103 @@ class PublicTestCreationTest extends TestCase
         $this->createTest(['audience_type' => 'mixed'])->assertJson(['success' => true]);
 
         $this->assertSame($shown, Test::first()->emailAccounts->pluck('email')->sort()->values()->all());
+    }
+
+    public function test_a_business_domain_has_its_own_daily_quota(): void
+    {
+        // Rotation d'adresses : 71 adresses d'un même domaine en trois jours (T-067)
+        $this->successfulCreation();
+        config(['mailsoar.rate_limit_per_domain' => 2, 'mailsoar.rate_limit_per_ip' => 100]);
+
+        $this->createTest(['visitor_email' => 'a@example.com'])->assertJson(['success' => true]);
+        $this->createTest(['visitor_email' => 'b@mail.example.com'])->assertJson(['success' => true]);
+
+        $french = $this->createTest(['visitor_email' => 'c@example.com', 'lang' => 'fr'])
+            ->assertJson(['success' => false, 'error_code' => 'RATE_LIMIT_EXCEEDED']);
+        $english = $this->createTest(['visitor_email' => 'd@example.com', 'lang' => 'en'])
+            ->assertJson(['success' => false, 'error_code' => 'RATE_LIMIT_EXCEEDED']);
+
+        $this->assertSame(__('messages.verification.test_limit_domain', [], 'fr'), $french->json('message'));
+        $this->assertSame(__('messages.verification.test_limit_domain', [], 'en'), $english->json('message'));
+        $this->assertNotSame($french->json('message'), $english->json('message'));
+        $this->assertStringNotContainsString('messages.', $english->json('message'));
+        // Ne pas inviter à changer d'adresse : c'est exactement le contournement à décourager
+        $this->assertStringNotContainsStringIgnoringCase('different', $english->json('message'));
+        $this->assertStringNotContainsStringIgnoringCase('autre', $french->json('message'));
+
+        // Un autre domaine n'est pas touché
+        $this->createTest(['visitor_email' => 'e@example.org'])->assertJson(['success' => true]);
+    }
+
+    public function test_webmail_addresses_are_not_limited_by_domain(): void
+    {
+        $this->successfulCreation();
+        EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'provider_type' => 'b2c',
+            'is_valid' => true, 'is_active' => true, 'detection_priority' => 10, 'domains' => ['gmail.com']]);
+        config(['mailsoar.rate_limit_per_domain' => 2, 'mailsoar.rate_limit_per_ip' => 100]);
+
+        foreach (['one', 'two', 'three'] as $name) {
+            $this->createTest(['visitor_email' => "{$name}@gmail.com"])->assertJson(['success' => true]);
+        }
+
+        $this->assertSame(0, VerificationRateLimit::where('type', 'test_domain')->count());
+    }
+
+    public function test_a_failed_creation_does_not_consume_the_domain_quota(): void
+    {
+        $this->successfulCreation(new \RuntimeException('boom'));
+
+        $this->createTest(['visitor_email' => 'a@example.com'])->assertJson(['error_code' => 'TEST_CREATION_ERROR']);
+
+        $this->assertSame(0, VerificationRateLimit::where('type', 'test_domain')->count());
+    }
+
+    public function test_the_domain_refusal_logs_the_domain_not_the_address(): void
+    {
+        Log::spy();
+        config(['mailsoar.rate_limit_per_domain' => 1]);
+        VerificationRateLimit::record('domain', 'example.com');
+
+        $this->createTest(['visitor_email' => 'secret.person@example.com'])->assertJson(['error_code' => 'RATE_LIMIT_EXCEEDED']);
+
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => str_contains($message, 'quota')
+            && ($context['quota'] ?? null) === 'domain' && ($context['domain'] ?? null) === 'example.com'
+            && ! str_contains(json_encode($context), 'secret.person'))->once();
+    }
+
+    public function test_no_mx_lookup_happens_before_the_domain_quota_check(): void
+    {
+        $lookups = 0;
+        FilterRule::$mxResolver = function () use (&$lookups) {
+            $lookups++;
+
+            return [];
+        };
+        config(['mailsoar.rate_limit_per_domain' => 1]);
+        VerificationRateLimit::record('domain', 'slow-dns.example');
+
+        $this->createTest(['visitor_email' => 'a@mail.slow-dns.example'])->assertJson(['error_code' => 'RATE_LIMIT_EXCEEDED']);
+
+        $this->assertSame(0, $lookups);
+    }
+
+    public function test_my_tests_shows_the_smallest_remaining_quota(): void
+    {
+        config(['mailsoar.rate_limit_per_email' => 10, 'mailsoar.rate_limit_per_domain' => 3]);
+        foreach (range(1, 3) as $test) {
+            VerificationRateLimit::record('domain', 'example.com');
+        }
+        $verification = EmailVerification::create([
+            'email' => 'alice@example.com', 'code' => '123456', 'ip_address' => '203.0.113.7',
+            'expires_at' => now()->addHour(),
+        ]);
+        $verification->markAsVerified();
+
+        $this->withSession([
+            'verified_email' => 'alice@example.com', 'verified_token' => $verification->fresh()->session_token,
+            'verified_at' => now(), 'verified_user_agent' => 'Symfony',
+        ])->get(route('test.my-tests-authenticated'))
+            ->assertOk()->assertViewHas('quotaRemaining', 0)->assertViewHas('quotaLimit', 3);
     }
 
     public function test_no_mx_lookup_happens_before_the_quota_check(): void

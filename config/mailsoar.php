@@ -9,6 +9,34 @@ return [
     'rate_limit_per_email' => env('RATE_LIMIT_PER_EMAIL', 50), // tests par jour et par adresse
     'rate_limit_per_ip' => env('RATE_LIMIT_PER_IP', 100), // tests par jour et par IP
 
+    // Tests par jour et par domaine professionnel du testeur (T-067) : le domaine enregistrable de
+    // l'adresse (Public Suffix List), donc a@acme.com et b@mail.acme.com comptent ensemble. Avec 20,
+    // le 21e test du jour est refusé, quelle que soit l'adresse ; remise à zéro à minuit, comme les
+    // deux autres quotas. Les webmails et les tenants partagés (ci-dessous) en sont exemptés : sur
+    // eux, seuls les quotas par adresse et par IP jouent. Sens d'échec : un webmail oublié dans ces
+    // listes fait partager 20 tests par jour à tous ses utilisateurs ; un domaine professionnel pris
+    // pour un webmail perd seulement ce quota.
+    'rate_limit_per_domain' => env('RATE_LIMIT_PER_DOMAIN', 20),
+
+    // Webmails sans ligne b2c dans email_providers (les domaines d'un fournisseur connu vont dans sa
+    // ligne, éditable dans l'admin), et domaines dont chaque sous-domaine est un client différent
+    // (onmicrosoft.com : tenants Microsoft 365, absent de la Public Suffix List). Exemptés du quota par
+    // domaine et du regroupement HubSpot par domaine (EmailHelper::businessDomain).
+    'free_email_domains' => [
+        'aol.com', 'aim.com', 'mail.com', 'email.com', 'usa.com', 'hushmail.com', 'fastmail.com',
+        'fastmail.fm', 'hey.com', 'tutanota.com', 'tutanota.de', 'tuta.io', 'tuta.com', 'mailfence.com',
+        'posteo.de', 'posteo.net', 'mailbox.org', 'disroot.org', 'yandex.ru', 'yandex.com', 'ya.ru',
+        'mail.ru', 'inbox.ru', 'list.ru', 'bk.ru', 'qq.com', '163.com', '126.com', 'sina.com', 'naver.com',
+        'daum.net', 'hanmail.net', 'rediffmail.com', 'att.net', 'comcast.net', 'verizon.net',
+        'sbcglobal.net', 'bellsouth.net', 'cox.net', 'btinternet.com', 'sky.com', 'virginmedia.com',
+        'ntlworld.com', 't-online.de', 'freenet.de', 'libero.it', 'virgilio.it', 'tiscali.it', 'alice.it',
+        'seznam.cz', 'wp.pl', 'o2.pl', 'interia.pl', 'onet.pl', 'telenet.be', 'skynet.be', 'bluewin.ch',
+        'bigpond.com', 'shaw.ca', 'rogers.com', 'sympatico.ca', 'uol.com.br', 'bol.com.br', 'terra.com.br',
+        'onmicrosoft.com',
+    ],
+    // Ajouts sans déploiement : liste séparée par des virgules (FREE_EMAIL_DOMAINS=exemple.net,autre.org)
+    'free_email_domains_extra' => env('FREE_EMAIL_DOMAINS', ''),
+
     /*
     |--------------------------------------------------------------------------
     | Test Configuration

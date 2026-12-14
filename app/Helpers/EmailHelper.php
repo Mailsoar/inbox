@@ -4,6 +4,7 @@ namespace App\Helpers;
 
 use App\Models\EmailProvider;
 use App\Models\FilterRule;
+use App\Services\DomainAuthentication\DmarcAnalyzer;
 use Illuminate\Support\Facades\Cache;
 
 class EmailHelper
@@ -58,6 +59,49 @@ class EmailHelper
         // Domaine après le DERNIER @ : une partie locale entre guillemets peut contenir un @
         // (« "a@b"@yopmail.com »), revue r13
         return rtrim(strtolower(trim(substr((string) strrchr($email, '@'), 1))), '.');
+    }
+
+    /**
+     * Domaine professionnel d'une adresse, unité du quota par domaine et du regroupement HubSpot
+     * (T-067) : le domaine enregistrable (DmarcAnalyzer::organizationalDomain, Public Suffix List),
+     * donc a@acme.com et b@mail.acme.com donnent acme.com. Null pour une adresse illisible, ou si le
+     * domaine brut ou enregistrable est un webmail ou un tenant partagé (webmailDomains). Un domaine
+     * qui est lui-même un suffixe public (co.uk) compte pour lui-même : jamais d'échec silencieux.
+     * Aucune résolution DNS : appelé avant les quotas, avant toute recherche MX.
+     */
+    public static function businessDomain(string $email): ?string
+    {
+        $domain = self::domainOf($email);
+        if (! str_contains($domain, '.')) {
+            return null;
+        }
+
+        $registrable = DmarcAnalyzer::organizationalDomain($domain) ?: $domain;
+        $webmails = self::webmailDomains();
+
+        return isset($webmails[$domain]) || isset($webmails[$registrable]) ? null : $registrable;
+    }
+
+    /**
+     * Webmails et tenants partagés, en clés : les domaines des lignes b2c d'email_providers (quel que
+     * soit leur état : le type décide, pas l'activation), gardés sous la version du cache des
+     * fournisseurs (une modification dans l'admin se voit aussitôt), plus mailsoar.free_email_domains
+     * et la variable FREE_EMAIL_DOMAINS (mailsoar.free_email_domains_extra).
+     *
+     * @return array<string, true>
+     */
+    public static function webmailDomains(): array
+    {
+        $providers = Cache::remember('webmail_domains:'.EmailProvider::cacheVersion(), 6 * 3600,
+            fn () => EmailProvider::where('provider_type', 'b2c')->get(['domains'])
+                ->flatMap(fn (EmailProvider $provider) => is_string($provider->domains)
+                    ? (json_decode($provider->domains, true) ?: []) : ($provider->domains ?? []))
+                ->values()->all());
+
+        $domains = array_merge($providers, (array) config('mailsoar.free_email_domains', []),
+            explode(',', (string) config('mailsoar.free_email_domains_extra', '')));
+
+        return array_fill_keys(array_filter(array_map(fn ($domain) => rtrim(strtolower(trim((string) $domain)), '.'), $domains)), true);
     }
 
     /**

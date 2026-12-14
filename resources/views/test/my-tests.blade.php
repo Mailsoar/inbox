@@ -20,7 +20,7 @@
                                 <div class="alert alert-info h-100">
                                     <i class="fas fa-chart-line me-2"></i>
                                     <strong>{{ __('messages.my_tests.tests_remaining') }}</strong><br>
-                                    {{ $emailRemaining }} / {{ $emailLimit }} {{ __('messages.my_tests.tests_available') }}
+                                    {{ $quotaRemaining }} / {{ $quotaLimit }} {{ __('messages.my_tests.tests_available') }}
                                     @if($resetTime)
                                         <br>
                                         <small>{{ __('messages.my_tests.limit_reset') }} {{ $resetTime->diffForHumans() }}</small>

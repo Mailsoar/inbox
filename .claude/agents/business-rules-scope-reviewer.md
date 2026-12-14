@@ -285,10 +285,16 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `email_pattern` rules apply nowhere (open item in `todo.md`).
 
 **Public rate limits**
-- Test creation: `VerificationRateLimit::getRemaining` (check) then `record` (after success), per
-  normalized email and per IP, rows typed `test_email`/`test_ip`, window to end of day, limits
-  `rate_limit_per_email|ip` = 50/100 in `config/mailsoar.php` (same fallbacks in the model and the
-  controller). Check fails closed on error.
+- Test creation: `VerificationRateLimit::testQuotaRefusal` (check, before any DNS lookup) then
+  `recordTest` (after success), per normalized email, per IP and per business domain (T-067), rows
+  typed `test_email`/`test_ip`/`test_domain`, window to end of day, limits
+  `rate_limit_per_email|ip|domain` = 50/100/20 in `config/mailsoar.php` (production: 10/20/20; the
+  50/100 fallbacks are repeated in `VerificationRateLimit::limitFor`, T-073). Check fails closed on
+  error, and logs it. "My tests" shows the tightest of the three (`testQuotaStatus`).
+- Business domain (`EmailHelper::businessDomain`): the registrable domain of the address (Public Suffix
+  List, two-label fallback without it), raw domain when the domain is itself a public suffix; null —
+  no domain quota, no HubSpot grouping — for webmails (b2c rows of `email_providers` whatever their
+  state, `mailsoar.free_email_domains`, `FREE_EMAIL_DOMAINS`) and shared tenants (`onmicrosoft.com`).
 - Access codes (`/my-tests`): `VerificationRateLimit::codeRequestRefusal|recordCodeRequest`, 3 per email, 5 per IP, rolling
   24 h, rows typed `email`/`ip` — separate from the quota since 433f0e9. A new code expires the
   previous ones; 5 wrong codes per address lock for 15 min, a new code lifts the lock.

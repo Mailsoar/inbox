@@ -34,6 +34,21 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   +1,5) ne s'applique qu'aux tests reçus après ce changement : leurs notes ne se comparent pas
   exactement à celles des tests plus anciens.
 
+### Rotation d'adresses (T-067)
+- Quota quotidien par domaine professionnel du testeur (`RATE_LIMIT_PER_DOMAIN`, 20 : le 21e test du
+  jour d'un même domaine est refusé), webmails et tenants partagés exemptés ; refus traduit, sans
+  inviter à changer d'adresse ; la page « mes tests » affiche le quota le plus serré.
+- Refus de quota traduits (adresse, IP, domaine) ; `POST /test` répond dans la langue du formulaire
+  (champ `lang`).
+- Langue du test : `tests.language` suit désormais la langue de la page (avant : toujours `en`) ; le
+  propriétaire HubSpot d'une nouvelle fiche suit cette langue (`fr` vers `HUBSPOT_LEAD_OWNER_FR`, sinon
+  `HUBSPOT_LEAD_OWNER_EN`).
+- Migrations : `verification_rate_limits.type` en `varchar(20)` ; domaines de webmails ajoutés aux
+  lignes de leur fournisseur (hotmail.fr, yahoo.co.uk…).
+
+### Supprimé
+- Route `POST /test/check-limits` : publique, sans appelant ; le quota est contrôlé par `POST /test`.
+
 ### Exploitation
 - Seed des fournisseurs, systèmes anti-spam et règles à partir des données de production ; tâches de
   relevé et de réparation des boîtes limitées à la production ; files de secours du démon ; valeurs

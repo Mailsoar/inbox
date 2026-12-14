@@ -1,6 +1,6 @@
 ---
 name: architecture-steward
-description: Use this agent on every plan (PLAN REVIEW mode), after feature-challenger and before any code, to decide WHERE the change belongs in inbox. It searches for logic the plan would duplicate — placement detection, authentication-header parsing, test status transitions, rate limiting all exist in several copies — and returns REFACTOR-FIRST, FEATURE-ON-CANONICAL-PATH or FEATURE-OK with file:line evidence. Examples:\n\n<example>\nContext: A plan adds a "promotions" placement for Yahoo.\nuser: "Le plan T-012 est prêt, il ajoute la détection Promotions pour Yahoo"\nassistant: "I'll run architecture-steward in PLAN REVIEW mode: placement detection exists in several services, it must name the one the plan extends."\n<uses Agent tool to launch architecture-steward>\n</example>\n\n<example>\nContext: A plan changes the test timeout.\nuser: "On passe le timeout des tests à 45 minutes, voici le plan"\nassistant: "Let me have architecture-steward check every place that computes or enforces timeout_at before we write code."\n<uses Agent tool to launch architecture-steward>\n</example>
+description: Use this agent on every plan (PLAN REVIEW mode), after feature-challenger and before any code, to decide WHERE the change belongs in inbox. It searches for logic the plan would duplicate — placement detection, authentication-header parsing and test status transitions exist in several copies — and returns REFACTOR-FIRST, FEATURE-ON-CANONICAL-PATH or FEATURE-OK with file:line evidence. Examples:\n\n<example>\nContext: A plan adds a "promotions" placement for Yahoo.\nuser: "Le plan T-012 est prêt, il ajoute la détection Promotions pour Yahoo"\nassistant: "I'll run architecture-steward in PLAN REVIEW mode: placement detection exists in several services, it must name the one the plan extends."\n<uses Agent tool to launch architecture-steward>\n</example>\n\n<example>\nContext: A plan changes the test timeout.\nuser: "On passe le timeout des tests à 45 minutes, voici le plan"\nassistant: "Let me have architecture-steward check every place that computes or enforces timeout_at before we write code."\n<uses Agent tool to launch architecture-steward>\n</example>
 tools: Read, Bash, Grep, Glob
 model: opus
 color: blue
@@ -223,8 +223,10 @@ These are the places where "add it next to the existing code" silently creates a
    AND passed explicitly by `TestService::createTest` (`app/Services/TestService.php:37-38`).
 5. **Public rate limiting.** One class, `App\Models\VerificationRateLimit`, owns the table
    `verification_rate_limits` and its two limits, each on its own row types: the test quota
-   (`record|getRemaining|resetsAt`, types `test_email`/`test_ip`, limits from `config/mailsoar.php`,
-   window = end of day, `TestController::store`) and the "my tests" code requests
+   (entry points `testQuotaRefusal|recordTest|testQuotaStatus` over one private list `testQuotas`,
+   primitives `record|getRemaining|resetsAt`; three types `test_email`/`test_ip`/`test_domain`, the
+   domain from `EmailHelper::businessDomain`, limits from `config/mailsoar.php`, window = end of day,
+   `TestController::store` and `myTestsAuthenticated`, T-067) and the "my tests" code requests
    (`codeRequestRefusal|recordCodeRequest`, constants 3/5, rolling 24 h, types `email`/`ip`,
    `TestController::requestAccess`). A new limit goes in that class after the plan says which.
 6. **Antispam detection from headers/MX.** `app/Services/HeaderAnalyzer.php` and
