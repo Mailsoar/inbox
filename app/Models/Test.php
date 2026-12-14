@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Helpers\EmailHelper;
 use App\Models\Concerns\MatchesEmail;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -133,6 +134,30 @@ class Test extends Model
         } while (static::where('unique_id', $id)->exists());
 
         return $id;
+    }
+
+    /**
+     * Fiche HubSpot déjà connue pour ce domaine professionnel (EmailHelper::businessDomain), à travers
+     * les tests encore en base : la fiche propre d'un testeur du domaine, ou celle du domaine à laquelle
+     * un collègue a été rattaché ; la plus récente. Null passé la rétention des tests
+     * (mailsoar.test_retention_days) : le regroupement ne survit qu'aux tests (T-067).
+     *
+     * Préfiltre SQL sur la fin de l'adresse, contrôle exact en PHP : un domaine en x.acme.com ou
+     * notacme.com passe le LIKE sans avoir le même domaine professionnel.
+     */
+    public static function hubspotContactIdForDomain(string $domain): ?string
+    {
+        $suffix = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], strtolower($domain));
+
+        $test = static::query()
+            ->where(fn ($query) => $query->whereNotNull('hubspot_contact_id')->orWhereNotNull('hubspot_domain_contact_id'))
+            ->whereRaw('LOWER(visitor_email) LIKE ?', ['%'.$suffix])
+            ->orderByDesc('id')
+            ->select(['id', 'visitor_email', 'hubspot_contact_id', 'hubspot_domain_contact_id'])
+            ->cursor()
+            ->first(fn (self $test) => EmailHelper::businessDomain($test->visitor_email) === $domain);
+
+        return $test ? ($test->hubspot_contact_id ?? $test->hubspot_domain_contact_id) : null;
     }
 
     public function scopeActive($query)

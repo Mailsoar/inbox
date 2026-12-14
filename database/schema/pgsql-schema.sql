@@ -955,6 +955,7 @@ CREATE TABLE public.tests (
     spam_alert_sent_at timestamp(0) without time zone,
     spam_alert_slack_ts character varying(32),
     hubspot_contact_id character varying(32),
+    hubspot_domain_contact_id character varying(32),
     CONSTRAINT tests_audience_type_check CHECK (((audience_type)::text = ANY ((ARRAY['b2c'::character varying, 'b2b'::character varying, 'mixed'::character varying])::text[]))),
     CONSTRAINT tests_status_check CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'timeout'::character varying, 'cancelled'::character varying])::text[]))),
     CONSTRAINT tests_test_type_check CHECK (((test_type)::text = ANY ((ARRAY['standard'::character varying, 'specific_provider'::character varying, 'specific_antispam'::character varying])::text[])))
@@ -2207,6 +2208,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 57	2026_12_04_190000_make_user_preferences_email_unique_case_insensitive	31
 58	2026_12_14_085000_widen_verification_rate_limits_type	32
 59	2026_12_14_090000_add_free_mail_domains_to_email_providers	32
+60	2026_12_14_100000_add_hubspot_domain_contact_id_to_tests	33
 \.
 
 
@@ -2214,7 +2216,7 @@ COPY public.migrations (id, migration, batch) FROM stdin;
 -- Name: migrations_id_seq; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.migrations_id_seq', 59, true);
+SELECT pg_catalog.setval('public.migrations_id_seq', 60, true);
 
 
 --

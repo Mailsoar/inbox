@@ -174,7 +174,8 @@ php artisan emails:watch
 # Supprimer les tests expirés et purger les données personnelles expirées
 php artisan tests:clean [--dry-run] [--force]
 
-# Effacer toutes les données d'une adresse (droit à l'effacement) ; donne le lien HubSpot à effacer
+# Effacer toutes les données d'une adresse (droit à l'effacement) ; donne le lien HubSpot à effacer,
+# et liste à part, à ne pas supprimer, la fiche d'un collègue du domaine (docs/HUBSPOT.md)
 php artisan gdpr:erase personne@example.com [--dry-run]
 
 # Archiver les métriques
@@ -274,9 +275,12 @@ routes/
   domaine ou de l'IP, il reflète les tests du jour de toutes les adresses qui le partagent, visiteur
   compris, sans identité affichée, mais quand le domaine ou la connexion n'a qu'un autre utilisateur,
   il trahit l'activité de cette personne (choix du plan T-067). Le domaine devient le plus serré quand
-  ses tests restants passent sous ceux de l'adresse et de l'IP : avec 10/20/20 (adresse, IP, domaine),
-  quand les autres adresses du domaine en ont lancé plus de 10 ; avec une limite de domaine sous celle
-  de l'adresse (défauts du code, 50/100/20), dès le premier test. Sans Public Suffix List
+  ses tests restants passent sous ceux de l'adresse et de l'IP (à égalité : l'adresse, puis l'IP) :
+  avec 10/20/20 (adresse, IP, domaine), quand les autres adresses du domaine en ont lancé plus de 10 et
+  que le domaine compte plus de tests du jour que la connexion du visiteur (un bureau derrière une
+  seule IP voit la ligne de la connexion) ; avec une limite de domaine sous celle de l'adresse
+  (défauts du code, 50/100/20), dès le premier test. Le refus de création dit aussi, sans vérifier
+  l'adresse saisie, si le quota d'un domaine est épuisé ce jour-là. Sans Public Suffix List
   (`storage/app/psl`), le domaine est approché par ses derniers libellés : `gouv.fr` regroupe alors
   tous les ministères (T-077). Le quota est contrôlé avant la création et compté après, sans
   réservation : des créations parallèles peuvent le dépasser (T-084).

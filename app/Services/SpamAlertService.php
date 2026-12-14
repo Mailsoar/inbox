@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Helpers\EmailHelper;
 use App\Models\MarketingConsent;
 use App\Models\Test;
+use App\Services\DomainAuthentication\DmarcAnalyzer;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -16,6 +19,12 @@ use Throwable;
  */
 class SpamAlertService
 {
+    /** Durée de vie du verrou de la fiche d'un domaine : au-delà des appels HubSpot (10 s chacun). */
+    private const HUBSPOT_LOCK_SECONDS = 60;
+
+    /** Attente du verrou avant de rendre la main au job, qui retentera. */
+    private const HUBSPOT_LOCK_WAIT = 3;
+
     public function __construct(
         private ComplianceScoreService $compliance,
         private HubSpotLeadService $hubspot,
@@ -27,8 +36,10 @@ class SpamAlertService
      *
      * $force ignore les seuils, les exclusions et le dédoublonnage, sans rien
      * enregistrer sur le test : il sert à vérifier le rendu du message.
+     * $lastAttempt : dernier essai du job ; la fiche HubSpot d'un domaine encore occupée n'y fait
+     * plus attendre l'alerte, qui part avec la note de saisie manuelle.
      */
-    public function handle(Test $test, bool $force = false): string
+    public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
         if (! $force && ! config('mailsoar.spam_alert.enabled')) {
             return 'disabled';
@@ -74,7 +85,7 @@ class SpamAlertService
         try {
             // Dans le try : une exception de l'analyse rend la réservation au lieu de perdre l'alerte
             $analysis = $this->compliance->analyze($test);
-            $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis);
+            $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis, $lastAttempt);
             $thread = $force ? null : $this->openThreadFor($test);
             $ts = $this->post($this->message($test, $analysis, $spam, $received, $rate, (bool) $thread, $crm), $thread);
         } catch (Throwable $e) {
@@ -103,31 +114,70 @@ class SpamAlertService
         return $thread ? 'sent_in_thread' : 'sent';
     }
 
-    /**
-     * Crée ou met à jour le lead HubSpot, une seule fois par test même si
-     * l'envoi Slack est retenté. Un échec HubSpot n'empêche pas l'alerte :
-     * il est signalé dans le message pour une saisie manuelle.
-     *
-     * @return array{id:string, owner:?string, created:?bool}|false|null
-     *                                                                   Contact synchronisé, false en cas d'échec, null si HubSpot
-     *                                                                   n'est pas configuré
-     */
-    private function syncHubSpot(Test $test, float $rate, array $analysis): array|false|null
+    /** Clé du verrou de la fiche HubSpot d'un domaine professionnel (le domaine n'y paraît pas en clair). */
+    public static function hubspotLockKey(string $domain): string
     {
+        return 'hubspot-domain:'.sha1($domain);
+    }
+
+    /**
+     * Crée ou met à jour le lead HubSpot, une seule fois par test même si l'envoi Slack est retenté :
+     * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec HubSpot
+     * n'empêche pas l'alerte : il est signalé dans le message pour une saisie manuelle.
+     *
+     * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
+     * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
+     * sinon une nouvelle ; la colonne du test est écrite avant de libérer le verrou. Verrou occupé :
+     * exception, la réservation est rendue et le job retente ; au dernier essai, échec signalé. Sans
+     * Public Suffix List, aucun regroupement : le repli à libellés réunirait des organisations sans
+     * rapport (tous les *.gouv.fr).
+     *
+     * @return array{id:string, owner:?string, created:?bool, domain:?string}|false|null
+     *                                                                                   Fiche synchronisée (domain : domaine de la fiche
+     *                                                                                   rattachée, null pour la fiche du testeur), false en cas d'échec, null si HubSpot n'est pas configuré
+     */
+    private function syncHubSpot(Test $test, float $rate, array $analysis, bool $lastAttempt = false): array|false|null
+    {
+        $businessDomain = EmailHelper::businessDomain($test->visitor_email);
+
         // Déjà synchronisé lors d'une tentative précédente du job.
         if ($test->hubspot_contact_id) {
-            return ['id' => $test->hubspot_contact_id, 'owner' => null, 'created' => null];
+            return ['id' => $test->hubspot_contact_id, 'owner' => null, 'created' => null, 'domain' => null];
+        }
+        if ($test->hubspot_domain_contact_id) {
+            return ['id' => $test->hubspot_domain_contact_id, 'owner' => null, 'created' => null, 'domain' => $businessDomain];
         }
 
         if (! $this->hubspot->isConfigured()) {
             return null;
         }
 
+        $groupBy = $businessDomain !== null && DmarcAnalyzer::hasPublicSuffixList() ? $businessDomain : null;
+        $lock = $groupBy !== null ? Cache::lock(self::hubspotLockKey($groupBy), self::HUBSPOT_LOCK_SECONDS) : null;
+
+        // Hors du catch : un verrou occupé doit faire retenter le job, pas partir en saisie manuelle
+        try {
+            $lock?->block(self::HUBSPOT_LOCK_WAIT);
+        } catch (LockTimeoutException $e) {
+            Log::warning('[SpamAlert] Fiche HubSpot du domaine occupée', [
+                'test_id' => $test->unique_id, 'domain' => $groupBy, 'last_attempt' => $lastAttempt,
+            ]);
+            if ($lastAttempt) {
+                return false;
+            }
+
+            throw $e;
+        }
+
         try {
             $contact = $this->hubspot->syncSpamLead($test, [
                 'spam_rate' => (int) round($rate),
                 'score' => $analysis['score'],
-            ]);
+            ], $groupBy !== null ? Test::hubspotContactIdForDomain($groupBy) : null);
+
+            $column = $contact['domain'] ? 'hubspot_domain_contact_id' : 'hubspot_contact_id';
+            Test::whereKey($test->id)->update([$column => $contact['id']]);
+            $test->{$column} = $contact['id'];
         } catch (Throwable $e) {
             Log::error('[SpamAlert] Synchronisation HubSpot en échec', [
                 'test_id' => $test->unique_id,
@@ -135,15 +185,21 @@ class SpamAlertService
             ]);
 
             return false;
+        } finally {
+            $lock?->release();
         }
 
-        Test::whereKey($test->id)->update(['hubspot_contact_id' => $contact['id']]);
-        $test->hubspot_contact_id = $contact['id'];
+        if ($contact['domain']) {
+            // Le domaine et l'id de la fiche, jamais l'adresse du testeur ni celle du collègue
+            Log::info('[SpamAlert] Alerte rattachée à la fiche HubSpot du domaine', [
+                'test_id' => $test->unique_id, 'domain' => $groupBy, 'contact_id' => $contact['id'],
+            ]);
+        }
 
-        return $contact;
+        return ['id' => $contact['id'], 'owner' => $contact['owner'], 'created' => $contact['created'],
+            'domain' => $contact['domain'] ? $groupBy : null];
     }
 
-    /** Domaine qui identifie le prospect : celui d'envoi, à défaut celui du visiteur. */
     /** a***@example.com : assez pour reconnaître un prospect, pas pour copier son adresse. */
     private function mask(string $email): string
     {
@@ -152,7 +208,11 @@ class SpamAlertService
         return mb_substr($local, 0, 1).'***@'.$domain;
     }
 
-    private function domainOf(Test $test): string
+    /**
+     * Domaine affiché dans le titre de l'alerte : celui d'envoi, à défaut celui du visiteur. Ce n'est
+     * pas le domaine du regroupement HubSpot (EmailHelper::businessDomain du visiteur).
+     */
+    private function sendingDomainOf(Test $test): string
     {
         return strtolower($test->sending_domain ?: EmailHelper::domainOf($test->visitor_email));
     }
@@ -164,7 +224,7 @@ class SpamAlertService
             explode(',', (string) config('mailsoar.spam_alert.excluded_domains'))
         ));
 
-        $domains = [$this->domainOf($test), EmailHelper::domainOf($test->visitor_email)];
+        $domains = [$this->sendingDomainOf($test), EmailHelper::domainOf($test->visitor_email)];
 
         foreach ($domains as $domain) {
             foreach ($excluded as $ex) {
@@ -226,7 +286,7 @@ class SpamAlertService
      */
     private function message(Test $test, array $analysis, int $spam, int $received, float $rate, bool $isFollowUp, array|false|null $crm): array
     {
-        $domain = $this->domainOf($test);
+        $domain = $this->sendingDomainOf($test);
         $total = $test->emailAccounts->count();
         $counts = ComplianceScoreService::placementCounts($test->results, $total, ComplianceScoreService::unavailableCount($test));
         $total = $counts['total'];
@@ -278,6 +338,8 @@ class SpamAlertService
         $crmNote = match (true) {
             $crm === false => '⚠️ HubSpot sync failed: add the lead manually',
             ! is_array($crm) => null,
+            // Fiche d'un collègue : son domaine, jamais son adresse
+            ($crm['domain'] ?? null) !== null => 'HubSpot: added to the existing contact for '.$this->escape($crm['domain']),
             $crm['created'] === true => 'HubSpot: new lead assigned to '.($crm['owner'] ?? 'its owner'),
             $crm['owner'] !== null => "HubSpot: existing contact, owned by {$crm['owner']}",
             default => 'HubSpot: existing contact updated',

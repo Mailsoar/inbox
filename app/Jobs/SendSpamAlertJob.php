@@ -21,7 +21,8 @@ class SendSpamAlertJob implements ShouldQueue
 
     public int $tries = 3;
 
-    public int $timeout = 30;
+    // Verrou de la fiche HubSpot d'un domaine (attente de 3 s) et jusqu'à quatre appels HubSpot de 10 s
+    public int $timeout = 90;
 
     public array $backoff = [60, 300];
 
@@ -38,7 +39,8 @@ class SendSpamAlertJob implements ShouldQueue
             return;
         }
 
-        $outcome = $alerts->handle($test);
+        // Dernier essai : une fiche de domaine encore occupée ne retient plus l'alerte (T-067)
+        $outcome = $alerts->handle($test, false, $this->attempts() >= $this->tries);
 
         Log::info('[SpamAlert] Test évalué', ['test_id' => $test->unique_id, 'outcome' => $outcome]);
     }

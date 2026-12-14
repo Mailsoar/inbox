@@ -10,6 +10,7 @@ use App\Models\TrustedDevice;
 use App\Models\UserPreference;
 use App\Models\VerificationRateLimit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -59,6 +60,21 @@ class GdprEraseTest extends TestCase
         $this->assertSame(1, Test::where('visitor_email', 'bob@example.com')->count());
         $this->assertSame(1, MarketingConsent::where('email', 'bob@example.com')->count());
         $this->assertSame(1, TrustedDevice::where('email', 'bob@example.com')->count());
+    }
+
+    public function test_a_colleague_domain_contact_is_never_listed_for_erasure(): void
+    {
+        // La fiche de domaine est celle d'un autre testeur : rien de nominatif de bob, ne pas la supprimer (T-067)
+        Test::create(['unique_id' => 'MS-ERDOM1', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDOM1')->update(['hubspot_domain_contact_id' => '777']);
+
+        // Sortie entière : la fiche et la consigne sont sur la même ligne
+        $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'bob@acme.com']));
+        $output = Artisan::output();
+
+        $this->assertStringNotContainsString('Fiche HubSpot à effacer à la main', $output);
+        $this->assertMatchesRegularExpression('/autre testeur du domaine : contact 777 .*ne pas la supprimer/u', $output);
     }
 
     public function test_dry_run_erases_nothing(): void

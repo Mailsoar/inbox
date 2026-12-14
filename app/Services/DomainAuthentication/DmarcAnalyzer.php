@@ -203,6 +203,22 @@ class DmarcAnalyzer
         }
     }
 
+    /**
+     * Vrai si la Public Suffix List est chargée : sans elle, organizationalDomain passe par le repli à
+     * libellés, qui regroupe des organisations sans rapport (tous les *.gouv.fr) ; le regroupement
+     * HubSpot par domaine ne se fait qu'avec la liste (T-067).
+     */
+    public static function hasPublicSuffixList(): bool
+    {
+        return self::rules() !== null;
+    }
+
+    /** Liste imposée par un test (null : retour au fichier de storage/app/psl). */
+    public static function useRules(?Rules $rules): void
+    {
+        self::$rules = $rules;
+    }
+
     private static function rules(): ?Rules
     {
         if (self::$rules !== null) {

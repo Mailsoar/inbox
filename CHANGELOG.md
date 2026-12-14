@@ -45,8 +45,19 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
 - Langue du test : `tests.language` suit désormais la langue de la page (avant : toujours `en`) ; le
   propriétaire HubSpot d'une nouvelle fiche suit cette langue (`fr` vers `HUBSPOT_LEAD_OWNER_FR`, sinon
   `HUBSPOT_LEAD_OWNER_EN`).
+- Une fiche HubSpot par domaine professionnel : l'alerte d'un testeur sans fiche, dont un collègue
+  du domaine en a une, met à jour la fiche de ce collègue avec les seuls chiffres du test (taux,
+  score, domaine d'envoi, date, compteur d'alertes rattachées) et n'en crée plus de nouvelle, donc ne
+  relance aucun workflow de création ; jamais ses liens, sa langue, son consentement, son adresse.
+  Webmails : une fiche par adresse, comme avant. Sous verrou par domaine ; sans Public Suffix List,
+  aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine> ». La fiche
+  n'est retrouvée que tant qu'un test du domaine reste en base (rétention). Détail : `docs/HUBSPOT.md`.
+- `gdpr:erase` liste à part la fiche de domaine d'un collègue, avec la consigne de ne pas la
+  supprimer.
+- Alerte spam : délai du job porté à 90 s ; au dernier essai, une fiche de domaine encore verrouillée
+  ne retient plus l'alerte (note de saisie manuelle).
 - Migrations : `verification_rate_limits.type` en `varchar(20)` ; domaines de webmails ajoutés aux
-  lignes de leur fournisseur (hotmail.fr, yahoo.co.uk…).
+  lignes de leur fournisseur (hotmail.fr, yahoo.co.uk…) ; colonne `tests.hubspot_domain_contact_id`.
 
 ### Supprimé
 - Route `POST /test/check-limits` : publique, sans appelant ; le quota est contrôlé par `POST /test`.

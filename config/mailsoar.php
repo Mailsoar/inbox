@@ -14,14 +14,16 @@ return [
     // le 21e test du jour est refusé, quelle que soit l'adresse ; remise à zéro à minuit, comme les
     // deux autres quotas. Les webmails et les tenants partagés (ci-dessous) en sont exemptés : sur
     // eux, seuls les quotas par adresse et par IP jouent. Sens d'échec : un webmail oublié dans ces
-    // listes fait partager 20 tests par jour à tous ses utilisateurs ; un domaine professionnel pris
-    // pour un webmail perd seulement ce quota.
+    // listes fait partager 20 tests par jour à tous ses utilisateurs, et une seule fiche HubSpot (le
+    // même domaine sert au regroupement des leads, docs/HUBSPOT.md) ; un domaine professionnel pris pour
+    // un webmail perd seulement ce quota et ce regroupement.
     'rate_limit_per_domain' => env('RATE_LIMIT_PER_DOMAIN', 20),
 
     // Webmails sans ligne b2c dans email_providers (les domaines d'un fournisseur connu vont dans sa
     // ligne, éditable dans l'admin), et domaines dont chaque sous-domaine est un client différent
     // (onmicrosoft.com : tenants Microsoft 365, absent de la Public Suffix List). Exemptés du quota par
-    // domaine (EmailHelper::businessDomain).
+    // domaine (EmailHelper::businessDomain). Exception : aliceadsl.fr et numericable.fr, doublons voulus
+    // de leurs lignes free et sfr (en fin de liste).
     'free_email_domains' => [
         'aol.com', 'aol.fr', 'aol.co.uk', 'aim.com', 'mail.com', 'email.com', 'usa.com', 'hushmail.com', 'fastmail.com',
         'fastmail.fm', 'hey.com', 'tutanota.com', 'tutanota.de', 'tuta.io', 'tuta.com', 'mailfence.com',
@@ -31,12 +33,12 @@ return [
         'sbcglobal.net', 'bellsouth.net', 'cox.net', 'btinternet.com', 'sky.com', 'virginmedia.com',
         'ntlworld.com', 't-online.de', 'freenet.de', 'libero.it', 'virgilio.it', 'tiscali.it', 'alice.it',
         'seznam.cz', 'bbox.fr', 'arcor.de', 'ziggo.nl', 'kpnmail.nl', 'yahoo.co.jp',
-        // Aussi dans les lignes free et sfr (migration 2026_12_14_090000) : doublon voulu, l'exemption
-        // ne dépend ni du passage de la migration ni de l'existence de ces lignes
-        'aliceadsl.fr', 'numericable.fr',
         'telefonica.net', 'rambler.ru', 'ukr.net', 'wp.pl', 'o2.pl', 'interia.pl', 'onet.pl', 'telenet.be', 'skynet.be', 'bluewin.ch',
         'bigpond.com', 'shaw.ca', 'rogers.com', 'sympatico.ca', 'uol.com.br', 'bol.com.br', 'terra.com.br',
         'onmicrosoft.com',
+        // Aussi dans les lignes free et sfr (migration 2026_12_14_090000) : doublon voulu, l'exemption
+        // ne dépend ni du passage de la migration ni de l'existence de ces lignes
+        'aliceadsl.fr', 'numericable.fr',
     ],
     // Ajouts sans déploiement : liste séparée par des virgules (FREE_EMAIL_DOMAINS=exemple.net,autre.org)
     'free_email_domains_extra' => env('FREE_EMAIL_DOMAINS', ''),
@@ -46,6 +48,8 @@ return [
     | Test Configuration
     |--------------------------------------------------------------------------
     */
+    // Borne aussi le regroupement HubSpot par domaine (T-067) : la fiche d'un domaine n'est retrouvée
+    // qu'à travers ses tests encore en base ; passé ce délai, un nouveau testeur du domaine en crée une.
     'test_retention_days' => env('TEST_RETENTION_DAYS', 7),
     'email_check_timeout_minutes' => env('EMAIL_CHECK_TIMEOUT_MINUTES', 30),
     'default_test_size' => env('DEFAULT_TEST_SIZE', 25),

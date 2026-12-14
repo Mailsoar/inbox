@@ -232,9 +232,8 @@ covers, report the stale lines of that topic (not the whole file every time):
   listed (e.g. `STANDALONE_FRAME_ANCESTORS`, `SPAM_ALERT_*`, HubSpot keys in `config/services.php`,
   `GOOGLE_ALLOWED_DOMAINS`). `EMAIL_RETENTION_DAYS` and `MAX_EMAIL_SIZE_KB` were removed (read nowhere);
   durations shown to visitors come from `config/mailsoar.php` (retention, timeout, reveal rule).
-- **Planification** (section `## Planification (Cron)`): says emails are processed "chaque minute"; `Kernel.php:19-32`
-  runs them every five minutes, and `metrics:clean` (03:00) and `microsoft:repair-accounts`
-  (hourly) are missing.
+- **Planification** (section `## Planification (Cron)`): matched `Kernel.php::schedule()` task for task
+  on 2026-12-14; a scheduled command added, removed or moved must be reflected there.
 - **Sécurité** (section `## Sécurité`): claims "Soft delete pour préserver l'historique" (only
   `EmailAccount` uses `SoftDeletes`), "Sessions sécurisées en base de données" (sessions are files).
   A security claim that is false is `MEDIUM`.

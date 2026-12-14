@@ -184,11 +184,12 @@ Report against a GDPR article only when the change actually bears on it, and nam
 |---|---|---|
 | Tester email, IP, language | `tests.visitor_email`, `tests.visitor_ip`, `tests.language` (`database/schema/pgsql-schema.sql:931-960`) | identifies the tester |
 | Marketing consent + date | `tests.marketing_consent`, `tests.marketing_consent_at` (migration `2026_09_30_120000_add_marketing_consent_to_tests.php`) | consent record, Art. 7(1) proof |
-| HubSpot link | `tests.hubspot_contact_id` (`2026_10_01_150000_add_hubspot_contact_id_to_tests.php`) | joins a test to a CRM profile |
+| HubSpot link | `tests.hubspot_contact_id` (`2026_10_01_150000_add_hubspot_contact_id_to_tests.php`) | joins a test to the tester's own CRM profile |
+| HubSpot domain link | `tests.hubspot_domain_contact_id` (`2026_12_14_100000_add_hubspot_domain_contact_id_to_tests.php`, T-067) | joins a test to ANOTHER tester's CRM profile of the same business domain; nothing nominative of this tester is on it |
 | Received email | `test_results.from_email`, `from_name`, `subject`, `body_preview`, `raw_headers` (NOT NULL), `raw_email`, `sending_ip`, `sending_hostname` (`pgsql-schema.sql:871-900`) | sender identity, and whatever the campaign body contains (names, tracking links with recipient ids) |
 | Email verification codes | `email_verifications` (email, code, ip_address) | email + IP |
 | Trusted devices | `trusted_devices` (email, token, browser, platform, ip_address, expires_at) | device fingerprint per email |
-| Rate-limit counters | `verification_rate_limits`, `rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
+| Rate-limit counters | `verification_rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
 | Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, 7 days), plus per-command logs appended by `app/Console/Kernel.php` | IPs and some admin emails, see below |
@@ -198,15 +199,21 @@ Report against a GDPR article only when the change actually bears on it, and nam
 
 ## Third-party transfers (verified on 2026-12-04, re-check)
 
-- **HubSpot** (`app/Services/HubSpotLeadService.php`): `syncSpamLead` from `SpamAlertService` when a
-  finished test crosses the spam threshold (contact created or updated for EVERY alerted tester:
-  legitimate interest without consent); `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
+- **HubSpot** (`app/Services/HubSpotLeadService.php`, `docs/HUBSPOT.md`): `syncSpamLead` from
+  `SpamAlertService` when a finished test crosses the spam threshold (legitimate interest without
+  consent). One contact per business domain (`EmailHelper::businessDomain`), one per address for
+  webmails (T-067): the tester's own contact gets everything; otherwise the contact of a colleague of
+  the same domain (`Test::hubspotContactIdForDomain`, through tests still in the database) gets ONLY
+  the test figures (spam rate, score, sending domain, alert date, alert count) — never the tester's
+  address, links, language, consent, legal basis, lifecycle or owner; otherwise a contact is created.
+  No grouping without the Public Suffix List. Logs carry the test id, the domain and the contact id,
+  never an address; `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
   (queue `alerts`) on unsubscribe and from the 3-year consent purge
   (`CleanOldTestsCommand::purgeExpiredConsents`) for each active consent it deletes; `contactIdFor`
   from `gdpr:erase`. Consent and its proof (date,
   text) are read from `marketing_consents`, never from the test; a withdrawal sets the property to
   false and the basis to legitimate interest (the HubSpot subscription status is NOT touched: T-033).
-  Also sent: spam rate, score, sending domain, public report URL and admin URL.
+  Also sent to the tester's own contact: spam rate, score, sending domain, public report URL and admin URL.
 - **Slack** (`SpamAlertService`): masked address (`a***@domain`), consent read from `marketing_consents`.
 - **Google reCAPTCHA** (`TestController::store` and `requestAccess`, when `recaptchaRequired()`): visitor token and IP context to Google.
 - **Gmail API / Microsoft Graph / IMAP**: received emails are read from MailSoar's seed mailboxes;
@@ -257,11 +264,14 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 - `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
   finished `verification_rate_limits` and `user_preferences` with no test or device left.
   `failed_jobs` are pruned after 7 days (`queue:prune-failed --hours=168`, daily 03:30; the withdrawal
-  job carries an address). NOT purged: `rate_limits`, pending `jobs` payloads until processed, and the
-  log files. `marketing_consents` are purged 3 years after their last activity, withdrawn
+  job carries an address). NOT purged: pending `jobs` payloads until processed, and the
+  per-command logs appended by `Kernel` (`appendOutputTo`; the `daily` and `email_processing` channels
+  rotate at 7 days). `marketing_consents` are purged 3 years after their last activity, withdrawn
   ones included (`CleanOldTestsCommand::purgeExpiredConsents`, `MarketingConsent::RETENTION_YEARS`).
 - Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
-  preferences, quota rows, consent) prints the HubSpot contact to erase by hand; Slack by hand. A
+  preferences, quota rows, consent) prints the HubSpot contact to erase by hand; a domain contact
+  (`hubspot_domain_contact_id`) is listed apart with « ne pas la supprimer » (another tester's
+  profile); Slack by hand. A
   change that spreads an email to a new table must add it there.
 
 ## Checklist — logs

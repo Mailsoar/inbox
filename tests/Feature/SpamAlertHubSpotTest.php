@@ -1,0 +1,285 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\EmailProvider;
+use App\Models\MarketingConsent;
+use App\Models\Test;
+use App\Services\DomainAuthentication\DmarcAnalyzer;
+use App\Services\SpamAlertService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Pdp\Rules;
+use Tests\Concerns\BuildsAlertScenarios;
+use Tests\TestCase;
+
+/**
+ * Une seule fiche HubSpot par domaine professionnel : le premier testeur alerté sans fiche la crée,
+ * l'alerte d'un collègue sans fiche n'y met à jour que les chiffres du test (T-067).
+ */
+class SpamAlertHubSpotTest extends TestCase
+{
+    use BuildsAlertScenarios, RefreshDatabase;
+
+    /** @var array<string, array{email:string, properties:array<string, mixed>}> fiches du faux HubSpot */
+    private array $contacts = [];
+
+    private int $nextId = 500;
+
+    private int $hubspotCalls = 0;
+
+    private int $uid = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'mailsoar.spam_alert.enabled' => true,
+            'mailsoar.spam_alert.threshold' => 25,
+            'mailsoar.spam_alert.excluded_domains' => '',
+            'mailsoar.free_email_domains' => [],
+            'mailsoar.free_email_domains_extra' => '',
+            'services.slack_feedback.bot_token' => 'xoxb-test',
+            'services.slack_feedback.channel_id' => 'C123',
+            'services.hubspot.access_token' => 'token',
+            'services.hubspot.portal_id' => '42',
+        ]);
+        Cache::flush();
+        EmailProvider::create(['name' => 'gmail', 'display_name' => 'Gmail', 'provider_type' => 'b2c',
+            'is_valid' => true, 'is_active' => true, 'detection_priority' => 10, 'domains' => ['gmail.com']]);
+        // Liste des suffixes réduite, chargée comme celle de la production : sans liste, pas de regroupement
+        DmarcAnalyzer::useRules(Rules::fromString("com\nfr\ngouv.fr\nco.uk\n"));
+        Http::fake(fn (Request $request) => $this->respond($request));
+    }
+
+    protected function tearDown(): void
+    {
+        // parent::tearDown quoi qu'il arrive : sinon la transaction du test reste ouverte et bloque le suivant
+        try {
+            DmarcAnalyzer::useRules(null);
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    /** Faux HubSpot (lecture par adresse ou par id, création, mise à jour) et faux Slack. */
+    private function respond(Request $request)
+    {
+        if (str_contains($request->url(), 'slack.com')) {
+            return Http::response(['ok' => true, 'ts' => '111.222']);
+        }
+
+        $this->hubspotCalls++;
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+        $key = rawurldecode(trim(substr($path, strlen('/crm/v3/objects/contacts')), '/'));
+        parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+        if ($request->method() === 'POST') {
+            $id = (string) $this->nextId++;
+            $this->contacts[$id] = ['email' => $request->data()['properties']['email'], 'properties' => $request->data()['properties']];
+
+            return Http::response(['id' => $id], 201);
+        }
+
+        $id = ($query['idProperty'] ?? null) === 'email'
+            ? collect($this->contacts)->search(fn ($contact) => strcasecmp($contact['email'], $key) === 0)
+            : (isset($this->contacts[$key]) ? $key : false);
+        if ($id === false) {
+            return Http::response(['status' => 'error'], 404);
+        }
+
+        if ($request->method() === 'PATCH') {
+            $this->contacts[$id]['properties'] = array_merge($this->contacts[$id]['properties'], $request->data()['properties']);
+        }
+
+        return Http::response(['id' => (string) $id, 'properties' => $this->contacts[$id]['properties']]);
+    }
+
+    /** Test en alerte (une boîte, en spam) pour cette adresse, passé dans l'alerte ; rendu relu. */
+    private function alert(string $email, bool $lastAttempt = false): Test
+    {
+        $test = $this->scenario(['spam'], sprintf('MS-HS%04d', ++$this->uid), 'brand.example', $email);
+        app(SpamAlertService::class)->handle($test, false, $lastAttempt);
+
+        return $test->fresh();
+    }
+
+    /** @return array<int, array<string, mixed>> propriétés des PATCH envoyés à cette fiche */
+    private function patchesTo(string $id): array
+    {
+        return Http::recorded(fn (Request $request) => $request->method() === 'PATCH' && str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), "/{$id}"))
+            ->map(fn ($pair) => $pair[0]->data()['properties'])->values()->all();
+    }
+
+    private function lastSlackText(): string
+    {
+        $request = Http::recorded(fn (Request $request) => str_contains($request->url(), 'slack.com'))->last()[0];
+
+        return json_encode($request->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    public function test_a_colleague_alert_updates_the_domain_contact_instead_of_creating_one(): void
+    {
+        $alice = $this->alert('Alice@acme.com');
+        $bob = $this->alert('bob@acme.com');
+
+        $this->assertCount(1, $this->contacts);
+        $id = $alice->hubspot_contact_id;
+        $this->assertNotNull($id);
+        $this->assertSame($id, $bob->hubspot_domain_contact_id);
+        $this->assertNull($bob->hubspot_contact_id);
+        $this->assertSame(2, (int) $this->contacts[$id]['properties']['mailsoar_test_alert_count']);
+        $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com', $this->lastSlackText());
+    }
+
+    public function test_a_colleague_patch_carries_only_the_test_figures(): void
+    {
+        // Ni liens, ni langue, ni consentement, ni base légale, ni cycle de vie, ni propriétaire, ni adresse
+        $alice = $this->alert('alice@acme.com');
+        MarketingConsent::record('bob@acme.com', 'fr', '203.0.113.1');
+        DB::table('tests')->update(['language' => 'fr']);
+
+        $this->alert('bob@acme.com');
+
+        $patches = $this->patchesTo($alice->hubspot_contact_id);
+        $this->assertCount(1, $patches);
+        $keys = array_keys($patches[0]);
+        sort($keys);
+        $this->assertSame(['mailsoar_test_alert_count', 'mailsoar_test_alerted_at', 'mailsoar_test_score',
+            'mailsoar_test_sending_domain', 'mailsoar_test_spam_rate'], $keys);
+    }
+
+    public function test_the_domain_contact_is_found_through_a_colleague_once_the_first_test_is_gone(): void
+    {
+        $alice = $this->alert('alice@acme.com');
+        $this->alert('bob@acme.com');
+        Test::whereKey($alice->id)->delete();
+
+        $carol = $this->alert('carol@acme.com');
+
+        $this->assertCount(1, $this->contacts);
+        $this->assertSame($alice->hubspot_contact_id, $carol->hubspot_domain_contact_id);
+    }
+
+    public function test_the_domain_is_matched_whatever_the_case_and_the_subdomain(): void
+    {
+        $alice = $this->alert('alice@acme.com');
+        $bob = $this->alert('Bob@MAIL.ACME.com');
+
+        $this->assertCount(1, $this->contacts);
+        $this->assertSame($alice->hubspot_contact_id, $bob->hubspot_domain_contact_id);
+    }
+
+    public function test_a_tester_with_their_own_contact_updates_it_as_before(): void
+    {
+        $this->contacts['900'] = ['email' => 'bob@acme.com', 'properties' => ['mailsoar_test_alert_count' => 3]];
+        $this->alert('alice@acme.com');
+
+        $bob = $this->alert('bob@acme.com');
+
+        $this->assertSame('900', $bob->hubspot_contact_id);
+        $this->assertNull($bob->hubspot_domain_contact_id);
+        $this->assertArrayHasKey('mailsoar_test_report_url', $this->patchesTo('900')[0]);
+        $this->assertSame(4, (int) $this->contacts['900']['properties']['mailsoar_test_alert_count']);
+    }
+
+    public function test_webmail_addresses_keep_one_contact_each(): void
+    {
+        $this->alert('a@gmail.com');
+        $this->alert('b@gmail.com');
+
+        $this->assertCount(2, $this->contacts);
+    }
+
+    public function test_without_the_public_suffix_list_colleagues_keep_one_contact_each(): void
+    {
+        // Le repli à libellés regrouperait tous les *.gouv.fr : sans la liste, une fiche par adresse
+        DmarcAnalyzer::useRules(null);
+
+        $this->alert('alice@acme.com');
+        $this->alert('bob@acme.com');
+
+        $this->assertCount(2, $this->contacts);
+    }
+
+    public function test_a_vanished_domain_contact_gives_the_colleague_their_own(): void
+    {
+        $alice = $this->alert('alice@acme.com');
+        unset($this->contacts[$alice->hubspot_contact_id]);
+
+        $bob = $this->alert('bob@acme.com');
+
+        $this->assertCount(1, $this->contacts);
+        $this->assertSame('bob@acme.com', reset($this->contacts)['email']);
+        $this->assertNotNull($bob->hubspot_contact_id);
+        $this->assertNull($bob->hubspot_domain_contact_id);
+    }
+
+    public function test_a_retry_makes_no_hubspot_call_and_still_names_the_domain(): void
+    {
+        $this->alert('alice@acme.com');
+        $bob = $this->alert('bob@acme.com');
+        // Slack a échoué après la synchro : la réservation est rendue, le job retente
+        Test::whereKey($bob->id)->update(['spam_alert_sent_at' => null]);
+        $calls = $this->hubspotCalls;
+
+        app(SpamAlertService::class)->handle($bob->fresh());
+
+        $this->assertSame($calls, $this->hubspotCalls);
+        $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com', $this->lastSlackText());
+    }
+
+    public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void
+    {
+        $this->alert('alice@acme.com');
+        $lock = Cache::lock(SpamAlertService::hubspotLockKey('acme.com'), 60);
+        $this->assertTrue($lock->get());
+        $calls = $this->hubspotCalls;
+        $bob = $this->scenario(['spam'], 'MS-HSLOCK', 'brand.example', 'bob@acme.com');
+
+        try {
+            app(SpamAlertService::class)->handle($bob);
+            $this->fail('Le verrou pris doit rendre la main au job');
+        } catch (LockTimeoutException) {
+        }
+
+        $this->assertSame($calls, $this->hubspotCalls);
+        $this->assertNull($bob->fresh()->spam_alert_sent_at);
+        $lock->release();
+    }
+
+    public function test_a_held_domain_lock_on_the_last_attempt_still_sends_the_alert(): void
+    {
+        $this->alert('alice@acme.com');
+        $lock = Cache::lock(SpamAlertService::hubspotLockKey('acme.com'), 60);
+        $this->assertTrue($lock->get());
+
+        $bob = $this->alert('bob@acme.com', lastAttempt: true);
+
+        $this->assertNotNull($bob->spam_alert_sent_at);
+        $this->assertNull($bob->hubspot_domain_contact_id);
+        $this->assertStringContainsString('HubSpot sync failed: add the lead manually', $this->lastSlackText());
+        $lock->release();
+    }
+
+    public function test_no_other_tester_address_reaches_slack_or_the_logs(): void
+    {
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged) {
+            $logged[] = $message->message.' '.json_encode($message->context);
+        });
+
+        $this->alert('alice@acme.com');
+        $this->alert('bob@acme.com');
+
+        $this->assertStringNotContainsString('alice', $this->lastSlackText());
+        $this->assertSame([], array_values(array_filter($logged, fn ($line) => str_contains($line, '@'))));
+        $this->assertNotEmpty(array_filter($logged, fn ($line) => str_contains($line, 'acme.com') && str_contains($line, 'MS-HS0002')));
+    }
+}

@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-086
+> Prochain ID : T-087
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -162,7 +162,7 @@ net, gov, ac ou edu : juste pour co.uk, com.au, org.uk, co.jp, com.br…), faux 
 à plusieurs libellés (gouv.fr, asso.fr, ltd.uk, ne.jp) : depuis T-067, tous les `*.gouv.fr` y partagent
 un seul quota quotidien par domaine (précisé par business-rules-scope-reviewer et architecture-steward,
 revue de dfec56b).
-- Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent en dev) ; `grep -rlE "publicsuffix.org" docs README.md app/Console | wc -l` (0 = aucune doc ni commande ne dit où prendre la liste, ouvert ; nommer le fichier sans dire comment le poser ne compte pas) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()`
+- Verifier : `git grep -lE "publicsuffix(\.org|/list)" -- docs README.md app config | wc -l` (0 = aucune doc, commande ni config ne dit où prendre la liste, ouvert ; 0 le 2026-12-14 ; un lien seul, sans dire comment poser le fichier, ne compte pas) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()` ; informatif : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent, sur le dev le 2026-12-14)
 
 ## T-078 [NORMAL][ui] Langue résolue à huit endroits, deux replis navigateur qui divergent
 
@@ -232,10 +232,10 @@ Défaut antérieur à T-067. Sans rattachement, `HeaderAnalyzer` (l. 21-24) essa
 (`spam_filters_detected` peut être plus large) et le décompte par antispam du tableau de bord oublie ces
 boîtes. Autres lecteurs de la colonne absente : `getBlockedReason` (l. 169, `switch` l. 171) rend
 « Provider non valide » au lieu de la raison temporary / blacklisted / discontinued ;
-`EmailProvider::scopeValid` (l. 223) et `scopeBlocked` (l. 233), sans appelant, lèveraient une erreur
+`EmailProvider::scopeValid` (l. 223) et `scopeBlocked` (l. 232), sans appelant, lèveraient une erreur
 PostgreSQL. Rapporté par mailbox-integration-reviewer et business-rules-scope-reviewer le 2026-12-14
 (revues de dfec56b, dd0a36f et 063f8d6), vérifié dans le code.
-- Verifier : `grep -cE 'provider->type([^_a-zA-Z]|$)' app/Services/MxDetectionService.php` (0 = fermé ; 2 le 2026-12-14) ; `grep -c "whereNotIn('type'\|orWhereIn('type'" app/Models/EmailProvider.php` (0 = fermé ; 2 le 2026-12-14) ; manuel : deux tests Feature nommés ici, avec `EmailProviderSeeder` et `AntispamSystemSeeder` (noms réels : la ligne outlook va au système microsoft) — `store` d'une boîte yahoo.fr (`provider=yahoo`) rattache yahoo, et le rappel OAuth Microsoft rattache microsoft (ou ce chemin sorti dans son propre item)
+- Verifier : manuel (fait foi) : des tests Feature nommés ici, avec `EmailProviderSeeder` et `AntispamSystemSeeder` (noms réels : la ligne outlook va au système microsoft), rouges sur le code du 2026-12-14 — `store` d'une boîte yahoo.fr (`provider=yahoo`) rattache yahoo ; `MxDetectionService::analyzeEmail('x@hotmail.fr')['detected_systems']` contient microsoft ; le rappel OAuth Gmail rattache gmail et le rappel OAuth Microsoft rattache microsoft (si les rappels OAuth sortent dans leur propre item, il nomme les deux) ; en plus, `grep -cE 'provider->type([^_a-zA-Z]|$)' app/Services/MxDetectionService.php` et `grep -c "whereNotIn('type'\|orWhereIn('type'" app/Models/EmailProvider.php` (2 et 2 le 2026-12-14) lisent 0, sans suffire seuls (un renommage les met à 0 sans rien corriger)
 
 ## T-083 [NORMAL][architecture] Quatre lecteurs de `email_providers.domains`, quatre normalisations
 
@@ -245,7 +245,7 @@ seule la valeur cherchée en minuscules), `EmailHelper::webmailDomains` (minuscu
 du quota par domaine sans faire reconnaître le fournisseur. Rapporté par architecture-steward le
 2026-12-14 (revue de dfec56b), quatrième lecteur ajouté par business-rules-scope-reviewer (revue de
 dd0a36f), vérifié dans le code. À faire : un accesseur unique du modèle, qui normalise une fois.
-- Verifier : `grep -rnE 'json_decode\(\$[a-zA-Z>-]*domains' app | wc -l` (3 le 2026-12-14) et `grep -c "whereJsonContains('domains'" app/Models/EmailProvider.php` (1 le 2026-12-14) : 0 et 0 = fermé ; manuel : un test Feature nommé ici enregistre « Hotmail.FR » dans une ligne et constate que les quatre lecteurs le reconnaissent
+- Verifier : manuel (fait foi) : un test Feature nommé ici enregistre « Hotmail.FR » dans une ligne et constate que les quatre lecteurs le reconnaissent ; en plus, `grep -rnE 'json_decode\(\$[a-zA-Z>-]*domains' app | wc -l` (3 le 2026-12-14) lit 0 ; `whereJsonContains('domains'` reste admis si les valeurs sont normalisées à l'écriture
 
 ## T-084 [NORMAL][metier] Quotas de test contrôlés puis comptés séparément : des créations parallèles les dépassent
 
@@ -260,14 +260,26 @@ création échoue) ou verrouiller par domaine autour du contrôle, de la créati
 ## T-085 [NORMAL][securite] La demande de code de « mes tests » accepte une IP littérale et une adresse trop longue
 
 `TestController::requestAccess` (l. 478-480) valide l'adresse par `required|email`, qui accepte
-`x@[203.0.113.5]`, `x@[127.0.0.1]` et `x@[IPv6:::1]` ; le refus du domaine littéral ajouté à
-`ValidEmailProvider` (dd0a36f, contrôle en ligne) ne couvre que POST /test. Un courriel de code (le code
+`x@[203.0.113.5]`, `x@[127.0.0.1]`, `x@[IPv6:::1]` et `x@127.0.0.1` (sans crochets) ; POST /test les
+refuse (`ValidEmailProvider` : `filter_var` l. 32, domaine littéral l. 40, dd0a36f). Un courriel de code (le code
 seul) part alors vers une IP choisie par l'appelant, boucle locale comprise, par le relais SMTP
 (livraison non vérifiée) ; aucun test ne peut plus être lié à une telle adresse, rien n'est exposé. Pas
 de `max:255` non plus, alors que `email_verifications.email` est en `varchar(255)` : une adresse de 300
-caractères passerait la règle et ferait vraisemblablement une erreur 500, dont l'exception SQL porte
+caractères dont la longueur est dans la partie locale passe la règle (un domaine de plus de 253
+caractères est déjà refusé) et ferait vraisemblablement une erreur 500, dont l'exception SQL porte
 l'adresse, le code et l'IP dans le journal (non essayé). Rapporté par laravel-security-reviewer le
-2026-12-14 (revues de dd0a36f et 063f8d6), vérifié dans le code. À faire : un contrôle partagé, à créer
-(`EmailHelper::isDomainLiteral()` par exemple), entre `ValidEmailProvider` et cette demande, plus
-`max:255` ; `businessDomain()` pourrait aussi rendre null pour un littéral (il rend `113.5]`).
-- Verifier : manuel : un test Feature nommé ici poste `x@[203.0.113.5]`, `x@[IPv6:::1]` et une adresse de 300 caractères à POST /my-tests et constate une erreur de validation, aucune ligne `email_verifications` et aucun courriel
+2026-12-14 (revues de dd0a36f et 063f8d6), vérifié dans le code. À faire : partager avec cette demande la règle
+d'acceptation de POST /test (`filter_var` et refus des crochets, ou `email:rfc,filter` et refus des
+crochets), plus `max:255` ; `businessDomain()` pourrait aussi rendre null pour un littéral (il rend `113.5]`).
+- Verifier : manuel : un test Feature nommé ici, rouge prouvé sur le code actuel, poste à POST /my-tests `x@[203.0.113.5]`, `x@[IPv6:::1]`, `x@127.0.0.1` et `str_repeat('a', 288).'@example.com'` et constate pour chacune `assertSessionHasErrors('email')`, aucune ligne `email_verifications` et aucun courriel
+
+## T-086 [NORMAL][boites] Boîte sur un domaine bloqué : `getRecommendation` lève une erreur
+
+Pour un fournisseur bloqué (`is_valid = false` ou `provider_type` temporary, blacklisted, discontinued),
+`MxDetectionService::analyzeEmail` (l. 25-30) ne rend ni `account_type` ni `confidence`, que
+`getRecommendation` (l. 212-213) lit : « Undefined array key », donc une erreur 500 dans
+`EmailAccountController::store` (l. 171) et `getMxRecommendation` (l. 376) pour une boîte d'un domaine
+bloqué. Aucune ligne bloquée sur le dev le 2026-12-14 (0 sur 18), donc inatteignable aujourd'hui ; le
+texte de `getBlockedReason` n'est montré que par `ValidEmailProvider` (l. 46). Rapporté par
+mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le code.
+- Verifier : manuel : un test Feature nommé ici crée une ligne `provider_type = 'blacklisted'` et appelle `getRecommendation` sur l'un de ses domaines sans erreur

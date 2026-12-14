@@ -71,6 +71,7 @@ class LegacyMigrationsTest extends TestCase
         $this->assertSame(['outlook.com', 'hotmail.com'], $outlook->fresh()->domains);
         $this->assertSame(['free.fr'], $free->fresh()->domains);
         $this->assertSame(['sfr.fr'], $sfr->fresh()->domains);
+        $this->assertSame(3, EmailProvider::count());
     }
 
     public function test_the_rate_limit_type_widens_for_domain_counters_and_narrows_back(): void
@@ -89,6 +90,20 @@ class LegacyMigrationsTest extends TestCase
 
         $migration->up();
         $this->assertSame(20, $width());
+    }
+
+    public function test_the_domain_contact_column_comes_and_goes_with_its_migration(): void
+    {
+        // Lien local d'un test vers la fiche HubSpot de son domaine (T-067)
+        $migration = $this->migration('2026_12_14_100000_add_hubspot_domain_contact_id_to_tests');
+        $this->assertTrue(Schema::hasColumn('tests', 'hubspot_domain_contact_id'));
+
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('tests', 'hubspot_domain_contact_id'));
+
+        $migration->up();
+        $migration->up();
+        $this->assertTrue(Schema::hasColumn('tests', 'hubspot_domain_contact_id'));
     }
 
     public function test_system_super_admins_come_from_the_configuration(): void

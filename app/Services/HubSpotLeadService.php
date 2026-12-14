@@ -8,12 +8,19 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Crée ou met à jour dans HubSpot le contact d'un visiteur dont le test a
- * déclenché une alerte spam.
+ * Crée ou met à jour dans HubSpot la fiche d'un visiteur dont le test a déclenché une alerte spam :
+ * une fiche par domaine professionnel, une par adresse pour un webmail (T-067).
  *
- * Les propriétés du groupe « MailSoar Inbox Test » reflètent toujours le
- * dernier test en alerte. Le reste de la fiche n'est rempli que s'il est vide,
- * pour ne jamais défaire ce que l'équipe commerciale a déjà qualifié.
+ * - Le testeur a sa fiche : elle reçoit tout, propriétés du test et de la personne.
+ * - Sinon, un collègue du domaine en a une (SpamAlertService passe son id) : elle ne reçoit que les
+ *   chiffres du test (taux, score, domaine d'envoi, date, compteur d'alertes rattachées), jamais les
+ *   liens, la langue, le consentement, la base légale, le cycle de vie, le propriétaire ni l'adresse
+ *   du testeur. Aucune fiche n'est créée, donc aucun workflow HubSpot n'est relancé.
+ * - Sinon, une fiche est créée pour le testeur.
+ *
+ * Les propriétés du groupe « MailSoar Inbox Test » reflètent toujours le dernier test en alerte. Le
+ * reste de la fiche n'est rempli que s'il est vide, pour ne jamais défaire ce que l'équipe commerciale
+ * a déjà qualifié. Détail et libellés : docs/HUBSPOT.md.
  */
 class HubSpotLeadService
 {
@@ -37,33 +44,64 @@ class HubSpotLeadService
 
     /**
      * @param  array{spam_rate:int, score:?int}  $stats
-     * @return array{id:string, owner:?string, created:bool} Contact et nom
-     *                                                       de son propriétaire, quand c'est l'un de ceux qu'on attribue
+     * @param  ?string  $domainContactId  fiche du domaine professionnel déjà connue, essayée si le
+     *                                    testeur n'a pas la sienne
+     * @return array{id:string, owner:?string, created:bool, domain:bool} Fiche synchronisée, nom de son
+     *                                                                    propriétaire quand c'est l'un de ceux qu'on attribue, et si c'est celle du domaine
      */
-    public function syncSpamLead(Test $test, array $stats, bool $retried = false): array
+    public function syncSpamLead(Test $test, array $stats, ?string $domainContactId = null, bool $retried = false): array
     {
         $existing = $this->find($test->visitor_email);
         $current = $existing['properties'] ?? [];
 
-        $properties = $this->properties($test, $stats, $current);
-        $owner = $this->ownerName($properties['hubspot_owner_id'] ?? $current['hubspot_owner_id'] ?? null);
-
         if ($existing) {
+            $properties = $this->properties($test, $stats, $current);
             $this->client()->patch(self::BASE.'/'.$existing['id'], ['properties' => $properties])->throw();
 
-            return ['id' => (string) $existing['id'], 'owner' => $owner, 'created' => false];
+            return ['id' => (string) $existing['id'], 'owner' => $this->ownerName($properties['hubspot_owner_id'] ?? $current['hubspot_owner_id'] ?? null),
+                'created' => false, 'domain' => false];
         }
 
+        if ($domainContactId !== null && ($domain = $this->updateDomainContact($domainContactId, $test, $stats)) !== null) {
+            return ['id' => $domainContactId, 'owner' => $domain['owner'], 'created' => false, 'domain' => true];
+        }
+
+        $properties = $this->properties($test, $stats, []);
         $response = $this->client()->post(self::BASE, [
             'properties' => ['email' => $test->visitor_email] + $properties,
         ]);
 
         // Créé entre-temps par un autre processus : on met à jour la fiche.
         if ($response->status() === 409 && ! $retried) {
-            return $this->syncSpamLead($test, $stats, true);
+            return $this->syncSpamLead($test, $stats, null, true);
         }
 
-        return ['id' => (string) $response->throw()->json('id'), 'owner' => $owner, 'created' => true];
+        return ['id' => (string) $response->throw()->json('id'), 'owner' => $this->ownerName($properties['hubspot_owner_id'] ?? null),
+            'created' => true, 'domain' => false];
+    }
+
+    /**
+     * Chiffres du test sur la fiche d'un collègue du domaine ; null si elle n'existe plus (404), pour
+     * qu'une fiche soit créée à la place. Toute autre erreur (429 compris) lève une exception.
+     *
+     * @return array{owner:?string}|null
+     */
+    private function updateDomainContact(string $contactId, Test $test, array $stats): ?array
+    {
+        $contact = $this->find($contactId, byEmail: false);
+        if (! $contact) {
+            return null;
+        }
+
+        $response = $this->client()->patch(self::BASE.'/'.rawurlencode($contactId), [
+            'properties' => $this->testProperties($test, $stats, $contact['properties'] ?? []),
+        ]);
+        if ($response->status() === 404) {
+            return null;
+        }
+        $response->throw();
+
+        return ['owner' => $this->ownerName($contact['properties']['hubspot_owner_id'] ?? null)];
     }
 
     /** Propriétaire attribué selon la langue du test : français → Pierre, sinon Larry. */
@@ -101,14 +139,25 @@ class HubSpotLeadService
         );
     }
 
-    private function properties(Test $test, array $stats, array $current): array
+    /**
+     * Chiffres du dernier test en alerte, seules propriétés écrites sur la fiche d'un collègue du domaine ;
+     * le compteur compte les alertes rattachées à la fiche, de toutes les adresses qui y sont rattachées.
+     */
+    private function testProperties(Test $test, array $stats, array $current): array
     {
-        $properties = [
+        return [
             'mailsoar_test_spam_rate' => $stats['spam_rate'],
             'mailsoar_test_score' => $stats['score'] ?? '',
             'mailsoar_test_sending_domain' => $test->sending_domain ?? '',
             'mailsoar_test_alerted_at' => now()->getTimestampMs(),
             'mailsoar_test_alert_count' => (int) ($current['mailsoar_test_alert_count'] ?? 0) + 1,
+        ];
+    }
+
+    /** Propriétés de la fiche du testeur lui-même : celles du test, puis celles de la personne. */
+    private function properties(Test $test, array $stats, array $current): array
+    {
+        $properties = $this->testProperties($test, $stats, $current) + [
             'mailsoar_test_report_url' => route('test.results', ['unique_id' => $test->unique_id]),
             'mailsoar_test_admin_url' => route('admin.tests.show', $test),
             'mailsoar_test_language' => $this->languageOf($test),
@@ -199,13 +248,13 @@ class HubSpotLeadService
         return $contact ? (string) $contact['id'] : null;
     }
 
-    /** Recherche par email, à jour immédiatement contrairement à l'API search. */
-    private function find(string $email): ?array
+    /** Lecture d'une fiche par adresse (ou par id), à jour immédiatement contrairement à l'API search. */
+    private function find(string $key, bool $byEmail = true): ?array
     {
-        $response = $this->client()->get(self::BASE.'/'.rawurlencode($email), [
-            'idProperty' => 'email',
+        $response = $this->client()->get(self::BASE.'/'.rawurlencode($key), array_filter([
+            'idProperty' => $byEmail ? 'email' : null,
             'properties' => implode(',', self::READ),
-        ]);
+        ]));
 
         if ($response->status() === 404) {
             return null;
