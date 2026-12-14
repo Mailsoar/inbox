@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-107
+> Prochain ID : T-108
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -30,10 +30,9 @@ Rien n'est reporté « à plus tard » hors de ce fichier : ce qui est trouvé y
 
 Migration écrite (`2026_12_04_190000_make_user_preferences_email_unique_case_insensitive`) : index
 unique `LOWER(email)` à la place de l'index sur `email` brut. Production vérifiée le 2026-12-04 en
-lecture seule : 5 lignes, aucun doublon, aucune casse mixte ; dev : aucun doublon. Reste : la lancer
-sur `inbox` (accord de l'utilisateur requis), puis en production au déploiement.
-
-- Verifier : `php artisan migrate:status | grep 2026_12_04_190000` affiche « Ran »
+lecture seule : 5 lignes, aucun doublon, aucune casse mixte ; dev : aucun doublon. Lancée sur le dev
+(`inbox`, lot 28) avec l'accord de l'utilisateur ; reste la production, au déploiement de T-087.
+- Verifier : manuel : en production, `php artisan migrate:status | grep 2026_12_04_190000` affiche « Ran » (sur le dev, « Ran » depuis le 2026-12-14 : ne ferme pas l'item)
 
 ## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
 
@@ -285,11 +284,12 @@ mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le
 ## T-087 [BLOQUANT][metier] Préconditions du déploiement de T-067 en production
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
-hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revues de 56684a5 et
-29fcf9a, 595b172, 4b25564, e723177) ; 1, 2, 3, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le
-nouveau code soit servi (migrations additives, sans effet sur l'ancien code ; sinon `recordTest`
-échoue sur `test_domain`, 11 caractères dans un varchar(10), et chaque alerte de domaine part en
-saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
+hors code, qui ne vivaient que dans le plan de T-067, supprimé à sa clôture
+(business-rules-scope-reviewer, revues de 56684a5 et 29fcf9a, 595b172, 4b25564, e723177) ; 1, 2, 3,
+5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi (migrations additives,
+sans effet sur l'ancien code ; sinon `recordTest` échoue sur `test_domain`, 11 caractères dans un
+varchar(10), et chaque alerte de domaine part en saisie manuelle) ; 10 aussitôt après l'activation ;
+9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
@@ -301,7 +301,8 @@ saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
    défaut, ni `free_email_domains`) ; il lit son propre cache, construit au déploiement depuis ce
    `.env` (`config.php` écrit 46 s après la création de la release le 2026-12-04), ou sa config en
    direct ;
-4. migrations `2026_12_14_085000`, `2026_12_14_090000` et `2026_12_14_100000` en production ;
+4. migrations `2026_12_04_190000` (T-049), `2026_12_14_085000`, `2026_12_14_090000` et
+   `2026_12_14_100000` en production ;
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
 6. une phrase dans la politique de confidentialité : les résultats du test d'une adresse
@@ -310,10 +311,12 @@ saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
 7. nettoyage dans HubSpot des 71 fiches euploading.com (équipe ; les consentements : T-068) ;
 8. la Public Suffix List présente en production (`storage/app/psl/public_suffix_list.dat`), sans
    quoi rien n'est regroupé (relevé présent le 2026-12-10 : un relevé, pas la note « fait ») ;
-9. après le déploiement (décision de l'utilisateur, plan T-067) : au prochain domaine qui revient avec
+9. après le déploiement (décision de l'utilisateur, T-067) : au prochain domaine qui revient avec
    une autre adresse, une seule fiche, `mailsoar_test_alert_count` qui monte, la note Slack
    « HubSpot: added to the existing contact for <domaine>, owned by <propriétaire> », et le workflow
-   de création qui ne repart pas ;
+   de création qui ne repart pas ; et le quota de domaine vu une fois en production : l'essai en
+   conditions réelles du 2026-12-14 sur le dev a tourné sans la Public Suffix List (absente du dev,
+   repli à deux libellés), jamais avec elle ;
 10. redémarrer le démon `emails:watch` de production aussitôt après l'activation : lancé par
     Supervisor (`/etc/supervisor/conf.d/daemon-1099598.conf`, `command=php
     /home/forge/inbox.mailsoar.com/current/artisan emails:watch`), son répertoire de travail est
@@ -534,18 +537,19 @@ l'utilisent (laravel-best-practices, revue de 487d67c : sans effet sur `expectsO
 
 `remote.origin.url` des cinq releases du dev (`releases/000000`, `84776137`, `84825733`, `84826976`
 et `84827353`, celle servie) porte un identifiant `https://<user:password>@github.com/…` ; leurs
-`.git/config` sont en 664 sous des répertoires traversables par tous (`/home/forge` 755) : tout compte
-local lit un jeton du dépôt source (portée non vérifiée : lecture, peut-être écriture). Constaté le
-2026-12-14 sans afficher la valeur (laravel-security-reviewer, revue de 487d67c). Production non
-vérifiée. Pistes, par l'utilisateur :
-- révoquer le jeton sur GitHub et en émettre un nouveau (il a déjà été lisible) ;
-- le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en 600 ;
-  attention, le `git push` de ce checkout passe aujourd'hui par cette URL ;
-- `chmod 750 /home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans
-  remplacer la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ;
-- un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
-  `credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
-  d'identifiants lisible par d'autres.
+`.git/config` sont en 664 sous des répertoires traversables par tous (`/home/forge` 755) : tout
+compte local lit un jeton du dépôt source (portée non vérifiée : lecture, peut-être écriture).
+Constaté le 2026-12-14 sans afficher la valeur (laravel-security-reviewer, revue de 487d67c) ; le
+même jour, un `git remote -v` lancé par une revue (gdpr-compliance-reviewer, revue de 14937cf) l'a
+affiché dans sa sortie : raison de plus de le révoquer. Production non vérifiée. Pistes, par
+l'utilisateur : - révoquer le jeton sur GitHub et en émettre un nouveau (il a déjà été lisible) ; -
+le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en
+600 ; attention, le `git push` de ce checkout passe aujourd'hui par cette URL ; - `chmod 750
+/home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans remplacer
+la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ; - un
+nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
+`credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
+d'identifiants lisible par d'autres.
 - Verifier : `{ unset $(env | grep -o '^GIT_[A-Za-z0-9_]*') XDG_CONFIG_HOME; export HOME=/home/forge; for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" rev-parse --git-dir >/dev/null 2>&1 || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; les variables `GIT_*` héritées sont retirées, `HOME` fixé ; une erreur de `git` et une release que `git` refuse de lire (propriétaire du dossier ou de `.git` différent) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
@@ -633,22 +637,23 @@ revue de 08c9ade).
 `verification_rate_limits` ; l'adresse reste ailleurs : dans la charge des jobs en file ou en échec
 (`WithdrawMarketingConsentJob` porte `public string $email`, jusqu'à 2,6 h de reprises en file ;
 `failed_jobs` est purgé après 7 à 8 jours, `app/Console/Kernel.php`), dans les fichiers de session
-(`verified_email`, `verified_ip`, et `_previous.url` qui garde /my-tests/verify?email=… ou
-/unsubscribe?email=…, même sans vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les
-journaux de Laravel (T-090) et dans le journal d'erreurs de nginx (le journal d'accès du site est
-coupé, `access_log off` ; la ligne d'une requête en erreur sur /my-tests/verify?email=… ou
-/unsubscribe?email=…, ou qui les a pour Referer, la porte ; 14 rotations d'un fichier non vide,
-`notifempty`, donc sans borne en jours ; constaté sur le dev, production à vérifier ; ces URL
-portent l'adresse encodée, @ en %40 et + en %2B, dans les sessions comme dans ce journal : une
-recherche de l'adresse brute les manque), chez le fournisseur d'envoi des codes de vérification (à
-vérifier en production), et dans les résultats (`from_email` / `from_name`, `raw_headers`,
-`subject`, `body_preview`) des tests d'autres visiteurs (la recherche ne porte que sur
-`tests.visitor_email`). Le docblock de la commande les nomme ; les messages reçus dans les boîtes du
-panel sont suivis à part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92, 08c9ade,
-bda90f7 et 6ce330b). Piste : faire d'abord le retrait de consentement en attente (en synchrone, ou
-garder le job jusqu'à ce qu'il ait tourné : un job supprimé laisserait le consentement actif dans
-HubSpot), puis supprimer les lignes de `jobs` / `failed_jobs` dont la charge contient l'adresse, et
-dire dans la sortie ce qui part à sa propre échéance.
+(`SESSION_DRIVER=file` du dev, stockage de production à vérifier ; `verified_email`, `verified_ip`,
+et `_previous.url` qui garde /my-tests/verify?email=… ou /unsubscribe?email=…, même sans
+vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les journaux de Laravel (T-090) et
+dans le journal d'erreurs de nginx (le journal d'accès du site est coupé, `access_log off` ; la
+ligne d'une requête en erreur sur /my-tests/verify?email=… ou /unsubscribe?email=…, ou qui les a
+pour Referer, la porte ; 14 rotations d'un fichier non vide, `notifempty`, donc sans borne en
+jours ; constaté sur le dev, production à vérifier ; ces URL portent l'adresse encodée, @ en %40 et
++ en %2B, dans les sessions comme dans ce journal : une recherche de l'adresse brute les manque),
+chez le fournisseur d'envoi des codes de vérification (à vérifier en production), et dans les
+résultats (`from_email` / `from_name`, `raw_headers`, `subject`, `body_preview`) des tests d'autres
+visiteurs (la recherche ne porte que sur `tests.visitor_email`). Le docblock de la commande les
+nomme ; les messages reçus dans les boîtes du panel sont suivis à part (T-105). Signalé par
+gdpr-compliance-reviewer (revues de b12db92, 08c9ade, bda90f7 et 6ce330b). Piste : faire d'abord le
+retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il ait tourné : un
+job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les lignes de `jobs` /
+`failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui part à sa propre
+échéance.
 - Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_queued_and_failed_jobs lists_what_expires_on_its_own; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-105 [NORMAL][rgpd] Les messages reçus restent sans échéance dans les boîtes du panel
@@ -683,20 +688,34 @@ business-rules-scope-reviewer). Piste : lister (ou effacer, sur décision de l'u
 valeurs de `visitor_email` / `email` dont `normalize()` égale l'adresse normalisée, avec leurs
 fiches HubSpot et les identifiants MS-… de leurs tests ; une fois les tests d'un alias purgés, seuls
 un consentement, un appareil de confiance (30 jours après la vérification), les préférences qu'il
-garde, une vérification de `email_verifications` (purgée après un jour, la nuit suivante), une
-charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8 jours) le retrouvent encore en base ;
-au-delà, la commande dit alors de chercher les alias à la main dans HubSpot et dans le canal des
-alertes. Ce qui compte comme alias dépend des options de normalisation, qu'un admin peut changer
-(`FilterRule::getNormalizationOptions`) : des quotas enregistrés sous d'anciennes options ont une
-autre clé normalisée, que la commande manque aujourd'hui ; lister aussi chaque normalisation
-possible de l'adresse (avec et sans +étiquette, avec et sans les points Gmail, gmail.com et
-googlemail.com l'un pour l'autre, `normalize()` gardant le domaine saisi, et la liste
-`gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a pas toujours sa propre
-fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a créée, `gdpr:erase` de
-l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la présente comme « fiche
-d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte l'alias et les données de
-la personne ; dans l'autre ordre, les tests de l'alias sont détachés et comptés comme « tests de
-collègues » ; et l'étape Slack de la commande dit que la note « added to the existing contact for »
-marque un collègue, alors qu'elle marque aussi les alertes d'un alias de l'adresse ; la commande ne
-doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre testeur.
-- Verifier : `n=0; for t in reaches_the_aliases_of_the_address reaches_the_gmail_and_googlemail_forms_of_the_address does_not_count_alias_tests_as_colleague_tests lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 8 = ouvert)
+garde, une vérification de `email_verifications` (purgée par la première passe de 02:00 où elle a
+plus d'un jour, jusqu'à 48 h), une charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8
+jours) le retrouvent encore en base ; au-delà, la commande dit alors de chercher les alias à la main
+dans HubSpot et dans le canal des alertes. Ce qui compte comme alias dépend des options de
+normalisation, qu'un admin peut changer (`FilterRule::getNormalizationOptions`) : des quotas
+enregistrés sous d'anciennes options ont une autre clé normalisée, que la commande manque
+aujourd'hui ; lister aussi chaque normalisation possible de l'adresse (avec et sans +étiquette, avec
+et sans les points Gmail, gmail.com et googlemail.com l'un pour l'autre, `normalize()` gardant le
+domaine saisi, et la liste `gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a
+pas toujours sa propre fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a
+créée, `gdpr:erase` de l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la
+présente comme « fiche d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte
+l'alias et les données de la personne ; dans l'autre ordre, les tests de l'alias sont détachés et
+comptés comme « tests de collègues » ; et l'étape Slack de la commande dit que la note « added to
+the existing contact for » marque un collègue, alors qu'elle marque aussi les alertes d'un alias de
+l'adresse ; la commande ne doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre
+testeur. Le test `reaches_the_aliases_of_the_address` couvre chacune des tables citées (tests,
+vérifications, appareils, préférences, consentements).
+- Verifier : `n=0; for t in reaches_the_aliases_of_the_address reaches_the_gmail_and_googlemail_forms_of_the_address does_not_count_alias_tests_as_colleague_tests lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester does_not_present_alias_alerts_as_colleague_alerts_in_the_slack_step; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 9 = ouvert)
+
+## T-107 [BLOQUANT][rgpd] Adresse d'un testeur réel dans l'historique non poussé
+
+Le plan de T-067, ajouté par 539d72c et supprimé par 14937cf, citait comme preuve l'adresse d'un
+testeur réel de la production et son activité. Elle n'est plus dans l'arbre, mais reste dans chaque
+commit non poussé depuis 539d72c (aucun dans `origin/main`) : le prochain push la copierait sur
+GitHub, hors de portée de `gdpr:erase` et de la rétention. Signalé par gdpr-compliance-reviewer
+(revue de 14937cf, HIGH), vérifié : absente des messages de commit, de l'arbre et de `origin/main`.
+Décision de l'utilisateur avant tout push : réécrire `origin/main..HEAD` pour retirer la ligne (les
+SHA changent : registre de revue et SHA cités à reporter), ou l'accepter. Leçon : un plan ou un item
+cite une preuve de production par le domaine et des comptes, jamais par l'adresse.
+- Verifier : `git log -S'scandiwebgroup' --oneline | wc -l` (plus de 0 = ouvert, sauf décision datée de l'utilisateur de l'accepter, notée ici)
