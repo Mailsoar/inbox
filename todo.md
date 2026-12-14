@@ -48,17 +48,6 @@ offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, 
 - Verifier : `grep -c '^MICROSOFT_CLIENT_ID=.' /home/forge/inbox-dev.myaeda.com/.env` (0 = ouvert)
 
 
-## T-067 [BLOQUANT][metier] Rotation d'adresses : quota par domaine du testeur, une fiche HubSpot par domaine professionnel
-
-Mesuré en production le 2026-12-14 (lecture seule) : euploading.com a créé 80 tests avec 71 adresses du
-2026-12-09 au 2026-12-11 (1 à 2 IP par jour, 20 tests par IP), soit 71 fiches HubSpot sur les 79
-premières synchros de la période ; bitgate.com, 34 adresses les 2026-11-29 et 2026-11-30. Le quota par
-adresse ne voit rien, il n'existe aucun quota par domaine, et chaque nouvelle adresse dont le test
-déclenche l'alerte spam crée une fiche HubSpot (le workflow commercial s'inscrit à la création). À faire : 20 tests par jour par domaine enregistrable (webmails exemptés), et
-une seule fiche HubSpot par domaine professionnel.
-→ plans/T-067-rotation-adresses-domaine.md
-- Verifier : `php artisan tinker --execute='echo (int) Schema::hasColumn("tests","hubspot_domain_contact_id");'` sur le dev (0 = migration `2026_12_14_100000` absente ; 1 le 2026-12-14, lancée avec l'accord de l'utilisateur) ; manuel : la vérification en conditions réelles du plan, puis le commit de clôture qui supprime cet item et le plan. Les greps de `test_domain` (VerificationRateLimit) et de `hubspot_domain_contact_id` (SpamAlertService) lisent plus de 0 depuis 56684a5, sans clore l'item. Le déploiement en production : T-087
-
 ## T-068 [BLOQUANT][rgpd] Consentement non vérifié envoyé à HubSpot comme « Freely given consent »
 
 Un premier consentement est enregistré sans vérifier à qui appartient l'adresse
@@ -420,7 +409,7 @@ ligne de 2 et 3) :
    le seuil, ou un index partiel sur `spam_alert_sent_at IS NULL` et le statut, à dimensionner sur
    le nombre de tests par jour multiplié par la rétention ; puis l'issue de 7 pour la suite
    (recherche avant tout renvoi, ou doublon accepté).
-- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet 2 se couvre par trois tests : alerte trouvée au premier niveau ; suite trouvée dans un fil que `openThreadFor` recalculé ne rend plus, fenêtre `thread_days` passée ou fil plus récent du domaine, avec le ts du parent écrit ; alerte absente ; et 9 se couvre par deux tests : test terminé sans réservation vu par le balayage ; test rouvert par `forceRecheck`, plus vieux que la fenêtre du balayage, dernier essai tué avant la réservation) ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
+- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet et 2 se couvre par trois tests : alerte trouvée au premier niveau ; suite trouvée dans un fil que `openThreadFor` recalculé ne rend plus, fenêtre `thread_days` passée ou fil plus récent du domaine, avec le ts du parent écrit ; alerte absente) ; quel que soit le dessin, 9 se couvre par deux tests : test terminé sans réservation vu par le balayage ; test rouvert par `forceRecheck`, plus vieux que la fenêtre du balayage, dernier essai tué avant la réservation ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -615,7 +604,7 @@ ts d'une racine dont le test est purgé : la correction vit côté alerte (par e
 refusée ou introuvable fait ouvrir un nouveau fil). Repris de T-100, fermé le 2026-12-14 sur la
 décision de garder les alertes non attribuables ; signalé par gdpr-compliance-reviewer (revue de
 a3438fb). Non vérifié : la réponse réelle de Slack à un `thread_ts` effacé.
-- Verifier : `n=0; for t in erased_by_hand_whose_test_is_purged of_another_channel; do grep -rqE "function test_an_alert_does_not_thread_under_a_root_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert ; la racine effacée est celle d'un test déjà purgé)
+- Verifier : `n=0; for t in erased_by_hand_whose_test_is_purged of_another_channel; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_an_alert_does_not_thread_under_a_root_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert ; la racine effacée est celle d'un test déjà purgé)
 
 ## T-103 [NORMAL][tests] La suite lit les quotas du .env du dev
 
@@ -645,21 +634,22 @@ revue de 08c9ade).
 (`WithdrawMarketingConsentJob` porte `public string $email`, jusqu'à 2,6 h de reprises en file ;
 `failed_jobs` est purgé après 7 à 8 jours, `app/Console/Kernel.php`), dans les fichiers de session
 (`verified_email`, `verified_ip`, et `_previous.url` qui garde /my-tests/verify?email=… ou
-/unsubscribe?email=…, même sans vérification, l'adresse encodée, @ en %40, qu'une recherche de
-l'adresse brute manque ; jusqu'au ramassage, loterie de 2 sur 100), dans les journaux de Laravel
-(T-090) et dans le journal d'erreurs de nginx (le journal d'accès du site est coupé, `access_log
-off` ; la ligne d'une requête en erreur sur /my-tests/verify?email=… ou /unsubscribe?email=…, ou qui
-les a pour Referer, la porte ; 14 rotations d'un fichier non vide, `notifempty`, donc sans borne en
-jours ; constaté sur le dev, production à vérifier), chez le fournisseur d'envoi des codes de
-vérification (à vérifier en production), et dans les résultats (`from_email` / `from_name`,
-`raw_headers`, `subject`, `body_preview`) des tests d'autres visiteurs (la recherche ne porte que
-sur `tests.visitor_email`). Le docblock de la commande les nomme ; les messages reçus dans les
-boîtes du panel sont suivis à part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92,
-08c9ade, bda90f7 et 6ce330b). Piste : faire d'abord le retrait de consentement en attente (en
-synchrone, ou garder le job jusqu'à ce qu'il ait tourné : un job supprimé laisserait le consentement
-actif dans HubSpot), puis supprimer les lignes de `jobs` / `failed_jobs` dont la charge contient
-l'adresse, et dire dans la sortie ce qui part à sa propre échéance.
-- Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_queued_and_failed_jobs lists_what_expires_on_its_own; do grep -rqE "function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
+/unsubscribe?email=…, même sans vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les
+journaux de Laravel (T-090) et dans le journal d'erreurs de nginx (le journal d'accès du site est
+coupé, `access_log off` ; la ligne d'une requête en erreur sur /my-tests/verify?email=… ou
+/unsubscribe?email=…, ou qui les a pour Referer, la porte ; 14 rotations d'un fichier non vide,
+`notifempty`, donc sans borne en jours ; constaté sur le dev, production à vérifier ; ces URL
+portent l'adresse encodée, @ en %40 et + en %2B, dans les sessions comme dans ce journal : une
+recherche de l'adresse brute les manque), chez le fournisseur d'envoi des codes de vérification (à
+vérifier en production), et dans les résultats (`from_email` / `from_name`, `raw_headers`,
+`subject`, `body_preview`) des tests d'autres visiteurs (la recherche ne porte que sur
+`tests.visitor_email`). Le docblock de la commande les nomme ; les messages reçus dans les boîtes du
+panel sont suivis à part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92, 08c9ade,
+bda90f7 et 6ce330b). Piste : faire d'abord le retrait de consentement en attente (en synchrone, ou
+garder le job jusqu'à ce qu'il ait tourné : un job supprimé laisserait le consentement actif dans
+HubSpot), puis supprimer les lignes de `jobs` / `failed_jobs` dont la charge contient l'adresse, et
+dire dans la sortie ce qui part à sa propre échéance.
+- Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_queued_and_failed_jobs lists_what_expires_on_its_own; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-105 [NORMAL][rgpd] Les messages reçus restent sans échéance dans les boîtes du panel
 
@@ -675,7 +665,7 @@ la stratégie de rétention du tenant ou la date du plus ancien message), au-del
 annoncée des tests, et un effacement demandé ne les atteint pas. Signalé par
 gdpr-compliance-reviewer (revue de 08c9ade). Piste : supprimer le message à la purge du test (ou
 après relevé), par l'API Gmail et IMAP, avec un plan qui passe par mailbox-integration-reviewer.
-- Verifier : `n=0; for t in a_purged_test_removes_its_messages_from_the_panel_mailboxes erasure_removes_the_messages_from_the_panel_mailboxes; do grep -rqE "function test_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
+- Verifier : `n=0; for t in a_purged_test_removes_its_messages_from_the_panel_mailboxes erasure_removes_the_messages_from_the_panel_mailboxes; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-106 [NORMAL][rgpd] `gdpr:erase` ignore les alias de l'adresse hors quotas
 
@@ -693,9 +683,10 @@ business-rules-scope-reviewer). Piste : lister (ou effacer, sur décision de l'u
 valeurs de `visitor_email` / `email` dont `normalize()` égale l'adresse normalisée, avec leurs
 fiches HubSpot et les identifiants MS-… de leurs tests ; une fois les tests d'un alias purgés, seuls
 un consentement, un appareil de confiance (30 jours après la vérification), les préférences qu'il
-garde et une charge de `failed_jobs` (7 à 8 jours) le retrouvent encore en base ; au-delà, la
-commande dit alors de chercher les alias à la main dans HubSpot et dans le canal des alertes. Ce qui
-compte comme alias dépend des options de normalisation, qu'un admin peut changer
+garde, une vérification de `email_verifications` (purgée après un jour, la nuit suivante), une
+charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8 jours) le retrouvent encore en base ;
+au-delà, la commande dit alors de chercher les alias à la main dans HubSpot et dans le canal des
+alertes. Ce qui compte comme alias dépend des options de normalisation, qu'un admin peut changer
 (`FilterRule::getNormalizationOptions`) : des quotas enregistrés sous d'anciennes options ont une
 autre clé normalisée, que la commande manque aujourd'hui ; lister aussi chaque normalisation
 possible de l'adresse (avec et sans +étiquette, avec et sans les points Gmail, gmail.com et
@@ -705,5 +696,7 @@ fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a cré
 l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la présente comme « fiche
 d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte l'alias et les données de
 la personne ; dans l'autre ordre, les tests de l'alias sont détachés et comptés comme « tests de
-collègues » ; la commande ne doit marquer ni l'un ni l'autre comme d'un autre testeur.
-- Verifier : `n=0; for t in reaches_the_aliases_of_the_address lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester; do grep -rqE "function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 6 = ouvert)
+collègues » ; et l'étape Slack de la commande dit que la note « added to the existing contact for »
+marque un collègue, alors qu'elle marque aussi les alertes d'un alias de l'adresse ; la commande ne
+doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre testeur.
+- Verifier : `n=0; for t in reaches_the_aliases_of_the_address reaches_the_gmail_and_googlemail_forms_of_the_address does_not_count_alias_tests_as_colleague_tests lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 8 = ouvert)

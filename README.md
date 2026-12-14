@@ -288,7 +288,7 @@ routes/
   serré (restant / limite) et son périmètre (adresse, connexion ou domaine) ; quand c'est celui du
   domaine ou de l'IP, il reflète les tests du jour de toutes les adresses qui le partagent, visiteur
   compris, sans identité affichée, mais quand le domaine ou la connexion n'a qu'un autre utilisateur,
-  il trahit l'activité de cette personne (choix du plan T-067). Le domaine devient le plus serré quand
+  il trahit l'activité de cette personne (choix de T-067). Le domaine devient le plus serré quand
   ses tests restants passent sous ceux de l'adresse et de l'IP (à égalité : l'adresse, puis l'IP) :
   avec 10/20/20 (adresse, IP, domaine), quand les autres adresses du domaine en ont lancé plus de 10 et
   que le domaine compte plus de tests du jour que la connexion du visiteur (un bureau derrière une
