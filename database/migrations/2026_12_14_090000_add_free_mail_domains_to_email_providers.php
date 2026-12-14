@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
  * Domaines de webmails ajoutés à la ligne de leur fournisseur (T-067) : une adresse hotmail.fr ou
  * yahoo.co.uk n'était reconnue comme webmail par aucune ligne, et aurait partagé avec tous ses
  * utilisateurs le quota quotidien par domaine. Les lignes absentes sont ignorées ; aucune n'est
- * créée. Les webmails sans ligne vont dans config('mailsoar.free_email_domains').
+ * créée. Les webmails sans ligne vont dans config('mailsoar.free_email_domains'), comme yahoo.co.jp :
+ * Yahoo! JAPAN est un autre opérateur (MX mail.yahoo.co.jp), pas la ligne yahoo.
  */
 return new class extends Migration
 {
@@ -18,9 +19,10 @@ return new class extends Migration
             'live.de', 'live.it', 'live.nl', 'live.be', 'live.ca', 'windowslive.com', 'hotmail.ca',
             'hotmail.com.br', 'outlook.com.br', 'live.com.au'],
         'yahoo' => ['yahoo.co.uk', 'yahoo.de', 'yahoo.es', 'yahoo.it', 'yahoo.ca', 'yahoo.com.au',
-            'yahoo.co.in', 'yahoo.be', 'yahoo.com.br', 'yahoo.co.jp'],
+            'yahoo.co.in', 'yahoo.be', 'yahoo.com.br'],
         'orange' => ['voila.fr'],
-        'sfr' => ['club-internet.fr'],
+        'free' => ['aliceadsl.fr'],
+        'sfr' => ['club-internet.fr', 'numericable.fr'],
         'zoho' => ['zohomail.com', 'zohomail.eu'],
     ];
 

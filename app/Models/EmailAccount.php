@@ -251,7 +251,8 @@ class EmailAccount extends Model
 
             // Offre professionnelle ou grand public : le type saisi sur la
             // boîte fait foi. La liste de domaines ne sert qu'à défaut, car
-            // elle ne peut pas tout couvrir (hotmail.fr, live.fr, outlook.fr…).
+            // elle ne peut pas tout couvrir (domaines nationaux oubliés, offres
+            // professionnelles sur domaine personnalisé).
             $isBusiness = in_array($this->account_type, ['b2b', 'b2c'], true)
                 ? $this->account_type === 'b2b'
                 : ! in_array($domain, $standardDomains);

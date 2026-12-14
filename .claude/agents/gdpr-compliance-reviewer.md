@@ -201,7 +201,9 @@ Report against a GDPR article only when the change actually bears on it, and nam
 - **HubSpot** (`app/Services/HubSpotLeadService.php`): `syncSpamLead` from `SpamAlertService` when a
   finished test crosses the spam threshold (contact created or updated for EVERY alerted tester:
   legitimate interest without consent); `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
-  (queue `alerts`) on unsubscribe; `contactIdFor` from `gdpr:erase`. Consent and its proof (date,
+  (queue `alerts`) on unsubscribe and from the 3-year consent purge
+  (`CleanOldTestsCommand::purgeExpiredConsents`) for each active consent it deletes; `contactIdFor`
+  from `gdpr:erase`. Consent and its proof (date,
   text) are read from `marketing_consents`, never from the test; a withdrawal sets the property to
   false and the basis to legitimate interest (the HubSpot subscription status is NOT touched: T-033).
   Also sent: spam rate, score, sending domain, public report URL and admin URL.
@@ -225,11 +227,13 @@ respect a "no" consent.
 3. Proof of consent lives in `marketing_consents` (text, language, date, IP, source, withdrawal),
    outside the 7-day purge of `tests`; the newsletter list and CSV export, the HubSpot sync and
    Slack read it there. `tests.marketing_consent` only records the box ticked on that test (set
-   back to false when a withdrawal is kept). Exception: `gdpr:erase` deletes the row, withdrawal
-   included, so a later unverified tick records a new consent (T-062).
+   back to false when a withdrawal is kept). Exceptions: `gdpr:erase` and the 3-year purge
+   (`CleanOldTestsCommand::purgeExpiredConsents`, rows idle since `updated_at`) delete the row,
+   withdrawal included, so a later unverified tick records a new consent.
 4. Withdrawal: signed link `/unsubscribe` (GET confirms, POST withdraws; `lang` outside the signature),
    shown in « mes tests ». A withdrawn consent is re-activated only from a session verified for
-   that address (`MarketingConsent::record(..., verifiedOwner)`). A feature that uses consent must
+   that address (`MarketingConsent::record(..., verifiedOwner)`), as long as its row exists (see the
+   two deletions in point 3). A feature that uses consent must
    read `marketing_consents` (`MarketingConsent::isActiveFor`) and say how it is withdrawn.
 
 ## Checklist — retention and erasure

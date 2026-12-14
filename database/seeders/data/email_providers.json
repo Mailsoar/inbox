@@ -80,7 +80,8 @@
     "supports_idle": false,
     "check_intervals": null,
     "domains": [
-      "free.fr"
+      "free.fr",
+      "aliceadsl.fr"
     ],
     "mx_patterns": [
       "free.fr"
@@ -382,7 +383,8 @@
       "sfr.fr",
       "neuf.fr",
       "cegetel.net",
-      "club-internet.fr"
+      "club-internet.fr",
+      "numericable.fr"
     ],
     "mx_patterns": [
       "sfr.fr"
@@ -534,8 +536,7 @@
       "yahoo.com.au",
       "yahoo.co.in",
       "yahoo.be",
-      "yahoo.com.br",
-      "yahoo.co.jp"
+      "yahoo.com.br"
     ],
     "mx_patterns": [
       "yahoo.com",

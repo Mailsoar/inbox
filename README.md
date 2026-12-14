@@ -270,9 +270,10 @@ routes/
   quotas par adresse et par IP et par reCAPTCHA (T-069, T-076) ; un sous-domaine de la section privée
   de la Public Suffix List (x.github.io) compte comme un domaine ; n'importe qui peut épuiser le quota
   d'un domaine jusqu'à minuit (risque accepté). La page « mes tests » affiche le quota le plus serré :
-  quand c'est celui du domaine ou de l'IP, le visiteur voit combien de tests d'autres personnes ont
-  lancés ce jour-là depuis ce domaine ou cette connexion (un compte, jamais une identité ; choix du
-  plan T-067). Sans Public Suffix List (`storage/app/psl`), le domaine est approché par ses derniers
+  quand c'est celui du domaine ou de l'IP, le visiteur voit combien de tests ont été lancés ce jour-là
+  depuis ce domaine ou cette connexion : un nombre, visiteur compris, sans identité affichée ; quand le
+  domaine ou la connexion n'a qu'un autre utilisateur, c'est l'activité de cette personne (choix du plan
+  T-067). La ligne du domaine n'apparaît que lorsque les autres ont dépassé le quota par adresse. Sans Public Suffix List (`storage/app/psl`), le domaine est approché par ses derniers
   libellés : `gouv.fr` regroupe alors tous les ministères (T-077). Le quota est contrôlé avant la
   création et compté après, sans réservation : des créations parallèles peuvent le dépasser (T-084).
 - Admin : connexion Google OAuth seule, compte Google Workspace d'un domaine autorisé
