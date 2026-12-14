@@ -14,10 +14,11 @@
 - Lancer : `php artisan test` (toute la suite), `php artisan test tests/Unit/XTest.php` (un fichier).
 - **Tests d'abord** : un test qui reproduit le défaut, rouge sur l'ancien code, puis le correctif.
   Tant que T-095 est ouvert, un test qui lit `Artisan::output()` ne prouve rien s'il est le premier
-  de son processus (lancé seul par `--filter`, par exemple) : la sortie y est vide. Lire la sortie par
-  `$this->artisan(...)->expectsOutputToContain()`, ou lancer dans le même `--filter` un test qui
-  utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui (PHPUnit suit l'ordre du fichier, pas celui du
-  filtre).
+  test `RefreshDatabase` de son processus (lancé seul par `--filter`, par exemple) : la sortie y est
+  vide ; et jamais, T-095 fermé ou non, après un `$this->artisan()` dans le même test. Lire la sortie
+  par `$this->artisan(...)->expectsOutputToContain()` / `doesntExpectOutputToContain()`, ou lancer
+  dans le même `--filter` un test qui utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui (PHPUnit
+  suit l'ordre du fichier, pas celui du filtre).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

@@ -63,9 +63,11 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   d'écrire dans HubSpot, puis juste avant le message Slack ; issue `erased`) : ni fiche HubSpot
   recréée, ni message Slack ; un effacement validé après ce dernier contrôle laisse partir le message,
   jusqu'à 10 s après la fin de la commande, et l'étape Slack à la main de `gdpr:erase` le couvre :
-  elle donne à chercher les identifiants `MS-…` des tests effacés et l'adresse masquée que montrent
-  les alertes (seule trace de celles des tests déjà purgés). Un comptage des tests de collègues en
-  échec est affiché « inconnu ». Une erreur
+  elle donne à chercher les identifiants `MS-…` des tests effacés, leurs domaines d'envoi et
+  l'adresse masquée que montrent les alertes (qui retrouve aussi celles des tests déjà purgés, et
+  celles d'autres testeurs de même initiale, départagées par leur bouton HubSpot), et dit de relever
+  l'historique de la fiche HubSpot avant de l'effacer. Un comptage des tests de collègues en échec
+  est affiché « inconnu ». Une erreur
   de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
   message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
   commande dit de relancer.
@@ -73,7 +75,8 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   `alerts:spam`, un verrou HubSpot encore occupé ne retient plus l'alerte (note de saisie
   manuelle). Fiche HubSpot écrite mais id non enregistré sur le test (erreur de base) : la fiche
   est annoncée, plus de note de saisie manuelle qui la doublerait. L'échec de synchro HubSpot est
-  journalisé sans le message de l'exception (classe et statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur ; la recherche d'une
+  journalisé sans le message de l'exception (classe et statut HTTP seuls) : celui d'un échec de
+  connexion portait l'adresse du testeur ; la recherche d'une
   fiche par adresse relance tout échec de transport (connexion, connexion coupée, certificat…) sans ce
   message, avec le seul numéro d'erreur cURL, pour le journal du worker (retrait de consentement
   compris). Le domaine d'envoi est échappé dans le texte de notification Slack. À la reprise d'une

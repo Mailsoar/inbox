@@ -293,8 +293,10 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
   and just before the Slack post, and stops (`erased`) if it was erased (an erasure that commits
   after that last check, its transaction still open or the post in flight, lets the message go, up to
   10 s after the command ends; the command's « Alertes Slack éventuelles » step, printed at its end,
-  covers it: it lists the erased tests' `MS-…` ids and the masked address the alerts show, the only
-  trace of alerts whose tests were already purged, and says to search again a minute later); a database error is printed as its SQLSTATE only (a
+  covers it: it lists the erased tests' `MS-…` ids, their sending domains and the masked address
+  the alerts show, which also finds alerts of already purged tests and those of other testers with
+  the same initial (told apart by the alert's HubSpot button), says to read the HubSpot contact's
+  property history before deleting it, and to search again a minute later); a database error is printed as its SQLSTATE only (a
   `QueryException` message carries the bindings), and after the erasure commits a failed second
   detach still lets the domain-contact notice print; Slack by hand. A
   change that spreads an email to a new table must add it there.

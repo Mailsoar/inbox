@@ -250,6 +250,20 @@ class GdprEraseTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_the_slack_step_names_the_sending_domains_to_tell_alerts_apart(): void
+    {
+        // a***@acme.com est aussi l'adresse masquée d'adam@acme.com : le domaine d'envoi des tests et la
+        // fiche HubSpot départagent leurs alertes (revue de e8c6f7b)
+        $this->seedFor('alice@acme.com', '7781');
+        Test::where('unique_id', 'MS-ER7781')->update(['sending_domain' => 'brand.example']);
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->expectsOutputToContain('brand.example')
+            ->expectsOutputToContain('mailsoar_test_report_url')
+            ->doesntExpectOutputToContain('seule trace')
+            ->assertSuccessful();
+    }
+
     public function test_a_dry_run_detaches_no_colleague(): void
     {
         $this->seedFor('alice@acme.com', '7777');

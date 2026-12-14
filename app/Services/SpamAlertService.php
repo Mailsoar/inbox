@@ -56,8 +56,8 @@ class SpamAlertService
      * « erased » : le test a été effacé (gdpr:erase) avant la réservation, ou depuis : aucun message
      * Slack, et rien d'écrit dans HubSpot après l'effacement (vérifié sous le verrou HubSpot, puis juste
      * avant le message Slack) ; une synchro faite avant lui est listée par gdpr:erase. Un effacement
-     * validé après ce dernier contrôle laisse partir le message, jusqu'à 10 s après la fin de
-     * gdpr:erase : son étape Slack, qui donne les identifiants des tests, le couvre.
+     * validé après ce dernier contrôle laisse partir le message, jusqu'à SLACK_TIMEOUT_SECONDS après la
+     * fin de gdpr:erase : son étape Slack, qui donne les identifiants des tests, le couvre.
      */
     public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
@@ -178,7 +178,7 @@ class SpamAlertService
     }
 
     /**
-     * Crée ou met à jour le lead HubSpot, une seule fois par test même si l'envoi Slack est retenté :
+     * Crée ou met à jour le lead HubSpot, une seule fois par test une fois son id écrit sur le test :
      * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec dans la
      * synchro sous verrou (HubSpot ou la base) n'empêche pas l'alerte : il est signalé dans le message
      * pour une saisie manuelle, sans nouvel essai (HubSpot a pu appliquer une écriture dont la réponse
@@ -289,7 +289,7 @@ class SpamAlertService
 
     /**
      * a***@example.com : assez pour reconnaître un prospect, pas pour copier son adresse. Forme que
-     * gdpr:erase donne à chercher dans Slack, seule trace des alertes de tests déjà purgés.
+     * gdpr:erase donne à chercher dans Slack, y compris pour les alertes de tests déjà purgés.
      */
     public static function mask(string $email): string
     {
