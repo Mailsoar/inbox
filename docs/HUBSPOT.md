@@ -45,7 +45,9 @@ Verrou occupé : le job est retenté (après 60 s, puis 300 s) ; au dernier essa
 par `alerts:spam`, l'alerte part avec la note de saisie manuelle. Le job vérifie que son test existe
 encore à la réservation, sous le verrou avant d'écrire dans HubSpot, puis juste avant le message
 Slack : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire dans HubSpot ni poster dans
-Slack (issue `erased`), aux millisecondes près entre ce dernier contrôle et l'envoi.
+Slack (issue `erased`). Un effacement validé après ce dernier contrôle (sa transaction encore
+ouverte, ou le message en cours d'envoi) laisse partir le message : l'étape « Alertes Slack
+éventuelles » de `gdpr:erase`, affichée après sa validation, le couvre.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse

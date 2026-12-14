@@ -207,6 +207,30 @@ class GdprEraseTest extends TestCase
         $this->assertStringNotContainsString('alice@acme.com', $output);
     }
 
+    public function test_a_failed_count_in_a_dry_run_never_claims_an_erasure(): void
+    {
+        // En --dry-run, le second détachement n'est qu'un comptage : son échec ne doit pas dire « Effacement
+        // validé » (revue de 0b317b4)
+        Test::create(['unique_id' => 'MS-ERDRY1', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDRY1')->update(['hubspot_domain_contact_id' => '95555']);
+        $this->seedFor('alice@acme.com', '7780');
+        $this->partialMock(HubSpotLeadService::class, fn ($mock) => $mock->shouldReceive('contactIdFor')->andReturn('95555'));
+        DB::connection()->beforeExecuting(function (string $sql, array $bindings) {
+            if (str_starts_with($sql, 'select count(*) as aggregate from "tests" where "hubspot_domain_contact_id" in')
+                && in_array('95555', $bindings, true)) {
+                throw new QueryException('pgsql', $sql, $bindings, new \PDOException('serialization failure'));
+            }
+        });
+
+        $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com', '--dry-run' => true]));
+
+        $output = Artisan::output();
+        $this->assertStringNotContainsString('Effacement validé', $output);
+        $this->assertStringContainsString('Simulation', $output);
+        $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
+    }
+
     public function test_a_dry_run_detaches_no_colleague(): void
     {
         $this->seedFor('alice@acme.com', '7777');

@@ -50,7 +50,8 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   score, domaine d'envoi, date, compteur d'alertes rattachées) et n'en crée plus de nouvelle, donc ne
   relance aucun workflow de création ; jamais ses liens, sa langue, son consentement, son adresse.
   Webmails : une fiche par adresse, comme avant. Toute la synchro est sous verrou (90 s) : par domaine
-  professionnel, par adresse pour un webmail ; sans Public Suffix List, aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine>, owned by
+  professionnel, par adresse pour un webmail ou sans Public Suffix List ; sans elle, aucun
+  regroupement. Note Slack « HubSpot: added to the existing contact for <domaine>, owned by
   <propriétaire> ». La fiche n'est retrouvée que tant qu'un test du domaine reste en base (rétention).
   Détail : `docs/HUBSPOT.md`.
 - `gdpr:erase` liste à part la fiche de domaine d'un collègue, avec la consigne de ne pas la
@@ -60,7 +61,8 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   commande s'arrête sans rien effacer, à relancer). Une alerte de l'adresse en cours pendant
   l'effacement s'arrête dès qu'elle voit son test effacé (à la réservation, sous ce verrou avant
   d'écrire dans HubSpot, puis juste avant le message Slack ; issue `erased`) : ni fiche HubSpot
-  recréée, ni message Slack, aux millisecondes près entre ce dernier contrôle et l'envoi. Une erreur
+  recréée, ni message Slack ; un effacement validé après ce dernier contrôle laisse partir le message,
+  que l'étape Slack à la main de `gdpr:erase` couvre. Une erreur
   de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
   message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
   commande dit de relancer.

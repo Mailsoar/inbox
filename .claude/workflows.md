@@ -60,12 +60,14 @@ Après un changement de code servi :
 - démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire,
   et se relance seul toutes les heures (`--max-runtime=3600`) ; pour ne pas attendre, le redémarrer
   après un changement qu'il charge. Préférer un `kill -TERM` du seul processus du démon,
-  `kill -TERM "$(pgrep -fx 'php8.5 artisan emails:watch')"` (jamais `pkill -f emails:watch`, qui
-  toucherait aussi le shell qui le lance et toute commande voisine contenant ce texte ; si `kill`
-  répond « arguments must be process or job IDs », aucun ou plusieurs démons : les lister par
-  `pgrep -fax 'php8.5 artisan emails:watch'`, en recopiant la ligne `command=` de
-  `/etc/supervisor/conf.d/daemon-1274993.conf` après un changement de PHP) : il finit le relevé en cours, relève et drainage compris
-  (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Un
+  `kill -TERM "$(pgrep -fx 'php8.5 artisan emails:watch')"` : il finit le relevé en cours, relève et
+  drainage compris (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Jamais
+  `pkill -f emails:watch`, qui toucherait aussi le shell qui le lance et toute commande voisine
+  contenant ce texte. Le motif des deux `pgrep` est la ligne `command=` de
+  `/etc/supervisor/conf.d/daemon-1274993.conf` (à recopier après un changement de PHP). Si `kill`
+  répond « `': not a pid or valid job spec », aucun démon ne correspond (relance en cours, ou motif
+  périmé) ; « arguments must be process or job IDs », plusieurs : les lister par
+  `pgrep -fax 'php8.5 artisan emails:watch'`. Un
   redémarrage Supervisor (API Forge `POST /servers/972169/background-processes/1274993/actions`, ou
   l'interface Forge, si c'est bien un `supervisorctl restart` : non vérifié) arrête tout le groupe
   (`stopasgroup`, `killasgroup`, `stopwaitsecs=60`) : un relevé de plus de 60 s y est coupé en plein

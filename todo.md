@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-095
+> Prochain ID : T-096
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -331,8 +331,10 @@ saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
     la release active à son lancement (`readlink /proc/<pid>/cwd` → `releases/84882638` le
     2026-12-14), et il garde l'ancien code, workers des alertes compris, jusqu'à son recyclage
     (`--max-runtime=3600`) : une heure d'alertes sans regroupement. `kill -TERM` du seul démon
-    (`pgrep -fx 'php /home/forge/inbox.mailsoar.com/current/artisan emails:watch'`), puis vérifier
-    que le `cwd` du nouveau processus est la nouvelle release.
+    (`pgrep -fx 'php /home/forge/inbox.mailsoar.com/current/artisan emails:watch'`, motif = la ligne
+    `command=` de la conf ; aucun ou plusieurs PID : la relire), attendre sa sortie (jusqu'à 5 min :
+    il finit son relevé et son drainage), puis vérifier que `pgrep` rend un autre PID, dont le `cwd`
+    est la nouvelle release.
 - Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les dix en ont une
 
 ## T-088 [NORMAL][alertes] Alerte perdue quand le worker meurt en plein job
@@ -404,21 +406,45 @@ et business-rules-scope-reviewer, revues de 4b25564 et e723177). `LOG_CHANNEL` n
 Piste : `<env name="LOG_LEVEL" value="emergency"/>` dans `phpunit.xml` (tous les canaux de
 `config/logging.php` lisent ce niveau ; `MessageLogged` est émis quel que soit le niveau, à vérifier
 sur les tests qui l'écoutent).
-- Verifier : `grep -c 'name="LOG_LEVEL"' phpunit.xml` (0 = ouvert)
+- Verifier : `grep -c 'name="LOG_LEVEL" value="emergency"' phpunit.xml` (0 = ouvert ; la valeur compte : `error`, celle du dev, laisserait passer les lignes de tests)
 
-## T-094 [NORMAL][securite] Journaux et `.env` du dev lisibles par tous les comptes du serveur
+## T-094 [NORMAL][securite] Secrets, sessions et journaux du dev lisibles par tous les comptes du serveur
 
-Sous `/home/forge` (755) et `storage/logs` (775), tout compte local lit :
-- `laravel.log`, recréé par le logrotate de Forge (`/etc/logrotate.d/forge-3535238`, `create 755`) ;
-- les fichiers quotidiens, créés par Monolog en 664 (le canal `daily` n'a pas de clé `permission`) ;
-- leurs copies `.gz` (664), avec les messages d'exception qu'elles gardent (T-090) ;
-- le `.env` partagé du site (`/home/forge/inbox-dev.myaeda.com/.env`, 775), avec ses secrets.
+Sous `/home/forge` (755), tout compte local lit :
+- le `.env` partagé du site (`/home/forge/inbox-dev.myaeda.com/.env`, 775) et sa copie
+  `.env.bak-2026-12-04` (775), aux mêmes `APP_KEY` et `DB_PASSWORD` (superutilisateur PostgreSQL
+  `forge`) ;
+- `storage/framework/sessions` (775 : les noms de fichiers sont les identifiants de session ; fichiers
+  en 644 et 664) : jeton d'appareil de confiance en clair, adresse vérifiée, tests possédés ; avec
+  l'`APP_KEY` lisible, un cookie de session valide se fabrique, sessions d'admin comprises ;
+- `storage/logs` (775) : `laravel.log` (logrotate de Forge, `create 755`), les fichiers quotidiens de
+  Monolog et leurs `.gz` (664, messages d'exception, T-090), les sorties `appendOutputTo` du
+  planificateur (créées sous l'umask) ;
+- le journal Supervisor du démon (`/home/forge/.forge/daemon-1274993.log`, root, 644), qui reçoit les
+  messages d'exception des cycles (`WatchEmailsCommand`).
 
-Seuls `root` et `postgres` ont un shell en plus de `forge` (gdpr-compliance-reviewer et
-business-rules-scope-reviewer, revues de 4b25564 et e723177). Pistes :
-- `'permission' => 0640` sur les canaux `daily` et `single` ;
-- `create 640` dans le logrotate (réglage serveur, hors dépôt : Forge ou root) ;
-- `chmod 750 storage/logs`, `chmod 640` du `.env`, puis corriger les fichiers existants.
+Seuls `root` et `postgres` ont un shell en plus de `forge`, mais un compte de service sans shell lit
+aussi, et le rôle PostgreSQL de l'application, superutilisateur, lit les fichiers lisibles par tous
+(`pg_read_file`) (gdpr-compliance-reviewer, business-rules-scope-reviewer et
+laravel-security-reviewer, revues de 4b25564, e723177 et 0b317b4). Pistes :
+- supprimer `.env.bak-2026-12-04` si l'utilisateur confirme qu'il ne sert plus, sinon `chmod 640` ;
+  `chmod 640` du `.env` ;
+- `chmod 750` de `storage/logs` et `storage/framework/sessions` (fermer le répertoire suffit, quel
+  que soit le mode des fichiers créés ensuite sous l'umask) ;
+- `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing` ;
+- le journal du démon : réglage Supervisor ou Forge (hors dépôt, root).
 
 Production non vérifiée.
-- Verifier : `find storage/logs/ /home/forge/inbox-dev.myaeda.com/.env -perm -o=r | wc -l` (plus de 0 = ouvert)
+- Verifier : `stat -Lc '%a %n' /home/forge/inbox-dev.myaeda.com/.env* /home/forge/inbox-dev.myaeda.com/storage/logs /home/forge/inbox-dev.myaeda.com/storage/framework/sessions /home/forge/.forge/daemon-1274993.log | grep -vc '0 '` (plus de 0 = ouvert : un chiffre « autres » non nul ; un fichier `.env*` supprimé sort du compte)
+
+## T-095 [NORMAL][tests] `Artisan::output()` vide dans le premier test d'un processus
+
+`RefreshDatabase` lance `migrate:fresh` par `$this->artisan()` au premier test du processus : le
+`PendingCommand` lie `OutputStyle` à un mock dont le `BufferedOutput` n'écrit rien, et la liaison
+reste pour tout ce test. Un test qui lit `Artisan::output()` voit alors une chaîne vide quand il
+tourne seul (`--filter`) : une assertion « ne contient pas » passe à tort, une preuve du rouge peut
+échouer pour une autre raison que celle visée (constaté le 2026-12-14 sur les tests de `gdpr:erase`
+de la revue de 0b317b4). Piste : dans `Tests\TestCase::setUp()`, retirer cette liaison après
+`parent::setUp()` (`$this->app->offsetUnset(OutputStyle::class)`), en gardant `$this->artisan()`
+pour les tests qui l'utilisent.
+- Verifier : `timeout 200 php artisan test tests/Feature/GdprEraseTest.php --filter=test_a_failed_count_in_a_dry_run_never_claims_an_erasure 2>&1 | grep -c '1 passed'` (0 = ouvert)

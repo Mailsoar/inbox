@@ -5,7 +5,10 @@ namespace App\Exceptions;
 use RuntimeException;
 
 /**
- * Le test d'une alerte a été effacé (gdpr:erase) entre sa réservation et la synchro HubSpot : rien ne
- * doit recréer la fiche de l'adresse effacée ni partir dans Slack (T-067, revue de 4b25564).
+ * Le test d'une alerte a été effacé (gdpr:erase) entre sa réservation et le message Slack : levée sous
+ * le verrou HubSpot avant toute écriture, puis juste avant Slack. Rien ne doit recréer la fiche de
+ * l'adresse effacée ni partir dans Slack ; un effacement validé après le dernier contrôle laisse
+ * partir le message, que l'étape Slack à la main de gdpr:erase couvre (T-067, revues de 4b25564 et
+ * e723177).
  */
 class TestErasedException extends RuntimeException {}

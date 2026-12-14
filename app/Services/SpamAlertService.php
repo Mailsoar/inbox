@@ -47,7 +47,8 @@ class SpamAlertService
      * $lastAttempt : dernier essai du job ; le verrou HubSpot (domaine ou adresse) encore occupé n'y
      * fait plus attendre l'alerte, qui part avec la note de saisie manuelle.
      * « erased » : le test a été effacé (gdpr:erase) avant la réservation, ou depuis : rien n'est parti
-     * (vérifié sous le verrou HubSpot, puis juste avant le message Slack).
+     * (vérifié sous le verrou HubSpot, puis juste avant le message Slack). Un effacement validé après ce
+     * dernier contrôle laisse partir le message : l'étape Slack à la main de gdpr:erase le couvre.
      */
     public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
@@ -178,7 +179,8 @@ class SpamAlertService
      * Public Suffix List : verrou par adresse, et aucun regroupement (le repli à libellés réunirait des
      * organisations sans rapport : tous les *.gouv.fr). Verrou occupé : exception, la réservation est
      * rendue et le job retente ; au dernier essai, échec signalé. Test effacé entre-temps (gdpr:erase,
-     * qui tient le même verrou) : TestErasedException, rien n'est écrit dans HubSpot ni posté.
+     * qui tient le même verrou) : TestErasedException, rien n'est écrit dans HubSpot ; handle() la lève
+     * aussi juste avant le message Slack, pour un effacement que la synchro n'a pas vu.
      *
      * Fiche synchronisée (domain : domaine de la fiche rattachée, null pour la fiche du testeur),
      * false en cas d'échec, null si HubSpot n'est pas configuré.

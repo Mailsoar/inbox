@@ -146,8 +146,11 @@ class GdprEraseCommand extends Command
         } catch (QueryException $e) {
             $detachFailed = true;
             Log::error('[gdpr:erase] Détachement des collègues en échec', ['sqlstate' => $e->getCode()]);
-            $this->error('Effacement validé, mais le détachement des tests de collègues de la fiche trouvée par'
-                .' HubSpot a échoué (SQLSTATE '.$e->getCode().') : relancer la commande (sans risque).');
+            $this->error($dryRun
+                ? 'Simulation : le comptage des tests de collègues de la fiche trouvée par HubSpot a échoué'
+                    .' (SQLSTATE '.$e->getCode().') ; rien n\'a été effacé.'
+                : 'Effacement validé, mais le détachement des tests de collègues de la fiche trouvée par'
+                    .' HubSpot a échoué (SQLSTATE '.$e->getCode().') : relancer la commande (sans risque).');
         }
         if ($hubspotIds->isNotEmpty()) {
             $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')." : {$detached}");
