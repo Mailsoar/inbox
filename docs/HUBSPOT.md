@@ -92,12 +92,13 @@ gardent tout le message d'alerte : l'adresse masquée, le domaine d'envoi, la da
 le départ du test en relatif (« started … ago ») et son identifiant `MS-…` (ses liens vers l'admin
 et le rapport ne mènent plus à rien après la purge), son statut, le taux et le placement, le détail
 par fournisseur, les résultats SPF/DKIM/DMARC, le score, la langue, le consentement (Yes/No) au
-moment de l'alerte, la note HubSpot (propriétaire, domaine de la fiche d'un collègue, ou échec de la
-synchro) et le bouton « HubSpot contact », qui pour une alerte rattachée mène à la fiche, gardée, du
-collègue, dont l'historique garde les chiffres de ce test ; les effacer dans le doute retirerait
-celles d'autres testeurs de même initiale et de même domaine d'adresse, dont certaines n'ont aucune
-copie dans HubSpot. La commande dit aussi de chercher de nouveau une minute plus tard. Sa ligne
-Slack est échappée : un domaine d'envoi venu du `d=` d'une signature DKIM peut contenir `<`.
+moment de l'alerte, la note HubSpot (propriétaire, domaine de la fiche d'un collègue, échec de la
+synchro, ou reprise d'un job déjà synchronisé) et, quand la synchro a réussi, le bouton « HubSpot
+contact », qui pour une alerte rattachée mène à la fiche, gardée, du collègue, dont l'historique
+garde les chiffres de ce test ; les effacer dans le doute retirerait celles d'autres testeurs de
+même initiale et de même domaine d'adresse, dont certaines n'ont aucune copie dans HubSpot. La
+commande dit aussi de chercher de nouveau une minute plus tard. Sa ligne Slack est échappée : un
+domaine d'envoi venu du `d=` d'une signature DKIM peut contenir `<`.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse
