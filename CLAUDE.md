@@ -10,9 +10,14 @@ Système de travail supervisé par agents, repris d'AEDA (`/home/forge/local.mya
 ## ⚠️ Où l'on travaille — à lire avant toute action
 
 - **Ce checkout EST le site de dev en ligne.** `/home/forge/inbox-dev.myaeda.com/current` pointe vers
-  cette release (`releases/84827353`) : toute modification est servie immédiatement. Il n'y a PAS
-  d'auto-déploiement Forge, et l'utilisateur ne déploie plus par Forge (décision du 2026-12-04) : on
-  travaille ici, et pousser sur GitHub ne déploie rien — mais un push reste la décision de l'utilisateur.
+  cette release (`releases/84827353`) : toute modification est servie immédiatement. Le site de dev
+  n'a PAS d'auto-déploiement Forge, et l'utilisateur ne le déploie plus par Forge (décision du
+  2026-12-04) : on travaille ici.
+- **Pousser sur `main` déploie la PRODUCTION.** Forge y crée une release, lance les migrations en
+  attente et met la config en cache (constaté le 2026-12-14 : push à 17:55:47 UTC, release de
+  production à 17:56:36). Un push reste la décision de l'utilisateur, et c'est une mise en
+  production : le lui dire en le proposant, et relire avant les préconditions de déploiement de
+  `todo.md`. Production : `.claude/workflows.md`, section « Déploiement ».
 - **URL : https://inbox-dev.myaeda.com**, derrière Cloudflare Access (application « Inbox dev »,
   politique « Mailsoar ») et le tunnel `aeda-dev` ; nginx coupe tout ce qui ne vient pas du tunnel
   (`/etc/nginx/forge-conf/3535238/server/tunnel-only.conf`). `inbox-dev.mailsoar.com` n'est plus servi

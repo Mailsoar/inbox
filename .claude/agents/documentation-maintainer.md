@@ -254,7 +254,8 @@ covers, report the stale lines of that topic (not the whole file every time):
 ## Project facts (true on 2026-12-04, re-check)
 
 - The checkout is the live dev site (`/home/forge/inbox-dev.myaeda.com/current` → this release);
-  no auto-deploy. README installation steps describe a generic local install, not this setup.
+  no auto-deploy of this site, but a push to `main` deploys production (`.claude/workflows.md`,
+  « Production »). README installation steps describe a generic local install, not this setup.
 - The test suite is green since 2026-12-04 (T-001 closed): documentation that says "run
   `php artisan test`" should also say it runs only on `inbox_testing` (`tests/TestCase.php`, `phpunit.xml:26-27`).
 - `plans/` holds the plans; `todo.md` is the backlog (T-NNN ids). Neither is in your lane.

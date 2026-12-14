@@ -27,6 +27,8 @@ corrige (le trailer, le statut d'un constat, ou la garde elle-même), il ne se c
 ## Push
 
 - **Toujours sur accord explicite de l'utilisateur**, à chaque fois.
+- **Un push sur `main` déploie la production** (section « Production » ci-dessous) : le dire à
+  l'utilisateur en le proposant, et relire avant les préconditions de déploiement de `todo.md`.
 - `git push origin main` depuis ce checkout. Le pre-push : registre de revue (chaque commit nouveau
   revu, aucun constat `CRITICAL`/`HIGH`/inconnu sans statut), contrat synchronisé, tests des hooks si
   l'outillage change, audit des dépendances si un lock change, puis la suite de tests (sur
@@ -37,9 +39,10 @@ corrige (le trailer, le statut d'un constat, ou la garde elle-même), il ne se c
 ## Déploiement
 
 Ce checkout EST le site de dev (`/home/forge/inbox-dev.myaeda.com/current` → `releases/84827353`) :
-un fichier modifié est servi immédiatement, sans étape de déploiement. Il n'y a pas d'auto-déploiement
-Forge, et l'utilisateur a décidé le 2026-12-04 de ne plus déployer par Forge : un déploiement Forge
-créerait une nouvelle release et déplacerait `current` (le rappel de début de session le signale).
+un fichier modifié est servi immédiatement, sans étape de déploiement. Ce site n'a pas
+d'auto-déploiement Forge (la production, si : « Production » ci-dessous), et l'utilisateur a décidé
+le 2026-12-04 de ne plus déployer par Forge : un déploiement Forge créerait une nouvelle release et
+déplacerait `current` (le rappel de début de session le signale).
 
 Après un changement de code servi :
 - vues Blade : rien à faire (compilées à la volée) ;
@@ -73,11 +76,30 @@ Après un changement de code servi :
   (`stopasgroup`, `killasgroup`, `stopwaitsecs=60`) : un relevé de plus de 60 s y est coupé en plein
   job.
 
+### Production
+
+Site `/home/forge/inbox.mailsoar.com` sur un autre serveur (hôte `aeda-staging`), `.env` partagé à
+la racine du site, `current` → `releases/<id>`. **Un push sur `main` le déploie** (auto-déploiement
+Forge, constaté le 2026-12-14 : push à 17:55:47 UTC, `releases/85762681` créée à 17:56:36) :
+- les migrations en attente tournent au déploiement (lot 25 ce jour-là) : une migration poussée
+  touche la base de production dans la minute ;
+- la config est mise en cache dans la nouvelle release (`bootstrap/cache/config.php`, 3 s après sa
+  création) depuis le `.env` partagé : une clé ajoutée au `.env` ensuite n'est lue qu'après un
+  `config:cache` dans la release active, ou au déploiement suivant ;
+- le démon `emails:watch` (Supervisor, `daemon-1099598`, `command=php
+  /home/forge/inbox.mailsoar.com/current/artisan emails:watch`) garde la release de son lancement
+  jusqu'à son recyclage horaire (`--max-runtime=3600`) ; le 2026-12-14, il tournait sur la nouvelle
+  release 16 min après le déploiement.
+
+Accès de Claude : lecture seule (SSH), sauf demande explicite de l'utilisateur ; jamais de valeur
+du `.env` affichée.
+
 ## Migrations
 
 - Compatibles PostgreSQL ; `down()` défait réellement `up()`.
 - `php artisan migrate --force` sur la base vivante `inbox` (APP_ENV=local) uniquement sur accord de
   l'utilisateur, après la revue du commit qui porte la migration.
+- En production, elle tourne d'elle-même au déploiement qui suit le push (« Production » ci-dessus).
 - Une base vide se monte depuis `database/schema/pgsql-schema.sql` : une migration qui crée ou modifie
   une table de base doit garder ce dump cohérent (mais jamais `schema:dump` sur la base vivante sans
   accord : la garde le refuse).

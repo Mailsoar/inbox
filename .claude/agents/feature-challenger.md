@@ -207,9 +207,9 @@ Answer, with `file:line` for every claim about the repository:
   (`tailwind.config.js`, `package.json`) for public pages, Bootstrap in the admin — no Livewire, no
   SPA. Take stack facts from `composer.lock` and `php -v`, not from README prose.
 - **Environments.** `.env` points at `DB_DATABASE=inbox`, the LIVE dev database; tests run only on
-  `inbox_testing` (`tests/TestCase.php:21-35` refuses any other, `phpunit.xml:26-27` forces it).
-  There is no auto-deploy; routes are not cached (removed 2026-12-04), so a new route is served at
-  once — a plan must not add a `route:cache` step.
+  `inbox_testing` (`tests/TestCase.php:21-35` refuses any other, `phpunit.xml:26-27` forces it). The
+  dev site has no auto-deploy (a push to `main` deploys production); routes are not cached (removed
+  2026-12-04), so a new route is served at once — a plan must not add a `route:cache` step.
 - **Test suite.** `tests/Feature`, `tests/Unit`; the suite is green since 2026-12-04 (T-001 closed);
   re-check with `php artisan test`. A request whose "Représentation (tests d'abord)" leans on an
   existing test must check that test passes today.

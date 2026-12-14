@@ -26,14 +26,6 @@ Fichier unique des items ouverts qui survivent à une session. Règles reprises 
 
 Rien n'est reporté « à plus tard » hors de ce fichier : ce qui est trouvé y entre comme item.
 
-## T-049 [NORMAL][perf] Index unique de user_preferences.email sensible à la casse
-
-Migration écrite (`2026_12_04_190000_make_user_preferences_email_unique_case_insensitive`) : index
-unique `LOWER(email)` à la place de l'index sur `email` brut. Production vérifiée le 2026-12-04 en
-lecture seule : 5 lignes, aucun doublon, aucune casse mixte ; dev : aucun doublon. Lancée sur le dev
-(`inbox`, lot 28) avec l'accord de l'utilisateur ; reste la production, au déploiement de T-087.
-- Verifier : manuel : en production, `php artisan migrate:status | grep 2026_12_04_190000` affiche « Ran » (sur le dev, « Ran » depuis le 2026-12-14 : ne ferme pas l'item)
-
 ## T-061 [NORMAL][ops] Application Microsoft (Azure) introuvable : OAuth Outlook impossible à reconfigurer
 
 Constaté le 2026-12-04 : l'utilisateur n'a plus accès au compte Azure qui porte l'application OAuth
@@ -68,9 +60,11 @@ même chose, le consentement reste valable).
 
 Vérifié le 2026-12-10 dans la config en cache de production : ni clé de site ni secret, donc
 `recaptchaRequired()` renvoie false et le formulaire public n'a aucun contrôle anti-robot, sans le
-moindre journal (`TestController::recaptchaRequired`). À faire avant le déploiement de T-067 : poser les clés
-(puis `config:cache` en production) et rendre leur absence visible en production (journal d'erreur ou
-contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-14).
+moindre journal (`TestController::recaptchaRequired`). À faire avant le déploiement de T-067 : poser
+les clés (puis `config:cache` en production) et rendre leur absence visible en production (journal
+d'erreur ou contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-14). Le code
+de T-067 est pourtant en production depuis le 2026-12-14, 17:56 UTC (déployé par le push) : clé de
+site absente de la config mise en cache par ce déploiement, relevé le même jour.
 - Verifier : manuel : en production, `php artisan tinker --execute 'var_dump((bool) config("services.recaptcha.secret"));'` affiche false (= clés ouvertes) ; et une production sans aucune clé le signale (journal d'erreur ou contrôle de santé, à nommer ici une fois choisi)
 
 ## T-070 [NORMAL][alertes] Fils Slack groupés sur un domaine d'envoi partagé par un routeur
@@ -283,6 +277,10 @@ mailbox-integration-reviewer le 2026-12-14 (revue de 13cb891), vérifié dans le
 
 ## T-087 [BLOQUANT][metier] Préconditions du déploiement de T-067 en production
 
+**Déployé le 2026-12-14 à 17:56 UTC** par le push de e230445 : un push sur `main` déploie la
+production (auto-déploiement Forge, ignoré jusque-là ; `.claude/workflows.md`, « Production »). Les
+étapes 1, 2, 5, 6 et 7 n'étaient pas faites et restent à faire au plus tôt ; 9 est due.
+
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
 hors code, qui ne vivaient que dans le plan de T-067, supprimé à sa clôture
 (business-rules-scope-reviewer, revues de 672ddc8 et a861948, 523c0cd, b46015f, 7bfe2b5) ; 1, 2, 3,
@@ -297,14 +295,17 @@ aussitôt après l'activation ; 9 après :
    du testeur et le regroupement par domaine ne joue jamais ;
 2. clés reCAPTCHA en production (T-069) ;
 3. poser `RATE_LIMIT_PER_DOMAIN` dans le `.env` partagé AVANT de déployer si la valeur voulue
-   diffère de 20. La production se déploie sans interruption (`current` → `releases/84882638`, lu
-   le 2026-12-14) et chaque release a son propre `bootstrap/cache` : le nouveau code ne lit jamais
-   la config mise en cache par l'ancien (qui n'aurait ni `rate_limit_per_domain`, lu 0 sans second
+   diffère de 20. La production se déploie sans interruption (`current` → `releases/84882638`, lu le
+   2026-12-14) et chaque release a son propre `bootstrap/cache` : le nouveau code ne lit jamais la
+   config mise en cache par l'ancien (qui n'aurait ni `rate_limit_per_domain`, lu 0 sans second
    défaut, ni `free_email_domains`) ; il lit son propre cache, construit au déploiement depuis ce
    `.env` (`config.php` écrit 46 s après la création de la release le 2026-12-04), ou sa config en
-   direct ;
-4. migrations `2026_12_04_190000` (T-049), `2026_12_14_085000`, `2026_12_14_090000` et
-   `2026_12_14_100000` en production ;
+   direct. Fait le 2026-12-14, après le déploiement, à la demande de l'utilisateur :
+   `RATE_LIMIT_PER_DOMAIN=20` ajouté au `.env` partagé ; la valeur appliquée était déjà 20 (défaut,
+   mis en cache au déploiement).
+4. migrations `2026_12_04_190000`, `2026_12_14_085000`, `2026_12_14_090000` et
+   `2026_12_14_100000` en production. Fait le 2026-12-14 par le déploiement : les trois du
+   2026-12-14 au lot 25, `2026_12_04_190000` au lot 24 (`migrate:status` de production).
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
 6. une phrase dans la politique de confidentialité : les résultats du test d'une adresse
@@ -312,7 +313,7 @@ aussitôt après l'activation ; 9 après :
    consultée par l'équipe commerciale ;
 7. nettoyage dans HubSpot des 71 fiches euploading.com (équipe ; les consentements : T-068) ;
 8. la Public Suffix List présente en production (`storage/app/psl/public_suffix_list.dat`), sans
-   quoi rien n'est regroupé (relevé présent le 2026-12-10 : un relevé, pas la note « fait ») ;
+   quoi rien n'est regroupé. Fait : présente le 2026-12-14 après le déploiement.
 9. après le déploiement (décision de l'utilisateur, T-067) : au prochain domaine qui revient avec
    une autre adresse, une seule fiche, `mailsoar_test_alert_count` qui monte, la note Slack
    « HubSpot: added to the existing contact for <domaine>, owned by <propriétaire> », et le workflow
@@ -321,14 +322,15 @@ aussitôt après l'activation ; 9 après :
    repli à deux libellés), jamais avec elle ;
 10. redémarrer le démon `emails:watch` de production aussitôt après l'activation : lancé par
     Supervisor (`/etc/supervisor/conf.d/daemon-1099598.conf`, `command=php
-    /home/forge/inbox.mailsoar.com/current/artisan emails:watch`), son répertoire de travail est
-    la release active à son lancement (`readlink /proc/<pid>/cwd` → `releases/84882638` le
-    2026-12-14), et il garde l'ancien code, workers des alertes compris, jusqu'à son recyclage
+    /home/forge/inbox.mailsoar.com/current/artisan emails:watch`), son répertoire de travail est la
+    release active à son lancement (`readlink /proc/<pid>/cwd` → `releases/84882638` le 2026-12-14),
+    et il garde l'ancien code, workers des alertes compris, jusqu'à son recyclage
     (`--max-runtime=3600`) : une heure d'alertes sans regroupement. `kill -TERM` du seul démon
     (`pgrep -fx 'php /home/forge/inbox.mailsoar.com/current/artisan emails:watch'`, motif = la ligne
     `command=` de la conf ; aucun ou plusieurs PID : la relire), attendre sa sortie (jusqu'à 5 min :
     il finit son relevé et son drainage), puis vérifier que `pgrep` rend un autre PID, dont le `cwd`
-    est la nouvelle release.
+    est la nouvelle release. Fait le 2026-12-14 sans intervention : un seul démon, sur
+    `releases/85762681` depuis 18:12 UTC (recyclage horaire).
 - Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les dix en ont une
 
 ## T-088 [BLOQUANT][alertes] Alerte perdue quand le worker meurt en plein job ou que la base tombe pendant l'envoi

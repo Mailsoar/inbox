@@ -198,9 +198,10 @@ misuse that CAUSES one of those in one line under `Outside my lane`.
 - About 120 `DB::table / DB::raw / DB::select` calls in `app/` (`grep -rn` count, 2026-12-04).
 - Scheduler in `app/Console/Kernel.php` (Europe/Paris for the cleanup jobs); commands are
   auto-loaded from `app/Console/Commands`.
-- The checkout IS the live dev site (`current` → this release). There is no auto-deploy; a
+- The checkout IS the live dev site (`current` → this release). It has no auto-deploy; a
   migration is applied by hand to the live `inbox` database, so a migration that is wrong is wrong
-  on the shared dev data at once.
+  on the shared dev data at once — and a push to `main` deploys production, where Forge runs every
+  pending migration within the minute.
 
 ## Checklist — Eloquent and models
 

@@ -187,9 +187,10 @@ run only a mode that writes nothing).
 
 In rough order of what they cost:
 
-1. **An instruction that is destructive HERE.** This checkout is the live dev site
-   (`readlink -f /home/forge/inbox-dev.myaeda.com/current` — re-check), `.env` points at the live
-   database `inbox`, there is no other environment and no auto-deploy. So, wherever a document
+1. **An instruction that is destructive HERE.** This checkout is the live dev site (`readlink -f
+   /home/forge/inbox-dev.myaeda.com/current` — re-check), `.env` points at the live database
+   `inbox`, and this site has no auto-deploy — but a push to `main` deploys production (Forge runs
+   the migrations and caches the config there: `.claude/workflows.md`). So, wherever a document
    recommends or a permission allows it: `migrate:fresh|refresh|reset`, `db:wipe`, `db:seed` on the
    default connection; any test run not pinned to `inbox_testing`; `git checkout|switch|reset|clean`
    on the live tree; `rm -rf` over tracked files (`git ls-files <path>`); `npm run dev` (Vite writes
