@@ -20,13 +20,18 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
- * Droit à l'effacement (T-032) : efface les tests de l'adresse (résultats et pivot en cascade), ses
- * vérifications, appareils de confiance, préférences, consentement et quotas d'adresse. L'adresse
- * reste ailleurs (T-104) : dans la charge des jobs en file ou en échec (failed_jobs purgé après 7 à
- * 8 jours), dans les fichiers de session jusqu'à leur ramassage, dans les journaux, dans les
- * résultats (en-têtes, objet, aperçu) des tests d'autres visiteurs, et les messages reçus restent
- * sans échéance dans les boîtes du panel (T-105). La fiche HubSpot n'est pas supprimée ici : c'est
- * la base commerciale, partagée avec l'équipe ; la commande donne son lien pour un effacement à la
+ * Droit à l'effacement (T-032) : efface, sous l'adresse exacte (en minuscules ; ses alias,
+ * +étiquette ou points Gmail, ne sont effacés que dans les quotas, T-106), les tests de l'adresse
+ * (résultats et pivot en cascade), ses vérifications, appareils de confiance, préférences,
+ * consentement et quotas d'adresse. L'adresse reste ailleurs (T-104) : dans la charge des jobs en
+ * file ou en échec (failed_jobs purgé après 7 à 8 jours), dans les fichiers de session jusqu'à leur
+ * ramassage (`verified_email`, `verified_ip`, et `_previous.url` qui garde
+ * /my-tests/verify?email=…), dans les journaux de Laravel et du serveur web (les URL de
+ * vérification et de désinscription la portent ; nginx garde 14 jours), chez le fournisseur qui
+ * envoie les codes de vérification, dans les résultats (en-têtes, objet, aperçu) des tests d'autres
+ * visiteurs qui la contiennent (expéditeur, Reply-To, corps…), et les messages reçus restent sans
+ * échéance dans les boîtes du panel (T-105). La fiche HubSpot n'est pas supprimée ici : c'est la
+ * base commerciale, partagée avec l'équipe ; la commande donne son lien pour un effacement à la
  * main dans HubSpot. Les alertes Slack déjà postées sont à effacer dans Slack : la commande donne à
  * y chercher les identifiants MS-… des tests et l'adresse masquée qu'elles montrent, qui retrouve
  * aussi les alertes de tests déjà purgés et celles d'autres testeurs de même initiale. Une alerte

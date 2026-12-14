@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-106
+> Prochain ID : T-107
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -399,12 +399,16 @@ ligne de 2 et 3) :
    précédent, cas 4, peut rester, et l'alerte être déjà dans le canal), aucune reprise des
    réservations ne le voit : alerte perdue, ou postée sans trace. Issue exigée : la reprise voit les
    tests terminés sans réservation, par un balayage des tests `completed` / `timeout` sans
-   `spam_alert_sent_at` borné à une fenêtre de fin récente (au moins l'âge plafond de 5 et l'horizon
-   des essais de 7 ; `tests_created_at_index` suffit, sans index nouveau), le taux calculé en une
-   requête pour la fenêtre ou une marque d'évaluation pour sortir les tests sous le seuil (une
-   relance depuis `failed()` ne suffit pas : elle ne tourne pas quand le worker est tué, et demande
-   une garde contre la boucle) ; puis l'issue de 7 pour la suite (recherche avant tout renvoi, ou
-   doublon accepté).
+   `spam_alert_sent_at` borné sur `created_at` (la fenêtre de fin, au moins l'âge plafond de 5 et
+   l'horizon des essais de 7, élargie de `test_retention_days` : `forceRecheck` rouvre un test de
+   tout âge jusqu'à sa purge, et `tests` n'a pas de colonne de fin indexée ;
+   `tests_created_at_index` suffit alors, sans index nouveau ; un test du sous-cas « test rouvert
+   par l'admin, dernier essai tué avant la réservation »), le taux calculé en une requête pour la
+   fenêtre ou une marque d'évaluation pour sortir les tests sous le seuil (une relance depuis
+   `failed()` ne tourne, pour un worker tué, qu'après `retry_after` (180 s), quand le job est repris
+   et marqué en échec, en un seul appel jamais réessayé (perdu si le worker est tué ou la base
+   indisponible pendant `failed()`), et demande une garde contre la boucle) ; puis l'issue de 7 pour
+   la suite (recherche avant tout renvoi, ou doublon accepté).
 - Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet et 2 se couvre par trois tests : alerte trouvée au premier niveau ; suite trouvée dans un fil que `openThreadFor` recalculé ne rend plus, fenêtre `thread_days` passée ou fil plus récent du domaine, avec le ts du parent écrit ; alerte absente) ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
@@ -614,12 +618,13 @@ lequel (mesuré par laravel-security-reviewer avec `RATE_LIMIT_PER_IP=0` : il pa
 du quota partagé entre alias échoue). Contournement en attendant : préfixer le lancement par
 `RATE_LIMIT_PER_DOMAIN=20` (et toute autre variable de quota modifiée dans le `.env`). Signalé par
 laravel-security-reviewer (revues de a3438fb et b12db92). Piste : les trois fixées aux défauts du
-code dans `phpunit.xml` par `<server … force="true"/>` (`<env force>` n'écrit que `putenv` et
+code dans `phpunit.xml` par `<server …/>`, une entrée par nom (`<env force>` n'écrit que `putenv` et
 `$_ENV`, et Laravel lit `$_SERVER` d'abord : une variable exportée dans le shell passerait encore ;
-les `DB_*` n'y échappent que par le contrôle de `tests/TestCase.php`), ou ces trois valeurs
-contrôlées dans `TestCase`, et `'quota' => 'email'` vérifié dans ce test (mesures de
-laravel-security-reviewer, revue de 08c9ade).
-- Verifier : `php -r '$d=new DOMDocument;$d->load($argv[1]);$x=new DOMXPath($d);$n=0;foreach(["DOMAIN"=>20,"EMAIL"=>50,"IP"=>100] as $k=>$v){$n+=$x->query("//php/server[@name=\"RATE_LIMIT_PER_$k\"][@force=\"true\" or @force=\"1\"][@value=\"$v\"]")->length===1;}echo $n;' phpunit.xml` (moins de 3 = ouvert ; si le choix est le contrôle dans `TestCase`, remplacer par le nom de son test) ; `awk '/function test_the_daily_limit_applies_to_aliases_of_the_same_address/,/^    }/' tests/Feature/PublicTestCreationTest.php | grep -c "'quota' => 'email'"` (0 = ouvert)
+`force` n'a pas d'effet sur `<server>`, où la dernière entrée d'un même nom l'emporte ; les `DB_*`
+n'y échappent que par le contrôle de `tests/TestCase.php`), ou ces trois valeurs contrôlées dans
+`TestCase`, et `'quota' => 'email'` vérifié dans ce test (mesures de laravel-security-reviewer,
+revue de 08c9ade).
+- Verifier : `php -r '$d=new DOMDocument;$d->load($argv[1]);$x=new DOMXPath($d);$n=0;foreach(["DOMAIN"=>20,"EMAIL"=>50,"IP"=>100] as $k=>$v){$e=$x->query("//php/server[@name=\"RATE_LIMIT_PER_$k\"]");$n+=$e->length===1&&$e->item(0)->getAttribute("value")===(string)$v;}echo $n;' phpunit.xml` (moins de 3 = ouvert ; si le choix est le contrôle dans `TestCase`, remplacer par le nom de son test) ; `awk '/function test_the_daily_limit_applies_to_aliases_of_the_same_address/,/^    }/' tests/Feature/PublicTestCreationTest.php | grep -c "'quota' => 'email'"` (0 = ouvert)
 
 ## T-104 [NORMAL][rgpd] `gdpr:erase` laisse l'adresse dans les jobs et les journaux
 
@@ -628,24 +633,41 @@ laravel-security-reviewer, revue de 08c9ade).
 `verification_rate_limits` ; l'adresse reste ailleurs : dans la charge des jobs en file ou en échec
 (`WithdrawMarketingConsentJob` porte `public string $email`, jusqu'à 2,6 h de reprises en file ;
 `failed_jobs` est purgé après 7 à 8 jours, `app/Console/Kernel.php`), dans les fichiers de session
-(`verified_email`, `verified_ip`, jusqu'au ramassage, loterie de 2 sur 100), dans les journaux
-(T-090), et dans les résultats (`from_email` / `from_name`, `raw_headers`, `subject`,
+(`verified_email`, `verified_ip`, et `_previous.url` qui garde /my-tests/verify?email=…, même sans
+vérification ; jusqu'au ramassage, loterie de 2 sur 100), dans les journaux de Laravel (T-090) et du
+serveur web (les URL /my-tests/verify?email=… et /unsubscribe?email=… la portent ; nginx tourne
+chaque jour et garde 14 copies), chez le fournisseur d'envoi des codes de vérification (à vérifier
+en production), et dans les résultats (`from_email` / `from_name`, `raw_headers`, `subject`,
 `body_preview`) des tests d'autres visiteurs (la recherche ne porte que sur `tests.visitor_email`).
 Le docblock de la commande les nomme ; les messages reçus dans les boîtes du panel sont suivis à
-part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92 et 08c9ade). Piste : faire
-d'abord le retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il ait
-tourné : un job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les lignes
-de `jobs` / `failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui part à sa
-propre échéance.
-- Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_jobs lists_what_expires_on_its_own; do grep -rqE "function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
+part (T-105). Signalé par gdpr-compliance-reviewer (revues de b12db92, 08c9ade et bda90f7). Piste :
+faire d'abord le retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il
+ait tourné : un job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les
+lignes de `jobs` / `failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui
+part à sa propre échéance.
+- Verifier : `n=0; for t in withdraws_consent_before_removing_the_address_from_queued_and_failed_jobs lists_what_expires_on_its_own; do grep -rqE "function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
 ## T-105 [NORMAL][rgpd] Les messages reçus restent sans échéance dans les boîtes du panel
 
 Aucun code ne supprime, ne déplace ni ne met à la corbeille un message relevé dans les boîtes du
 panel (Gmail, Outlook, IMAP) : `tests:clean` et `gdpr:erase` n'effacent que les copies en base
 (`test_results`). Les messages des tests, en-têtes complets (From, Return-Path, `d=` DKIM, IP
-d'envoi) et corps, y restent sans échéance, au-delà de la rétention annoncée des tests, et un
-effacement demandé ne les atteint pas. Signalé par gdpr-compliance-reviewer (revue de 08c9ade).
-Piste : supprimer le message à la purge du test (ou après relevé), par l'API Gmail et IMAP, avec un
-plan qui passe par mailbox-integration-reviewer.
-- Verifier : `grep -rc 'function test_a_purged_test_removes_its_messages_from_the_panel_mailboxes' tests/ | grep -vc ':0$'` (0 = ouvert)
+d'envoi) et corps, y restent sans échéance de notre fait (le dossier spam est vidé par le
+fournisseur à son propre délai, 30 jours chez Gmail selon sa documentation), au-delà de la rétention
+annoncée des tests, et un effacement demandé ne les atteint pas. Signalé par
+gdpr-compliance-reviewer (revue de 08c9ade). Piste : supprimer le message à la purge du test (ou
+après relevé), par l'API Gmail et IMAP, avec un plan qui passe par mailbox-integration-reviewer.
+- Verifier : `n=0; for t in a_purged_test_removes_its_messages_from_the_panel_mailboxes erasure_removes_the_messages_from_the_panel_mailboxes; do grep -rqE "function test_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
+
+## T-106 [NORMAL][rgpd] `gdpr:erase` ignore les alias de l'adresse hors quotas
+
+`gdpr:erase` efface les quotas sous l'adresse exacte et sous `EmailHelper::normalize()` (sans
++étiquette, sans les points Gmail), mais les tests, vérifications, appareils de confiance,
+préférences et consentements seulement sous l'adresse exacte en minuscules, alors que les tests sont
+enregistrés telle que saisie. Une personne qui a testé avec `jean.dupont+promo@gmail.com` et
+`jeandupont@gmail.com` puis demande l'effacement de `jean.dupont@gmail.com` garde ses tests
+(résultats compris), vérifications, appareils, préférences et consentements sous les deux autres
+formes, et la commande ne le dit pas. Signalé par gdpr-compliance-reviewer (revue de bda90f7).
+Piste : lister (ou effacer, sur décision de l'utilisateur) les valeurs de `visitor_email` / `email`
+dont `normalize()` égale l'adresse normalisée.
+- Verifier : `grep -rc 'function test_erasure_reaches_the_aliases_of_the_address(' tests/ | grep -vc ':0$'` (0 = ouvert)
