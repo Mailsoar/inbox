@@ -27,7 +27,8 @@ class VerificationRateLimit extends Model
      * Les deux limites de la table, chacune sur ses propres lignes (revue de 456bbc6), dans une seule
      * classe (T-016) :
      * - quota de création de tests, types `test_email`/`test_ip`, remis à zéro à minuit, seuils
-     *   `mailsoar.rate_limit_per_email`/`_per_ip` (record, getRemaining, resetsAt) ;
+     *   `mailsoar.rate_limit_per_email`/`_per_ip` : testQuotaRefusal() avant la création,
+     *   recordTest() après (et getRemaining, resetsAt pour l'affichage) ;
      * - envoi des codes « mes tests », types `email`/`ip`, 3 et 5 sur 24 h glissantes
      *   (codeRequestRefusal, recordCodeRequest).
      */
@@ -37,11 +38,20 @@ class VerificationRateLimit extends Model
 
     private const CODE_WINDOW_HOURS = 24;
 
+    /** Refus du quota de création de tests, encore en anglais en dur (T-071). */
+    private const TEST_LIMIT_MESSAGES = [
+        'email' => 'Daily limit reached for this email. Please try again tomorrow or use a different email.',
+        'ip' => 'Daily limit reached for this IP address. Please try again tomorrow.',
+    ];
+
+    /** Seuil quotidien d'un type ; un type sans seuil lève au lieu d'hériter de celui de l'IP (T-067). */
     private static function limitFor(string $type): int
     {
-        return $type === 'email'
-            ? (int) config('mailsoar.rate_limit_per_email', 50)
-            : (int) config('mailsoar.rate_limit_per_ip', 100);
+        return match ($type) {
+            'email' => (int) config('mailsoar.rate_limit_per_email', 50),
+            'ip' => (int) config('mailsoar.rate_limit_per_ip', 100),
+            default => throw new \InvalidArgumentException("No daily test limit for quota type [{$type}]"),
+        };
     }
 
     /** La ligne de cette adresse ou IP ; une seule par (identifier, type), index unique oblige. */
@@ -79,6 +89,39 @@ class VerificationRateLimit extends Model
         } catch (\Throwable $e) {
             return 0;
         }
+    }
+
+    /**
+     * Refus du quota quotidien de création de tests, au format de la réponse JSON de POST /test, ou
+     * null : l'adresse normalisée d'abord (si elle est fournie), puis l'IP. Contrôlé avant la
+     * création ; seule une création réussie consomme le quota (recordTest).
+     *
+     * @return array{success:false, message:string, rate_limit:array{allowed:false, remaining:0, limit:int}, error_code:string, is_rate_limited:true}|null
+     */
+    public static function testQuotaRefusal(?string $normalizedEmail, string $ip): ?array
+    {
+        $checks = array_filter(['email' => $normalizedEmail, 'ip' => $ip], fn ($identifier) => (string) $identifier !== '');
+
+        foreach ($checks as $type => $identifier) {
+            if (static::getRemaining($type, $identifier) === 0) {
+                return [
+                    'success' => false,
+                    'message' => self::TEST_LIMIT_MESSAGES[$type],
+                    'rate_limit' => ['allowed' => false, 'remaining' => 0, 'limit' => static::limitFor($type)],
+                    'error_code' => 'RATE_LIMIT_EXCEEDED',
+                    'is_rate_limited' => true,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /** Compte un test créé sur chacun de ses quotas. */
+    public static function recordTest(string $normalizedEmail, string $ip): void
+    {
+        static::record('email', $normalizedEmail);
+        static::record('ip', $ip);
     }
 
     /** Fin de la fenêtre en cours, ou null s'il n'y en a pas. */

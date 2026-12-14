@@ -13,6 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
@@ -56,17 +57,52 @@ class PublicTestCreationTest extends TestCase
             && $request['response'] === 'token' && $request['secret'] === 'secret');
     }
 
-    public function test_a_refused_recaptcha_answers_in_the_visitor_language(): void
+    public function test_a_refused_recaptcha_answers_in_the_language_sent_by_the_form(): void
     {
-        // Message traduit, plus d'anglais en dur (T-062)
-        app()->setLocale('fr');
+        // Message traduit, plus d'anglais en dur (T-062). La langue vient de la requête : l'iframe
+        // n'a pas de session utilisable, et le processus de test ne doit pas la fixer à sa place (T-067)
         config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => 'site']);
         Http::fake(['www.google.com/*' => Http::response(['success' => false])]);
 
-        $response = $this->createTest(['g-recaptcha-response' => 'token']);
+        $response = $this->createTest(['g-recaptcha-response' => 'token', 'lang' => 'fr']);
 
         $this->assertSame('RECAPTCHA_FAILED', $response->json('error_code'));
         $this->assertSame(__('messages.verification.recaptcha_failed', [], 'fr'), $response->json('message'));
+    }
+
+    public function test_without_a_language_field_the_session_then_the_browser_decides(): void
+    {
+        config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => 'site']);
+        Http::fake(['www.google.com/*' => Http::response(['success' => false])]);
+        $french = __('messages.verification.recaptcha_failed', [], 'fr');
+
+        $this->withSession(['language' => 'fr']);
+        $this->assertSame($french, $this->createTest(['g-recaptcha-response' => 'token'])->json('message'));
+
+        $this->flushSession();
+        $this->withHeader('Accept-Language', 'fr-FR,fr;q=0.9');
+        $this->assertSame($french, $this->createTest(['g-recaptcha-response' => 'token'])->json('message'));
+
+        $this->withHeader('Accept-Language', 'en-US');
+        $this->assertSame(__('messages.verification.recaptcha_failed', [], 'en'),
+            $this->createTest(['g-recaptcha-response' => 'token', 'lang' => 'de'])->json('message'));
+    }
+
+    public function test_the_check_limits_endpoint_is_gone(): void
+    {
+        // Public, sans throttle et sans appelant : il révélait le quota restant de n'importe quelle
+        // adresse, donc si une personne nommée avait testé aujourd'hui (revue du plan T-067)
+        $this->assertFalse(Route::has('test.check-limits'));
+        $this->assertContains($this->post('/test/check-limits', ['email' => 'alice@example.com'])->status(), [404, 405]);
+    }
+
+    public function test_an_unknown_quota_type_has_no_limit(): void
+    {
+        // Un type ajouté sans sa limite héritait en silence de celle de l'IP (revue du plan T-067)
+        $limitFor = new \ReflectionMethod(VerificationRateLimit::class, 'limitFor');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $limitFor->invoke(null, 'domain');
     }
 
     /** Une boîte active et un TestService simulé : la création réussit sans toucher aux boîtes. */

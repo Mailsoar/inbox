@@ -46,13 +46,23 @@ class EmailHelper
     }
 
     /**
+     * Domaine d'une adresse, en minuscules, sans point final ; '' sans @. Seule extraction du
+     * domaine d'une adresse visiteur : blocage, détection du fournisseur, exclusion des alertes,
+     * journaux (T-067).
+     */
+    public static function domainOf(string $email): string
+    {
+        // Domaine après le DERNIER @ : une partie locale entre guillemets peut contenir un @
+        // (« "a@b"@yopmail.com »), revue r13
+        return rtrim(strtolower(trim(substr((string) strrchr($email, '@'), 1))), '.');
+    }
+
+    /**
      * Vérifie si un email est bloqué
      */
     public static function isBlocked(string $email): bool
     {
-        // Domaine après le DERNIER @ : une partie locale entre guillemets peut contenir un @
-        // (« "a@b"@yopmail.com »), revue r13
-        $domain = substr((string) strrchr($email, '@'), 1);
+        $domain = self::domainOf($email);
 
         return FilterRule::isDomainBlocked($domain) || FilterRule::isMxBlocked($domain);
     }
@@ -78,7 +88,7 @@ class EmailHelper
      */
     public static function detectProviderFromEmail(string $email): ?string
     {
-        $domain = strtolower((string) substr((string) strrchr($email, '@'), 1));
+        $domain = self::domainOf($email);
         if (! $domain) {
             return null;
         }

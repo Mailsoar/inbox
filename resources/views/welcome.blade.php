@@ -307,6 +307,8 @@ Inbox — Free email inbox placement test by MailSoar
                 },
                 body: JSON.stringify({
                     visitor_email: emailIn.value.trim(),
+                    // Langue des messages de refus : l'iframe n'a pas de session utilisable (T-067)
+                    lang: CFG.locale,
                     // « mixed » couvre toutes les boîtes, grand public et professionnelles
                     audience_type: 'mixed',
                     marketing_consent: document.getElementById('marketing_consent').checked,

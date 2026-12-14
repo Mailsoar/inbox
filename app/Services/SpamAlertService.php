@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Helpers\EmailHelper;
 use App\Models\MarketingConsent;
 use App\Models\Test;
 use Illuminate\Support\Facades\Http;
@@ -153,7 +154,7 @@ class SpamAlertService
 
     private function domainOf(Test $test): string
     {
-        return strtolower($test->sending_domain ?: substr(strrchr($test->visitor_email, '@'), 1));
+        return strtolower($test->sending_domain ?: EmailHelper::domainOf($test->visitor_email));
     }
 
     private function isExcluded(Test $test): bool
@@ -163,7 +164,7 @@ class SpamAlertService
             explode(',', (string) config('mailsoar.spam_alert.excluded_domains'))
         ));
 
-        $domains = [$this->domainOf($test), strtolower(substr(strrchr($test->visitor_email, '@'), 1))];
+        $domains = [$this->domainOf($test), EmailHelper::domainOf($test->visitor_email)];
 
         foreach ($domains as $domain) {
             foreach ($excluded as $ex) {

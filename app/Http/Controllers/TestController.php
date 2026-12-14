@@ -69,39 +69,19 @@ class TestController extends Controller
     }
 
     /**
-     * Check rate limits for an email
-     */
-    public function checkLimits(Request $request)
-    {
-        $email = $request->input('email');
-
-        if (! $email || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return response()->json([
-                'valid' => false,
-                'message' => 'Invalid email',
-            ]);
-        }
-
-        $remaining = VerificationRateLimit::getRemaining('email', EmailHelper::normalize($email));
-        $limit = config('mailsoar.rate_limit_per_email', 50);
-
-        return response()->json([
-            'valid' => true,
-            'remaining' => $remaining,
-            'limit' => $limit,
-            'percentage' => round(($remaining / $limit) * 100),
-        ]);
-    }
-
-    /**
      * Créer un nouveau test (formulaire POST)
      */
     public function store(Request $request)
     {
         if ($request->ajax()) {
+            // Langue des messages renvoyés : celle que le formulaire envoie (l'iframe n'a pas de session
+            // utilisable), sinon la session, sinon le navigateur ; jamais celle du processus (T-067)
+            $lang = $request->input('lang');
+            app()->setLocale(in_array($lang, ['fr', 'en'], true) ? $lang : session('language', $this->detectLanguage($request)));
+
             // Ni adresse ni IP : le domaine suffit à suivre l'activité (T-033)
             Log::info('[TEST_CREATE] Store method started', [
-                'email_domain' => substr(strrchr((string) $request->input('visitor_email'), '@') ?: '', 1),
+                'email_domain' => EmailHelper::domainOf((string) $request->input('visitor_email')),
             ]);
 
             // reCAPTCHA en premier : obligatoire dès qu'il est configuré. Omettre le champ ne doit
@@ -135,38 +115,9 @@ class TestController extends Controller
                 ], 200);
             }
 
-            if ($normalizedEmail) {
-                $emailRemaining = VerificationRateLimit::getRemaining('email', $normalizedEmail);
-
-                if ($emailRemaining === 0) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Daily limit reached for this email. Please try again tomorrow or use a different email.',
-                        'rate_limit' => [
-                            'allowed' => false,
-                            'remaining' => 0,
-                            'limit' => config('mailsoar.rate_limit_per_email', 50),
-                        ],
-                        'error_code' => 'RATE_LIMIT_EXCEEDED',
-                        'is_rate_limited' => true,
-                    ], 200);
-                }
-            }
-
-            $ipRemaining = VerificationRateLimit::getRemaining('ip', $ip);
-
-            if ($ipRemaining === 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Daily limit reached for this IP address. Please try again tomorrow.',
-                    'rate_limit' => [
-                        'allowed' => false,
-                        'remaining' => 0,
-                        'limit' => config('mailsoar.rate_limit_per_ip', 100),
-                    ],
-                    'error_code' => 'RATE_LIMIT_EXCEEDED',
-                    'is_rate_limited' => true,
-                ], 200);
+            // Quotas quotidiens (adresse normalisée, puis IP), avant toute résolution MX (revue r19)
+            if ($refusal = VerificationRateLimit::testQuotaRefusal($normalizedEmail, $ip)) {
+                return response()->json($refusal, 200);
             }
 
             $validator = Validator::make($request->all(), [
@@ -239,8 +190,7 @@ class TestController extends Controller
                     'account_ids' => $audienceType === 'mixed' ? $preview->reservedAccountIds() : [],
                 ]);
                 $preview->release();
-                VerificationRateLimit::record('email', $normalizedEmail);
-                VerificationRateLimit::record('ip', $ip);
+                VerificationRateLimit::recordTest($normalizedEmail, $ip);
                 // La session qui crée le test en est propriétaire (annulation, adresse affichée)
                 session()->push('owned_tests', $test->unique_id);
                 Log::info('[TEST_CREATE] Test created successfully', ['test_id' => $test->unique_id]);

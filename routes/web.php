@@ -41,9 +41,6 @@ Route::redirect('/public/test', '/');
 // Créer un nouveau test (POST)
 Route::post('/test', [TestController::class, 'store'])->name('test.store');
 
-// Check rate limits
-Route::post('/test/check-limits', [TestController::class, 'checkLimits'])->name('test.check-limits');
-
 // Voir les instructions du test
 Route::get('/test/{unique_id}/instructions', [TestController::class, 'instructions'])->name('test.instructions');
 
