@@ -9,6 +9,7 @@ use App\Models\Test;
 use App\Models\TrustedDevice;
 use App\Models\UserPreference;
 use App\Models\VerificationRateLimit;
+use App\Services\HubSpotLeadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,7 @@ class GdprEraseTest extends TestCase
 
     public function test_a_colleague_domain_contact_is_never_listed_for_erasure(): void
     {
-        // La fiche de domaine est celle d'un autre testeur : rien de nominatif de bob, ne pas la supprimer (T-067)
+        // La fiche de domaine est celle d'un autre testeur : seuls les chiffres des alertes de bob, ne pas la supprimer (T-067)
         Test::create(['unique_id' => 'MS-ERDOM1', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
             'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
         Test::where('unique_id', 'MS-ERDOM1')->update(['hubspot_domain_contact_id' => '777']);
@@ -89,6 +90,29 @@ class GdprEraseTest extends TestCase
 
         $this->assertNull(Test::where('unique_id', 'MS-ERDOM2')->value('hubspot_domain_contact_id'));
         $this->assertStringContainsString('Tests de collègues détachés de cette fiche : 1', Artisan::output());
+    }
+
+    public function test_colleagues_are_detached_before_the_hubspot_lookup(): void
+    {
+        // Les tests effacés emportent l'id de la fiche : si la commande meurt pendant la recherche
+        // HubSpot, les collègues doivent déjà en être détachés, un nouveau lancement ne la retrouverait plus
+        $this->seedFor('alice@acme.com', '7777');
+        Test::create(['unique_id' => 'MS-ERDOM4', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDOM4')->update(['hubspot_domain_contact_id' => '97777']);
+        $attachedDuringLookup = 'non appelé';
+        $this->partialMock(HubSpotLeadService::class, function ($mock) use (&$attachedDuringLookup) {
+            $mock->shouldReceive('contactIdFor')->andReturnUsing(function () use (&$attachedDuringLookup) {
+                $attachedDuringLookup = Test::where('unique_id', 'MS-ERDOM4')->value('hubspot_domain_contact_id');
+
+                throw new \RuntimeException('cURL error 28 for https://api.hubapi.com/crm/v3/objects/contacts/alice%40acme.com');
+            });
+        });
+
+        $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+
+        $this->assertNull($attachedDuringLookup);
+        $this->assertStringNotContainsString('alice%40acme.com', Artisan::output());
     }
 
     public function test_a_dry_run_detaches_no_colleague(): void

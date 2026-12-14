@@ -45,10 +45,13 @@ en même temps ne créent pas deux fiches. Verrou occupé : le job est retenté 
 saisie manuelle. Un webmail n'a pas de verrou.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
-que le visiteur possède l'adresse saisie : la première fiche créée pour un domaine, même au nom d'une
-adresse inventée ou mal tapée (`jonh@acme.com`), reçoit ensuite les alertes des collègues sans fiche,
-tant qu'un test du domaine la référence. Ne créer de fiche que pour une adresse vérifiée est une
-décision métier ouverte (T-076).
+que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse
+non vérifiée (inventée, mal tapée comme `jonh@acme.com`, ou celle d'un tiers) devient la fiche du
+domaine dès que son test est le plus récent à en référencer une : elle reçoit les alertes des
+collègues sans fiche jusqu'à ce qu'un test plus récent du domaine en référence une autre, et l'adresse
+peut la reprendre à chacune de ses alertes. Ne retenir comme fiche du domaine que celle d'une adresse
+vérifiée (ne pas seulement limiter les créations, qui laisserait passer la fiche existante d'un tiers)
+est une décision métier ouverte (T-076).
 
 **Sans Public Suffix List** (`storage/app/psl/public_suffix_list.dat`, absente en dev au
 2026-12-14, T-077), aucun regroupement : chaque adresse garde sa fiche. Le repli à libellés
@@ -76,7 +79,7 @@ ses tests obtient une nouvelle fiche.
 Sur la fiche du domaine, `mailsoar_test_alert_count` et `mailsoar_test_alerted_at` comptent donc les
 alertes **de toutes les adresses rattachées à la fiche**, pas celles de la seule personne de la fiche.
 Les chiffres (taux, score, domaine d'envoi) sont ceux de la dernière alerte rattachée, d'où qu'elle
-vienne, alors que les liens (rapport, admin) et la langue restent ceux du dernier test de la personne
+vienne, alors que les liens (rapport, admin) et la langue restent ceux du dernier test en alerte de la personne
 de la fiche : chiffres et liens peuvent décrire deux tests différents.
 L'adresse du collègue n'est écrite nulle part dans HubSpot, ni dans Slack, ni dans les journaux
 (seuls l'identifiant du test, le domaine et l'id de fiche y paraissent). La note Slack dit
@@ -90,13 +93,22 @@ Le propriétaire d'une fiche créée suit la langue du test (`services.hubspot.l
 
 La commande liste la fiche propre de l'adresse comme « Fiche HubSpot à effacer à la main ». Une fiche
 de domaine (`hubspot_domain_contact_id`) est celle d'un autre testeur : elle est listée à part, avec
-la consigne de ne pas la supprimer. De l'adresse effacée, elle ne porte que les chiffres de sa
-dernière alerte, et seulement si c'est la plus récente de la fiche (`mailsoar_test_*`) : à vider à la
-main si le domaine d'envoi désigne la personne.
+la consigne de ne pas la supprimer. De l'adresse effacée, elle porte les incréments de
+`mailsoar_test_alert_count` et, dans l'historique des propriétés `mailsoar_test_spam_rate`,
+`mailsoar_test_score`, `mailsoar_test_sending_domain` et `mailsoar_test_alerted_at`, les chiffres de
+ses alertes (la valeur courante si la sienne est la plus récente). Vider une propriété n'efface pas
+son historique dans HubSpot : si le domaine d'envoi désigne la personne (`jean-dupont.fr`), voir avec
+l'équipe comment HubSpot efface cet historique (non vérifié ici) ; ne jamais supprimer la fiche du
+collègue pour autant.
 
 Quand l'adresse effacée possède elle-même une fiche, les tests des collègues qui y sont rattachés en
-sont détachés (`hubspot_domain_contact_id` vidé ; compté, sans rien toucher, en `--dry-run`) : le
-regroupement n'écrit plus sur la fiche d'une personne effacée.
+sont détachés (`hubspot_domain_contact_id` vidé, dans la transaction de l'effacement ; compté, sans
+rien toucher, en `--dry-run`) : le regroupement n'écrit plus sur la fiche d'une personne effacée. Une
+fiche que seul HubSpot connaît (tests déjà purgés) ne se trouve que si HubSpot répond : sinon, relancer
+la commande plus tard, sans risque. Ensuite, la prochaine alerte d'un collègue sans fiche crée une
+nouvelle fiche (nouveau lead, workflow de création), à moins qu'un autre test du domaine en référence
+une ; et le job d'alerte d'un collègue détaché qui attendait sa reprise (Slack en échec) resynchronise
+le test et compte l'alerte une seconde fois.
 
 ## À faire côté HubSpot
 
@@ -104,12 +116,13 @@ regroupement n'écrit plus sur la fiche d'une personne effacée.
   rattachées à cette fiche » (toutes adresses du domaine), pas « alertes de ce contact » ;
   `mailsoar_test_spam_rate`, `mailsoar_test_score` et `mailsoar_test_sending_domain`, « dernier test
   en alerte rattaché à cette fiche » ; `mailsoar_test_report_url` et `mailsoar_test_admin_url`,
-  « dernier test de la personne de la fiche ».
+  « dernier test en alerte de la personne de la fiche ».
 - **Workflows et e-mails** : aucune réinscription sur les propriétés `mailsoar_test_*`, aucune
   personnalisation d'e-mail avec elles. Sur une fiche de domaine, elles décrivent le test d'un
   collègue : les citer à la personne de la fiche lui révélerait ce test.
-- **Politique de confidentialité** : une phrase dit que le test d'une adresse professionnelle peut
-  être rattaché à la fiche existante de la société.
+- **Politique de confidentialité** : une phrase dit que les résultats du test d'une adresse
+  professionnelle peuvent être ajoutés à la fiche d'une autre personne de la même organisation,
+  consultée par l'équipe commerciale.
 - **Collecte des formulaires** : le script HubSpot chargé par GTM collecte le formulaire de test
   (`#test-form`) et crée un contact à chaque envoi, hors de ce code. Tant que cette collecte reste
   active, le regroupement par domaine ne vaut que pour les fiches créées par l'application. L'équipe la

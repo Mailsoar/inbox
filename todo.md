@@ -57,7 +57,7 @@ adresse ne voit rien, il n'existe aucun quota par domaine, et chaque nouvelle ad
 déclenche l'alerte spam crée une fiche HubSpot (le workflow commercial s'inscrit à la création). À faire : 20 tests par jour par domaine enregistrable (webmails exemptés), et
 une seule fiche HubSpot par domaine professionnel.
 → plans/T-067-rotation-adresses-domaine.md
-- Verifier : manuel : le commit de clôture du plan supprime cet item et le plan ; d'ici là il reste, sur le dev, la migration `2026_12_14_100000` (accord de l'utilisateur) et la vérification en conditions réelles du plan. Les greps de `test_domain` (VerificationRateLimit) et de `hubspot_domain_contact_id` (SpamAlertService) lisent plus de 0 depuis 56684a5, sans clore l'item. Le déploiement en production : T-087
+- Verifier : `php artisan tinker --execute='echo (int) Schema::hasColumn("tests","hubspot_domain_contact_id");'` sur le dev (0 = migration `2026_12_14_100000` absente ; 1 le 2026-12-14, lancée avec l'accord de l'utilisateur) ; manuel : la vérification en conditions réelles du plan, puis le commit de clôture qui supprime cet item et le plan. Les greps de `test_domain` (VerificationRateLimit) et de `hubspot_domain_contact_id` (SpamAlertService) lisent plus de 0 depuis 56684a5, sans clore l'item. Le déploiement en production : T-087
 
 ## T-068 [BLOQUANT][rgpd] Consentement non vérifié envoyé à HubSpot comme « Freely given consent »
 
@@ -148,12 +148,14 @@ sans MX est accepté par `MxDetectionService::analyzeEmail`, branche « Aucun en
 échappe au quota par domaine de T-067 et crée sa propre fiche HubSpot à l'alerte ; des adresses
 inventées sur UN même domaine sont, elles, comptées et regroupées (`EmailHelper::businessDomain` ne
 lit pas les MX ; précisé par business-rules-scope-reviewer, revue de 56684a5). Depuis 56684a5, une
-adresse non vérifiée peut aussi devenir la fiche HubSpot de tout son domaine : la première fiche
-créée, même pour une adresse inventée ou mal tapée, reçoit ensuite les alertes des collègues sans
-fiche (laravel-security-reviewer, revue de 56684a5 ; limite écrite dans `docs/HUBSPOT.md`). Rapporté
+adresse non vérifiée peut aussi devenir la fiche HubSpot de tout son domaine : sa fiche, créée ou déjà
+existante (celle d'un tiers), devient celle du domaine dès que son test est le plus récent à en
+référencer une, et l'adresse la reprend à chacune de ses alertes (laravel-security-reviewer, revues de
+56684a5 et 29fcf9a ; limite écrite dans `docs/HUBSPOT.md`). Rapporté
 par laravel-security-reviewer le 2026-12-14, code vérifié ; BLOQUANT par la règle 0 (faille possible
-aujourd'hui, et reCAPTCHA est éteint en production, T-069). Piste : ne créer une fiche HubSpot, ou ne
-retenir une fiche comme celle du domaine, que pour une adresse vérifiée par code ; à décider.
+aujourd'hui, et reCAPTCHA est éteint en production, T-069). Piste : ne retenir une fiche comme celle
+du domaine, et ne créer de fiche, que pour une adresse vérifiée par code (limiter les seules créations
+laisserait passer la fiche existante d'un tiers) ; à décider.
 - Verifier : manuel : décision écrite sur la création de fiches pour les adresses non vérifiées, PUIS appliquée (un test Feature nommé ici prouve qu'une adresse non vérifiée ne crée plus de fiche, ou la décision contraire de l'utilisateur est datée ici)
 
 ## T-077 [NORMAL][perf] Public Suffix List absente en dev, absence non mémorisée
@@ -294,22 +296,31 @@ mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le
 ## T-087 [BLOQUANT][metier] Préconditions du déploiement de T-067 en production
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
-hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revue de 56684a5) :
+hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revues de 56684a5 et
+29fcf9a) ; 1, 2, 5, 6 et 7 avant le déploiement, 3 et 4 avec lui, 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
 2. clés reCAPTCHA en production (T-069) ;
-3. `RATE_LIMIT_PER_DOMAIN` dans le `.env` de production, puis `config:cache` (la production met sa
-   config en cache) ;
+3. APRÈS le déploiement du code, `config:cache` en production (qui met sa config en cache), que
+   `RATE_LIMIT_PER_DOMAIN` soit posé dans son `.env` ou non : une config mise en cache par la
+   version précédente n'a ni `rate_limit_per_domain` (lu 0 par `VerificationRateLimit::limitFor`,
+   sans second défaut : toute adresse professionnelle refusée) ni `free_email_domains` (hotmail.fr,
+   outlook.fr… traités en domaines professionnels) ;
 4. migrations `2026_12_14_085000`, `2026_12_14_090000` et `2026_12_14_100000` en production ;
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
-6. une phrase dans la politique de confidentialité : le test d'une adresse professionnelle peut être
-   rattaché à la fiche existante de la société ;
+6. une phrase dans la politique de confidentialité : les résultats du test d'une adresse
+   professionnelle peuvent être ajoutés à la fiche d'une autre personne de la même organisation,
+   consultée par l'équipe commerciale ;
 7. nettoyage dans HubSpot des 71 fiches euploading.com (équipe ; les consentements : T-068) ;
-8. la Public Suffix List présente en production (`storage/app/psl/public_suffix_list.dat` : oui le
-   2026-12-10), sans quoi rien n'est regroupé.
-- Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les huit en ont une
+8. la Public Suffix List présente en production (`storage/app/psl/public_suffix_list.dat`), sans
+   quoi rien n'est regroupé (relevé présent le 2026-12-10 : un relevé, pas la note « fait ») ;
+9. après le déploiement (décision de l'utilisateur, plan T-067) : au prochain domaine qui revient avec
+   une autre adresse, une seule fiche, `mailsoar_test_alert_count` qui monte, la note Slack
+   « HubSpot: added to the existing contact for <domaine>, owned by <propriétaire> », et le workflow
+   de création qui ne repart pas.
+- Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les neuf en ont une
 
 ## T-088 [NORMAL][alertes] Alerte perdue quand le worker meurt en plein job
 
@@ -317,6 +328,6 @@ hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revu
 dans son `catch` : un worker tué en plein job (limite du démon, mémoire, redémarrage) laisse la
 réservation prise, et le nouvel essai du job répond `already_sent` sans rien envoyer. Rapporté par
 mailbox-integration-reviewer le 2026-12-14 (revue de 56684a5), vérifié dans le code ; la limite du
-démon, portée de 180 à 270 s, ne tue plus un worker en plein job ordinaire, les autres causes
+démon, portée de 180 à 300 s, ne tue plus un worker en plein job ordinaire, les autres causes
 restent.
 - Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), et le nouvel essai envoie l'alerte

@@ -51,11 +51,13 @@ Après un changement de code servi :
   détache le site de ses assets compilés) ;
 - jobs et commandes planifiées : `queue:restart` ne suffit pas, il n'arrête pas le démon (voir
   ci-dessous) ; les `queue:work` qu'il lance meurent seuls à chaque cycle, et lisent le nouveau code.
-  Exception : `$timeout`, `$tries`, `$backoff` et la file d'un job sont figés dans la file au moment
-  de l'envoi ; le démon envoie lui-même `SendSpamAlertJob` (tests passés en timeout, via
-  `TestObserver`) : changer l'une de ces valeurs demande de le redémarrer ;
-- démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire ;
-  le redémarrer après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
+  Exception : `$timeout`, `$tries`, `$backoff`, `retryUntil`, `uniqueFor` et la file d'un job sont
+  figés dans la file au moment de l'envoi ; le démon envoie lui-même `ProcessEmailAddressJob` (à
+  chaque relevé) et `SendSpamAlertJob` (tests qu'il passe en timeout ou termine, via `TestObserver`) :
+  changer l'une de ces valeurs pour ces deux jobs demande de le redémarrer ;
+- démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire,
+  et se relance seul toutes les heures (`--max-runtime=3600`) ; pour ne pas attendre, le redémarrer
+  après un changement qu'il charge (`POST /servers/972169/background-processes/1274993/actions`
   sur l'API Forge, ou depuis l'interface Forge ; un `kill -TERM` du processus revient au même :
   Supervisor le relance, en quelques minutes).
 

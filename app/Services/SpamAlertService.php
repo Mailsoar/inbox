@@ -21,8 +21,10 @@ use Throwable;
 class SpamAlertService
 {
     /**
-     * Durée de vie du verrou de la fiche d'un domaine : celle du job (SendSpamAlertJob::$timeout), au-delà
-     * des six appels HubSpot de 10 s du pire chemin (404 sur la fiche du domaine, puis 409 à la création).
+     * Durée de vie du verrou de la fiche d'un domaine. Invariant : au-delà de la synchro la plus longue,
+     * six appels HubSpot de 10 s (404 sur la fiche du domaine, puis 409 à la création), soit 60 s ; posée
+     * à la durée du job (SendSpamAlertJob::$timeout, 90 s), qu'un job tué ne retienne pas le verrou plus
+     * longtemps que lui.
      */
     private const HUBSPOT_LOCK_SECONDS = 90;
 
@@ -348,9 +350,11 @@ class SpamAlertService
             ! is_array($crm) => null,
             // Fiche d'un collègue : son domaine, jamais son adresse
             ($crm['domain'] ?? null) !== null => 'HubSpot: added to the existing contact for '.$this->escape($crm['domain'])
-                .($crm['owner'] !== null ? ", owned by {$crm['owner']}" : ''),
-            $crm['created'] === true => 'HubSpot: new lead assigned to '.($crm['owner'] ?? 'its owner'),
-            $crm['owner'] !== null => "HubSpot: existing contact, owned by {$crm['owner']}",
+                .($crm['owner'] !== null ? ', owned by '.$this->escape($crm['owner']) : ''),
+            // Reprise du job : la fiche a été synchronisée au premier essai, créée ou non
+            $crm['created'] === null => 'HubSpot: contact already synced on a previous attempt',
+            $crm['created'] === true => 'HubSpot: new lead assigned to '.$this->escape($crm['owner'] ?? 'its owner'),
+            $crm['owner'] !== null => 'HubSpot: existing contact, owned by '.$this->escape($crm['owner']),
             default => 'HubSpot: existing contact updated',
         };
 

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MarketingConsent;
 use App\Models\Test;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Http;
  *
  * Les chiffres du groupe « MailSoar Inbox Test » reflètent le dernier test en alerte rattaché à la
  * fiche ; sur une fiche de domaine, ses liens (rapport, admin) et sa langue restent ceux du dernier
- * test de la personne de la fiche. Le reste de la fiche n'est rempli que s'il est vide, pour ne jamais
+ * test en alerte de la personne de la fiche. Le reste de la fiche n'est rempli que s'il est vide, pour ne jamais
  * défaire ce que l'équipe commerciale a déjà qualifié. Détail et libellés : docs/HUBSPOT.md.
  */
 class HubSpotLeadService
@@ -249,13 +250,22 @@ class HubSpotLeadService
         return $contact ? (string) $contact['id'] : null;
     }
 
-    /** Lecture d'une fiche par adresse (ou par id), à jour immédiatement contrairement à l'API search. */
+    /**
+     * Lecture d'une fiche par adresse (ou par id), à jour immédiatement contrairement à l'API search.
+     * Un échec de connexion est relancé sans le message de cURL ni l'exception d'origine : ce message
+     * finit par l'URL, donc par l'adresse, et le worker journalise le message d'un job en échec avec ses
+     * exceptions chaînées (revue de 29fcf9a).
+     */
     private function find(string $key, bool $byEmail = true): ?array
     {
-        $response = $this->client()->get(self::BASE.'/'.rawurlencode($key), array_filter([
-            'idProperty' => $byEmail ? 'email' : null,
-            'properties' => implode(',', self::READ),
-        ]));
+        try {
+            $response = $this->client()->get(self::BASE.'/'.rawurlencode($key), array_filter([
+                'idProperty' => $byEmail ? 'email' : null,
+                'properties' => implode(',', self::READ),
+            ]));
+        } catch (ConnectionException) {
+            throw new ConnectionException('HubSpot unreachable while looking up a contact');
+        }
 
         if ($response->status() === 404) {
             return null;

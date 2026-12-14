@@ -9,6 +9,7 @@ use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\HubSpotLeadService;
 use App\Services\TestService;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -184,6 +185,24 @@ class MarketingConsentTest extends TestCase
 
         $this->assertNull(app(HubSpotLeadService::class)->contactIdFor('alice@example.com'));
         Http::assertNothingSent();
+    }
+
+    public function test_a_hubspot_connection_failure_carries_no_address_out_of_the_lookup(): void
+    {
+        // Le worker écrit dans le journal le message de l'exception du job, et ses exceptions chaînées :
+        // celui de cURL finit par l'URL de la recherche, donc l'adresse (revue de 29fcf9a)
+        config(['services.hubspot.access_token' => 'token']);
+        Http::fake(fn ($request) => throw new ConnectException(
+            'cURL error 28: Operation timed out after 10001 milliseconds for '.$request->url(), $request->toPsrRequest()));
+
+        try {
+            app()->call([new WithdrawMarketingConsentJob('alice@example.com'), 'handle']);
+            $this->fail('La panne de HubSpot doit faire échouer le job');
+        } catch (ConnectionException $e) {
+            for ($chained = $e; $chained !== null; $chained = $chained->getPrevious()) {
+                $this->assertStringNotContainsString('alice', $chained->getMessage());
+            }
+        }
     }
 
     public function test_a_withdrawal_that_never_reaches_hubspot_alerts_without_the_address(): void

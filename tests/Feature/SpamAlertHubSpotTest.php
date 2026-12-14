@@ -244,6 +244,18 @@ class SpamAlertHubSpotTest extends TestCase
         $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com', $this->lastSlackText());
     }
 
+    public function test_a_retry_after_creating_the_contact_does_not_call_it_an_existing_one(): void
+    {
+        // Le premier essai a créé la fiche puis Slack a échoué : la reprise ne sait plus qui l'a créée
+        $alice = $this->alert('alice@acme.com');
+        Test::whereKey($alice->id)->update(['spam_alert_sent_at' => null]);
+
+        app(SpamAlertService::class)->handle($alice->fresh());
+
+        $this->assertStringContainsString('HubSpot: contact already synced on a previous attempt', $this->lastSlackText());
+        $this->assertStringNotContainsString('existing contact updated', $this->lastSlackText());
+    }
+
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void
     {
         $this->alert('alice@acme.com');

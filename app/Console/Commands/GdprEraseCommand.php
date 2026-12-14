@@ -11,6 +11,7 @@ use App\Models\UserPreference;
 use App\Models\VerificationRateLimit;
 use App\Services\HubSpotLeadService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -59,7 +60,11 @@ class GdprEraseCommand extends Command
                 ->whereIn('identifier', array_unique([$email, $normalized])),
         ];
 
-        DB::transaction(function () use ($queries, $dryRun) {
+        // Les collègues sont détachés de la fiche de l'adresse dans la même transaction que l'effacement :
+        // ses tests partis, l'id de la fiche ne se retrouve plus que par HubSpot
+        $detached = 0;
+        DB::transaction(function () use ($queries, $dryRun, $hubspotIds, &$detached) {
+            $detached = $this->detachColleagues($hubspotIds, $dryRun);
             foreach ($queries as $table => $query) {
                 $count = $dryRun ? $query->count() : $query->delete();
                 $this->line(($dryRun ? 'À effacer' : 'Effacé')." — {$table} : {$count}");
@@ -67,30 +72,32 @@ class GdprEraseCommand extends Command
         });
 
         // Les tests purgés emportent leur hubspot_contact_id : on cherche aussi la fiche par adresse
+        $ownIds = $hubspotIds;
         try {
             $hubspotIds = $hubspotIds->push($hubspot->contactIdFor($email))->filter()->unique()->values();
         } catch (\Throwable $e) {
-            $this->warn('HubSpot injoignable : chercher la fiche à la main ('.$e->getMessage().').');
+            // La classe seule : le message d'un échec de connexion porte l'URL, donc l'adresse
+            $this->warn('HubSpot injoignable : chercher la fiche à la main ('.$e::class.'), et relancer la'
+                .' commande quand HubSpot répond (sans risque) : une fiche que seul HubSpot connaît n\'a pas'
+                .' encore été détachée des tests des collègues.');
         }
 
         foreach ($hubspotIds as $contactId) {
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}"));
         }
-        // Les tests des collègues rattachés à cette fiche en sont détachés : sinon le regroupement par
-        // domaine continuerait d'y écrire, et d'en recopier l'id, jusqu'à son effacement dans HubSpot
-        $detached = 0;
+        // Une fiche que seul HubSpot connaissait : ses collègues en sont détachés aussi
+        $detached += $this->detachColleagues($hubspotIds->diff($ownIds), $dryRun);
         if ($hubspotIds->isNotEmpty()) {
-            $attached = Test::whereIn('hubspot_domain_contact_id', $hubspotIds->map(fn ($id) => (string) $id)->all());
-            $detached = $dryRun ? $attached->count() : $attached->update(['hubspot_domain_contact_id' => null]);
             $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')." : {$detached}");
         }
         // La fiche propre de l'adresse l'emporte : une fiche à effacer n'est jamais présentée comme à garder
         $domainContactIds = $domainContactIds->diff($hubspotIds)->values();
         foreach ($domainContactIds as $contactId) {
             $this->line('Fiche HubSpot d\'un autre testeur du domaine : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
-                .' — ne pas la supprimer : de cette adresse, elle ne porte que les chiffres de sa dernière alerte, et'
-                .' seulement si c\'est la plus récente de la fiche (mailsoar_test_*) ; les vider à la main si le domaine'
-                .' d\'envoi désigne la personne.');
+                .' — ne pas la supprimer. De cette adresse, elle porte les incréments de mailsoar_test_alert_count et,'
+                .' dans l\'historique des propriétés mailsoar_test_spam_rate, _score, _sending_domain et _alerted_at,'
+                .' les chiffres de ses alertes (valeur courante si la sienne est la plus récente) : vider une'
+                .' propriété n\'efface pas son historique ; si le domaine d\'envoi désigne la personne, voir docs/HUBSPOT.md.');
         }
         $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam).');
 
@@ -98,5 +105,20 @@ class GdprEraseCommand extends Command
             'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached]);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Détache de ces fiches les tests des collègues qui y sont rattachés (hubspot_domain_contact_id) :
+     * sinon le regroupement par domaine continuerait d'écrire sur la fiche d'une personne effacée, et
+     * d'en recopier l'id, jusqu'à son effacement dans HubSpot (T-067). Compte seulement en --dry-run.
+     */
+    private function detachColleagues(Collection $contactIds, bool $dryRun): int
+    {
+        if ($contactIds->isEmpty()) {
+            return 0;
+        }
+        $attached = Test::whereIn('hubspot_domain_contact_id', $contactIds->map(fn ($id) => (string) $id)->values()->all());
+
+        return $dryRun ? $attached->count() : $attached->update(['hubspot_domain_contact_id' => null]);
     }
 }

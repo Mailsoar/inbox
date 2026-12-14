@@ -59,9 +59,13 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
 - Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
   `alerts:spam`, une fiche de domaine encore verrouillée ne retient plus l'alerte (note de saisie
   manuelle). L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
-  statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur.
-- Démon `emails:watch` : limite de chaque worker portée de 180 à 270 s (120 s de file, puis le plus
-  long job et une marge) ; à 180 s, un worker pouvait être tué en plein job.
+  statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur ; la recherche d'une
+  fiche par adresse relance un tel échec sans ce message, pour le journal du worker (retrait de
+  consentement compris). À la reprise d'une alerte déjà synchronisée, la note Slack dit « contact
+  already synced on a previous attempt » au lieu de « existing contact updated ».
+- Démon `emails:watch` : limite de chaque worker portée de 180 à 300 s (120 s de file, le plus long
+  job, une lecture IMAP bloquée de 30 s et une marge) ; à 180 s, un worker pouvait être tué en plein
+  job.
 - Migrations : `verification_rate_limits.type` en `varchar(20)` ; domaines de webmails ajoutés aux
   lignes de leur fournisseur (hotmail.fr, yahoo.co.uk…) ; colonne `tests.hubspot_domain_contact_id`.
 

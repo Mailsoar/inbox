@@ -185,14 +185,14 @@ Report against a GDPR article only when the change actually bears on it, and nam
 | Tester email, IP, language | `tests.visitor_email`, `tests.visitor_ip`, `tests.language` (`database/schema/pgsql-schema.sql:931-960`) | identifies the tester |
 | Marketing consent + date | `tests.marketing_consent`, `tests.marketing_consent_at` (migration `2026_09_30_120000_add_marketing_consent_to_tests.php`) | consent record, Art. 7(1) proof |
 | HubSpot link | `tests.hubspot_contact_id` (`2026_10_01_150000_add_hubspot_contact_id_to_tests.php`) | joins a test to the tester's own CRM profile |
-| HubSpot domain link | `tests.hubspot_domain_contact_id` (`2026_12_14_100000_add_hubspot_domain_contact_id_to_tests.php`, T-067) | joins a test to ANOTHER tester's CRM profile of the same business domain; of this tester, only the figures of their alert while it is the latest on that profile; kept as long as the test (`test_retention_days`: 7 by default, 90 in the production config read on 2026-12-10) |
+| HubSpot domain link | `tests.hubspot_domain_contact_id` (`2026_12_14_100000_add_hubspot_domain_contact_id_to_tests.php`, T-067) | joins a test to ANOTHER tester's CRM profile of the same business domain; of this tester, that profile keeps the alert-count increments and, in HubSpot's property history, the figures of each alert (spam rate, score, sending domain, date); kept as long as the test (`test_retention_days`: 7 by default, 90 in the production config read on 2026-12-10) |
 | Received email | `test_results.from_email`, `from_name`, `subject`, `body_preview`, `raw_headers` (NOT NULL), `raw_email`, `sending_ip`, `sending_hostname` (`pgsql-schema.sql:871-900`) | sender identity, and whatever the campaign body contains (names, tracking links with recipient ids) |
 | Email verification codes | `email_verifications` (email, code, ip_address) | email + IP |
 | Trusted devices | `trusted_devices` (email, token, browser, platform, ip_address, expires_at) | device fingerprint per email |
 | Rate-limit counters | `verification_rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
-| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, 7 days), `storage/logs/laravel.log` (`single` channel written by `LoggerService`, never rotated), plus per-command logs appended by `app/Console/Kernel.php` | IPs and some admin emails, see below |
+| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`, pruned by the app after 7 days), `storage/logs/laravel.log` (`single` channel written by `LoggerService`), plus per-command logs appended by `app/Console/Kernel.php`; on the dev server, Forge's logrotate (`/etc/logrotate.d/forge-3535238`) rotates `storage/logs/*.log` weekly and keeps 2 `.gz` copies, daily files included (production not verified) | IPs and some admin emails, see below |
 
 `ReceivedEmail` is a deprecated alias of `TestResult` on table `test_results`
 (`app/Models/ReceivedEmail.php`): `grep` both names when following received-email data.
@@ -208,8 +208,9 @@ Report against a GDPR article only when the change actually bears on it, and nam
   address, links, language, consent, legal basis, lifecycle or owner; otherwise a contact is created.
   No grouping without the Public Suffix List. Logs carry the test id, the domain and the contact id;
   a sync failure logs the exception class and HTTP status only, never its message (a connection
-  failure's message ends with the lookup URL, hence the address). `gdpr:erase` of a contact's owner
-  detaches the colleagues' tests from it; `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
+  failure's message ends with the lookup URL, hence the address; `HubSpotLeadService::find` rethrows a
+  connection failure without it, for the queue worker's report). `gdpr:erase` of the address a
+  contact belongs to detaches the colleagues' tests from it; `withdrawMarketingConsent` from `WithdrawMarketingConsentJob`
   (queue `alerts`) on unsubscribe and from the 3-year consent purge
   (`CleanOldTestsCommand::purgeExpiredConsents`) for each active consent it deletes; `contactIdFor`
   from `gdpr:erase`. Consent and its proof (date,
@@ -269,20 +270,25 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 - `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
   finished `verification_rate_limits` and `user_preferences` with no test or device left.
   `failed_jobs` are pruned after 7 days (`queue:prune-failed --hours=168`, daily 03:30; the withdrawal
-  job carries an address). NOT purged: pending `jobs` payloads until processed, the per-command logs
-  appended by `Kernel` (`appendOutputTo`) and `storage/logs/laravel.log` (`single` channel, written by
-  `LoggerService`; `WithdrawMarketingConsentJob` logs an email domain there). The `daily` and
-  `email_processing` channels rotate at 7 days. `marketing_consents` are purged 3 years after their last activity, withdrawn
+  job carries an address). NOT purged by the application: pending `jobs` payloads until processed,
+  the per-command logs appended by `Kernel` (`appendOutputTo`) and `storage/logs/laravel.log`
+  (`single` channel, written by `LoggerService`; `WithdrawMarketingConsentJob` logs an email domain
+  there). The app prunes the `daily` and `email_processing` channels at 7 days. On the dev server,
+  Forge's logrotate (`/etc/logrotate.d/forge-3535238`) rotates every `storage/logs/*.log` weekly and
+  keeps 2 compressed copies, including `.gz` copies of daily files that the 7-day pruning never
+  removes (production not verified). `marketing_consents` are purged 3 years after their last activity, withdrawn
   ones included (`CleanOldTestsCommand::purgeExpiredConsents`, `MarketingConsent::RETENTION_YEARS`).
 - Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
   preferences, quota rows, consent) prints the HubSpot contact to erase by hand; a domain contact
   (`hubspot_domain_contact_id`) is listed apart with « ne pas la supprimer » (another tester's
-  profile); Slack by hand. A
+  profile); when the address has its own contact, the colleagues' tests attached to it are detached
+  in the same transaction; Slack by hand. A
   change that spreads an email to a new table must add it there.
 
 ## Checklist — logs
 
-Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day, kept 7 days, shown to
+Channel `daily` (`config/logging.php`): one `laravel-YYYY-MM-DD.log` per day, pruned by the app after
+7 days (see the logrotate copies above), shown to
 admins on the « Logs » page (`Admin\LogsController`). After the 2026-12-04 clean-up the logs keep:
 the IP on code verification attempts (`TestController::verifyCode`), the email domain at the start
 of `TestController::store` and the business domain on a domain-quota refusal, the business domain
@@ -291,7 +297,10 @@ and HubSpot contact id of a spam alert synced to a domain contact or waiting for
 Google logins and the admin's email when a role is assigned (`GoogleAuthController`), the expected
 and returned addresses on an OAuth re-authentication mismatch (`Admin\OAuthController`). Flag a new
 log line that adds an email, IP, email subject/body or header to a log, unless it is needed and
-masked; prefer the test's `unique_id` as the correlation key.
+masked; prefer the test's `unique_id` as the correlation key. The queue worker also reports every
+exception a job throws, message and chained exceptions included, to the `daily` log and
+`failed_jobs.exception`: an exception message that carries an address (a cURL error ends with the
+request URL) is a log line too.
 
 ## Checklist — received email contents
 
