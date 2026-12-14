@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\EmailProvider;
 use App\Models\MarketingConsent;
 use App\Models\Test;
+use App\Services\ComplianceScoreService;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\SpamAlertService;
 use GuzzleHttp\Exception\ConnectException;
@@ -265,6 +266,27 @@ class SpamAlertHubSpotTest extends TestCase
         $slack = Http::recorded(fn (Request $request) => str_contains($request->url(), 'slack.com'))->last()[0];
         $this->assertStringNotContainsString('<!channel>', $slack['text']);
         $this->assertStringContainsString('&lt;!channel&gt;', $slack['text']);
+    }
+
+    public function test_an_alert_whose_test_was_erased_meanwhile_sends_nothing(): void
+    {
+        // gdpr:erase passe entre la réservation de l'alerte et la synchro HubSpot (pendant l'analyse) :
+        // rien ne doit recréer la fiche de l'adresse effacée, ni partir dans Slack (revue de 4b25564)
+        $real = app(ComplianceScoreService::class);
+        $this->partialMock(ComplianceScoreService::class, fn ($mock) => $mock->shouldReceive('analyze')
+            ->andReturnUsing(function (Test $test) use ($real) {
+                $analysis = $real->analyze($test);
+                Test::whereKey($test->id)->delete();
+
+                return $analysis;
+            }));
+        $calls = $this->hubspotCalls;
+        $alice = $this->scenario(['spam'], 'MS-HSERAS', 'brand.example', 'alice@acme.com');
+
+        $this->assertSame('erased', app(SpamAlertService::class)->handle($alice));
+
+        $this->assertSame($calls, $this->hubspotCalls);
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'slack.com'));
     }
 
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void

@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-093
+> Prochain ID : T-095
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -297,19 +297,24 @@ mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
 hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revues de 56684a5 et
-29fcf9a, 595b172) ; 1, 2, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi
-(migrations additives, sans effet sur l'ancien code ; sinon `recordTest` échoue sur `test_domain`,
-11 caractères dans un varchar(10), et chaque alerte de domaine part en saisie manuelle) ; 3 juste
-après le code ; 9 après :
+29fcf9a, 595b172, 4b25564) ; 1, 2, 3, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau
+code soit servi (migrations additives, sans effet sur l'ancien code ; sinon `recordTest` échoue sur
+`test_domain`, 11 caractères dans un varchar(10), et chaque alerte de domaine part en saisie
+manuelle) ; 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
 2. clés reCAPTCHA en production (T-069) ;
-3. APRÈS le déploiement du code, `config:cache` en production (qui met sa config en cache), que
-   `RATE_LIMIT_PER_DOMAIN` soit posé dans son `.env` ou non : une config mise en cache par la
-   version précédente n'a ni `rate_limit_per_domain` (lu 0 par `VerificationRateLimit::limitFor`,
-   sans second défaut : toute adresse professionnelle refusée) ni `free_email_domains` (hotmail.fr,
-   outlook.fr… traités en domaines professionnels) ;
+3. la config de production doit être mise en cache PAR le nouveau code, avant qu'il soit servi :
+   une config mise en cache par la version précédente n'a ni `rate_limit_per_domain` (lu 0 par
+   `VerificationRateLimit::limitFor`, sans second défaut : toute adresse professionnelle refusée) ni
+   `free_email_domains` (hotmail.fr, outlook.fr… traités en domaines professionnels). La production
+   se déploie sans interruption (`current` → `releases/84882638`, lu le 2026-12-14) et chaque release
+   a son `bootstrap/cache/config.php`, écrit 46 s après la création de la release le 2026-12-04 : le
+   script de déploiement Forge semble le construire avant d'activer la release. Le vérifier dans
+   Forge (`config:cache` avant `$ACTIVATE_RELEASE()`), et poser `RATE_LIMIT_PER_DOMAIN` dans le
+   `.env` partagé AVANT de déployer si la valeur diffère de 20 ; sans ce `config:cache`, le lancer
+   dans `current` aussitôt après, et entre les deux toute adresse professionnelle est refusée ;
 4. migrations `2026_12_14_085000`, `2026_12_14_090000` et `2026_12_14_100000` en production ;
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
@@ -350,10 +355,15 @@ prend pas PHP 8.5 en charge : montée de version du framework, ou version de PHP
 Le logrotate de Forge (`/etc/logrotate.d/forge-3535238` : `storage/logs/*.log`, `weekly`, `rotate 2`,
 `notifempty`, `create`) tourne une fois un `laravel-AAAA-MM-JJ.log` : recréé vide, il ne l'est plus,
 Monolog le supprime ensuite (7 fichiers les plus récents), et sa copie `.gz` reste sans fin. Ces
-journaux portent des IP de vérification et des adresses d'admin, au-delà de la conservation annoncée
-(gdpr-compliance-reviewer et claude-docs-auditor, revue de 595b172 ; `laravel-2026-12-04.log.1.gz`
-présent le 2026-12-14). Pistes : tâche planifiée qui supprime les `storage/logs/*.gz` de plus de 7
-jours, ou sortir les fichiers quotidiens du motif de Forge ; production non vérifiée.
+journaux gardent, au-delà de la conservation annoncée, les messages d'exception (le dev est en
+`LOG_LEVEL=error` : ni les IP de vérification ni les adresses d'admin, journalisées en info et
+warning, n'y sont écrites), qui peuvent porter des adresses : 33 des 37 lignes `local.ERROR` de
+`laravel-2026-12-04.log.1.gz` contiennent `@` ou `%40` (gdpr-compliance-reviewer et
+claude-docs-auditor, revues de 595b172 et de 4b25564 ; fichier présent le 2026-12-14). Pistes : tâche
+planifiée qui supprime les `storage/logs/*.gz` de plus de 7 jours, ou sortir les fichiers quotidiens
+du motif de Forge ; production non vérifiée (niveau compris). Au passage, corriger « 7 jours » dans
+le docblock d'`Admin\LogsController` et « Rotation hebdomadaire » dans `config/logging.php`
+(`days => 7` garde les 7 fichiers les plus récents, pas 7 jours).
 - Verifier : `find storage/logs/ -name 'laravel-*.log.*.gz' -mtime +7 | wc -l` (plus de 0 = ouvert ; 1 le 2026-12-14)
 
 ## T-091 [NORMAL][rgpd] Effacer l'historique d'une propriété HubSpot sur la fiche d'un collègue
@@ -372,7 +382,27 @@ Sans From lisible, `SendingDomainAnalyzer` garde le `d=` de la première signatu
 (`[^;\s]+`), puis `AnalyzeSendingDomainJob` l'enregistre en `sending_domain`. Un testeur anonyme peut
 ainsi faire afficher n'importe quelle chaîne : échappée dans l'alerte Slack depuis la revue de 595b172, elle y
 reste un lien cliquable si c'est une URL (`d=https://…`), et paraît ailleurs (page publique, admin,
-HubSpot `mailsoar_test_sending_domain`). Piste : le même contrôle `[A-Za-z0-9.-]+` que `domainOf`
+HubSpot `mailsoar_test_sending_domain`). Piste : le même contrôle `[A-Za-z0-9.-]+` que
+`SendingDomainAnalyzer::domainOf` (pas `EmailHelper::domainOf`, qui n'en a pas)
 (laravel-security-reviewer, revue de 595b172).
-- Verifier : `grep -c "signatures\[0\]\['d'\] ?? null" app/Services/SendingDomainAnalyzer.php` (plus de 0 = ouvert)
+- Verifier : `grep -rc "function test_a_dkim_d_tag_that_is_not_a_hostname_is_not_kept" tests/Feature | grep -vc ':0$'` (0 = ouvert : le test qui prouve qu'un `d=` hors nom d'hôte n'est pas gardé n'existe pas encore)
 
+
+## T-093 [NORMAL][tests] La suite de tests écrit dans les journaux du site de dev
+
+`phpunit.xml` ne fixe aucune variable `LOG_*` : les erreurs journalisées par les tests (`testing.ERROR`,
+adresses de fixtures) vont dans le `storage/logs` du site servi, s'affichent sur la page « Logs » de
+l'admin et restent dans ses copies `.gz` (T-090) : 765 lignes dans `laravel-2026-12-04.log.1.gz`, et
+toutes les lignes du fichier du 2026-12-14 (claude-docs-auditor et gdpr-compliance-reviewer, revue de
+4b25564). Piste : `<env name="LOG_CHANNEL" value="null"/>` dans `phpunit.xml`, en vérifiant que les
+tests qui écoutent `MessageLogged` reçoivent toujours l'événement.
+- Verifier : `grep -c 'name="LOG_CHANNEL"' phpunit.xml` (0 = ouvert)
+
+## T-094 [NORMAL][securite] Journaux du dev lisibles par tous les comptes du serveur
+
+Le logrotate de Forge (`/etc/logrotate.d/forge-3535238`) recrée les journaux avec `create 755 forge
+forge` : `storage/logs/laravel.log` est en `-rwxr-xr-x`, lisible par tout compte local, avec les
+messages d'exception qu'il garde (gdpr-compliance-reviewer, revue de 4b25564). Piste : `create 640`
+(réglage serveur, hors dépôt : Forge ou root), puis corriger les fichiers existants ; production non
+vérifiée.
+- Verifier : `stat -c %a storage/logs/laravel.log` (755 = ouvert)

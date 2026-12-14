@@ -195,7 +195,8 @@ class MarketingConsentTest extends TestCase
         // celui de cURL finit par l'URL de la recherche, donc l'adresse (revue de 29fcf9a)
         config(['services.hubspot.access_token' => 'token']);
         Http::fake(fn ($request) => throw new ConnectException(
-            'cURL error 28: Operation timed out after 10001 milliseconds for '.$request->url(), $request->toPsrRequest()));
+            'cURL error 28: Operation timed out after 10001 milliseconds for '.$request->url(), $request->toPsrRequest(),
+            null, ['errno' => 28]));
 
         try {
             app()->call([new WithdrawMarketingConsentJob('alice@example.com'), 'handle']);
@@ -204,6 +205,8 @@ class MarketingConsentTest extends TestCase
             for ($chained = $e; $chained !== null; $chained = $chained->getPrevious()) {
                 $this->assertStringNotContainsString('alice', $chained->getMessage());
             }
+            // Le numéro d'erreur cURL survit, lu sur l'exception Guzzle d'origine (revue de 4b25564)
+            $this->assertStringContainsString('(cURL error 28)', $e->getMessage());
         }
     }
 

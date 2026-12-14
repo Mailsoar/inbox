@@ -59,8 +59,10 @@ Après un changement de code servi :
   ces valeurs pour ces deux jobs demande de le redémarrer ;
 - démon `emails:watch` (processus Forge 1274993, serveur 972169) : il garde l'ancien code en mémoire,
   et se relance seul toutes les heures (`--max-runtime=3600`) ; pour ne pas attendre, le redémarrer
-  après un changement qu'il charge. Préférer un `kill -TERM` du seul processus du démon : il finit le
-  drainage en cours (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Un
+  après un changement qu'il charge. Préférer un `kill -TERM` du seul processus du démon,
+  `kill -TERM "$(pgrep -fx 'php8.5 artisan emails:watch')"` (jamais `pkill -f emails:watch`, qui
+  toucherait aussi le shell qui le lance et toute commande voisine contenant ce texte) : il finit le relevé en cours, relève et drainage compris
+  (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Un
   redémarrage Supervisor (API Forge `POST /servers/972169/background-processes/1274993/actions`, ou
   l'interface Forge, si c'est bien un `supervisorctl restart` : non vérifié) arrête tout le groupe
   (`stopasgroup`, `killasgroup`, `stopwaitsecs=60`) : un relevé de plus de 60 s y est coupé en plein

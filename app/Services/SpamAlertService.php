@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Exceptions\TestErasedException;
 use App\Helpers\EmailHelper;
 use App\Models\MarketingConsent;
 use App\Models\Test;
@@ -22,7 +23,7 @@ use Throwable;
 class SpamAlertService
 {
     /**
-     * Durée de vie du verrou de la fiche d'un domaine. Invariant : au-delà de la synchro la plus longue,
+     * Durée de vie du verrou HubSpot (hubspotLockScope). Invariant : au-delà de la synchro la plus longue,
      * six appels HubSpot de 10 s (404 sur la fiche du domaine, puis 409 à la création), soit 60 s ; posée
      * à la durée du job (SendSpamAlertJob::$timeout, 90 s), qu'un job tué ne retienne pas le verrou plus
      * longtemps que lui.
@@ -45,6 +46,7 @@ class SpamAlertService
      * enregistrer sur le test : il sert à vérifier le rendu du message.
      * $lastAttempt : dernier essai du job ; la fiche HubSpot d'un domaine encore occupée n'y fait
      * plus attendre l'alerte, qui part avec la note de saisie manuelle.
+     * « erased » : le test a été effacé (gdpr:erase) depuis la réservation ; rien n'est parti.
      */
     public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
@@ -95,6 +97,8 @@ class SpamAlertService
             $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis, $lastAttempt);
             $thread = $force ? null : $this->openThreadFor($test);
             $ts = $this->post($this->message($test, $analysis, $spam, $received, $rate, (bool) $thread, $crm), $thread);
+        } catch (TestErasedException) {
+            return 'erased';
         } catch (Throwable $e) {
             // Rend la main pour que la nouvelle tentative du job puisse réessayer.
             if (! $force) {
@@ -121,27 +125,40 @@ class SpamAlertService
         return $thread ? 'sent_in_thread' : 'sent';
     }
 
-    /** Clé du verrou de la fiche HubSpot d'un domaine professionnel (le domaine n'y paraît pas en clair). */
-    public static function hubspotLockKey(string $domain): string
+    /**
+     * Clé du verrou HubSpot d'une portée (hubspotLockScope) : ni le domaine ni l'adresse n'y paraissent en
+     * clair. Préfixe inchangé depuis le verrou par domaine seul : la clé d'un domaine reste la même.
+     */
+    public static function hubspotLockKey(string $scope): string
     {
-        return 'hubspot-domain:'.sha1($domain);
+        return 'hubspot-domain:'.sha1($scope);
     }
 
     /**
      * Domaine sous lequel les alertes regroupent les fiches HubSpot, donc celui de leur verrou : le
      * domaine professionnel de l'adresse, s'il y a une Public Suffix List (sans elle, aucun regroupement).
      */
-    public static function hubspotGroupingDomain(?string $email): ?string
+    public static function hubspotGroupingDomain(string $email): ?string
     {
         $domain = EmailHelper::businessDomain($email);
 
         return $domain !== null && DmarcAnalyzer::hasPublicSuffixList() ? $domain : null;
     }
 
-    /** Verrou de la fiche HubSpot d'un domaine, partagé par les alertes et gdpr:erase. */
-    public static function hubspotLock(string $domain): Lock
+    /**
+     * Portée du verrou HubSpot d'une adresse : son domaine regroupé, sinon l'adresse elle-même (webmail,
+     * ou pas de Public Suffix List). Les alertes et gdpr:erase la partagent : un effacement ne croise
+     * jamais la synchro d'une alerte de l'adresse ni d'un collègue (revue de 4b25564).
+     */
+    public static function hubspotLockScope(string $email): string
     {
-        return Cache::lock(self::hubspotLockKey($domain), self::HUBSPOT_LOCK_SECONDS);
+        return self::hubspotGroupingDomain($email) ?? 'address:'.mb_strtolower(trim($email));
+    }
+
+    /** Verrou HubSpot d'une portée (hubspotLockScope), partagé par les alertes et gdpr:erase. */
+    public static function hubspotLock(string $scope): Lock
+    {
+        return Cache::lock(self::hubspotLockKey($scope), self::HUBSPOT_LOCK_SECONDS);
     }
 
     /**
@@ -151,10 +168,11 @@ class SpamAlertService
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
-     * sinon une nouvelle ; la colonne du test est écrite avant de libérer le verrou. Verrou occupé :
-     * exception, la réservation est rendue et le job retente ; au dernier essai, échec signalé. Sans
-     * Public Suffix List, aucun regroupement : le repli à libellés réunirait des organisations sans
-     * rapport (tous les *.gouv.fr).
+     * sinon une nouvelle ; la colonne du test est écrite avant de libérer le verrou. Webmail, ou sans
+     * Public Suffix List : verrou par adresse, et aucun regroupement (le repli à libellés réunirait des
+     * organisations sans rapport : tous les *.gouv.fr). Verrou occupé : exception, la réservation est
+     * rendue et le job retente ; au dernier essai, échec signalé. Test effacé entre-temps (gdpr:erase,
+     * qui tient le même verrou) : TestErasedException, rien n'est écrit dans HubSpot ni posté.
      *
      * Fiche synchronisée (domain : domaine de la fiche rattachée, null pour la fiche du testeur),
      * false en cas d'échec, null si HubSpot n'est pas configuré.
@@ -178,11 +196,11 @@ class SpamAlertService
         }
 
         $groupBy = self::hubspotGroupingDomain($test->visitor_email);
-        $lock = $groupBy !== null ? self::hubspotLock($groupBy) : null;
+        $lock = self::hubspotLock(self::hubspotLockScope($test->visitor_email));
 
         // Hors du catch : un verrou occupé doit faire retenter le job, pas partir en saisie manuelle
         try {
-            $lock?->block(self::HUBSPOT_LOCK_WAIT);
+            $lock->block(self::HUBSPOT_LOCK_WAIT);
         } catch (LockTimeoutException $e) {
             Log::warning('[SpamAlert] Fiche HubSpot du domaine occupée', [
                 'test_id' => $test->unique_id, 'domain' => $groupBy, 'last_attempt' => $lastAttempt,
@@ -192,6 +210,14 @@ class SpamAlertService
             }
 
             throw $e;
+        }
+
+        // Sous le verrou : gdpr:erase a pu effacer le test depuis sa réservation, et le tenait pendant ce
+        // temps ; ne rien recréer dans HubSpot pour une adresse effacée
+        if (Test::whereKey($test->id)->doesntExist()) {
+            $lock->release();
+
+            throw new TestErasedException;
         }
 
         try {
@@ -214,7 +240,7 @@ class SpamAlertService
 
             return false;
         } finally {
-            $lock?->release();
+            $lock->release();
         }
 
         if ($contact['domain']) {

@@ -13,6 +13,7 @@ use App\Services\HubSpotLeadService;
 use App\Services\SpamAlertService;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -31,6 +32,12 @@ use Illuminate\Support\Facades\DB;
  * Fiche propre de l'adresse : les tests des collègues qui y sont rattachés en sont détachés, dans la
  * transaction de l'effacement pour les fiches connues de ses tests, après la recherche par adresse
  * pour une fiche que seul HubSpot connaît (à relancer si HubSpot était injoignable).
+ *
+ * Toute la commande (hors --dry-run) tient le verrou HubSpot des alertes (SpamAlertService::hubspotLockScope :
+ * le domaine regroupé, sinon l'adresse) : ni l'alerte d'un collègue ni celle de l'adresse elle-même ne
+ * synchronisent pendant l'effacement, et une alerte qui le suit retrouve son test effacé et s'arrête.
+ * Une erreur de base de données est rapportée par son seul code SQLSTATE : le message d'une
+ * QueryException porte l'adresse.
  */
 class GdprEraseCommand extends Command
 {
@@ -49,27 +56,36 @@ class GdprEraseCommand extends Command
         }
         $dryRun = (bool) $this->option('dry-run');
 
-        // Le verrou des alertes du domaine, tenu toute la commande : un job d'alerte en vol a pu lire la
-        // fiche du domaine, et la rattacherait à un collègue juste après le détachement (revue de 595b172)
-        $groupBy = $dryRun ? null : SpamAlertService::hubspotGroupingDomain($email);
-        $lock = $groupBy !== null ? SpamAlertService::hubspotLock($groupBy) : null;
+        // Le verrou HubSpot des alertes, tenu toute la commande : un job d'alerte en vol a pu lire la fiche
+        // du domaine, et la rattacherait à un collègue juste après le détachement (revue de 595b172) ; une
+        // alerte de l'adresse elle-même la recréerait (revue de 4b25564). Portée : le domaine regroupé,
+        // sinon l'adresse
+        $lock = $dryRun ? null : SpamAlertService::hubspotLock(SpamAlertService::hubspotLockScope($email));
         try {
             $lock?->block(SpamAlertService::HUBSPOT_LOCK_WAIT);
         } catch (LockTimeoutException) {
-            $this->error('Une alerte de ce domaine écrit en ce moment dans HubSpot : rien n\'a été effacé,'
-                .' relancer la commande dans une minute.');
+            // Jusqu'à 90 s : la durée du verrou, si le worker d'une alerte est mort en le tenant
+            $this->error('Une alerte de cette adresse ou de son domaine écrit en ce moment dans HubSpot : rien'
+                .' n\'a été effacé, relancer la commande dans deux minutes.');
 
             return self::FAILURE;
         }
 
         try {
             return $this->erase($email, $dryRun, $hubspot);
+        } catch (QueryException $e) {
+            // Le message d'une QueryException porte les valeurs liées, donc l'adresse, et la console le
+            // journaliserait : le code SQLSTATE seul (revue de 4b25564)
+            $this->error('Erreur de base de données (SQLSTATE '.$e->getCode().') : la transaction en cours est'
+                .' annulée ; relancer la commande.');
+
+            return self::FAILURE;
         } finally {
             $lock?->release();
         }
     }
 
-    /** L'effacement lui-même, sous le verrou du domaine. */
+    /** L'effacement lui-même, sous le verrou HubSpot des alertes de l'adresse ou de son domaine. */
     private function erase(string $email, bool $dryRun, HubSpotLeadService $hubspot): int
     {
         $normalized = EmailHelper::normalize($email);

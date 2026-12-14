@@ -152,6 +152,35 @@ class GdprEraseTest extends TestCase
         }
     }
 
+    public function test_an_alert_syncing_a_webmail_address_holds_its_erasure_back(): void
+    {
+        // Sans domaine regroupé, le verrou des alertes porte sur l'adresse elle-même (revue de 4b25564)
+        $this->seedFor('alice@gmail.com', '7778');
+        $lock = SpamAlertService::hubspotLock(SpamAlertService::hubspotLockScope('alice@gmail.com'));
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@gmail.com']));
+            $this->assertSame(1, Test::where('visitor_email', 'alice@gmail.com')->count());
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_a_database_failure_erases_nothing_and_logs_no_address(): void
+    {
+        // Le message d'une QueryException porte les valeurs liées, donc l'adresse, et la console le
+        // journalise (revue de 4b25564)
+        $this->seedFor('alice@acme.com', '7779');
+        DB::statement('DROP TABLE user_preferences');
+
+        $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+
+        $this->assertStringContainsString('SQLSTATE', Artisan::output());
+        $this->assertStringNotContainsString('alice@acme.com', Artisan::output());
+        $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
+    }
+
     public function test_a_dry_run_detaches_no_colleague(): void
     {
         $this->seedFor('alice@acme.com', '7777');

@@ -21,9 +21,10 @@ php8.5 /home/forge/<site>/current/artisan schedule:run
    recréé vide, il ne l'est plus (`notifempty`), et sa copie `.gz` n'est jamais supprimée (T-090). Un
    nouveau serveur sans site Forge doit en prévoir une équivalente.
 4. **Démon** : `php8.5 artisan emails:watch`, processus de fond Forge (Supervisor), répertoire
-   `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main, par
-   l'API ou l'interface Forge, ou par un `kill -TERM` du processus que Supervisor relance (voir
-   `.claude/workflows.md`). Il relève les boîtes et draine les files `email-addresses`,
+   `current/`. Pas de déploiement Forge : après un changement de code, le redémarrer à la main, de
+   préférence par un `kill -TERM` du seul processus, que Supervisor relance (il finit son relevé) ;
+   l'API ou l'interface Forge arrêtent tout le groupe, workers compris, et coupent un job de plus de
+   60 s (voir `.claude/workflows.md`). Il relève les boîtes et draine les files `email-addresses`,
    `domain-analysis` et `alerts` (`WatchEmailsCommand::QUEUES`)
 
 ## Tâches Planifiées
