@@ -56,6 +56,7 @@ la période ; bitgate.com, 34 adresses les 29 et 30/11. Le quota par adresse ne 
 aucun quota par domaine, et chaque nouvelle adresse crée une fiche HubSpot (le workflow commercial
 s'inscrit à la création). À faire : 20 tests par jour par domaine enregistrable (webmails exemptés), et
 une seule fiche HubSpot par domaine professionnel.
+→ plans/T-067-rotation-adresses-domaine.md
 - Verifier : `grep -c "test_domain" app/Models/VerificationRateLimit.php` (0 = ouvert)
 
 ## T-068 [BLOQUANT][rgpd] Consentement non vérifié envoyé à HubSpot comme « Freely given consent »
