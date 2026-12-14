@@ -352,11 +352,13 @@ c53b7af et e8c6f7b). Réserve : `spam_alert_slack_ts` est écrit par une mise à
 `post()` : la base tombée juste après un envoi réussi laisse une alerte postée sans lui, que cette
 passe reposterait (doublon Slack et, sans id HubSpot, double compte, T-097) ; la passe doit la
 distinguer d'une alerte jamais envoyée (marque écrite avant l'envoi, ou recherche dans le canal)
-(revue de be82838). Une marque ne tranche pas un worker tué pendant `post()` (jusqu'à
-`SpamAlertService::SLACK_TIMEOUT_SECONDS`) : Slack a pu accepter le message ou non ; l'item doit
-choisir « au plus une fois » (perte possible) ou « au moins une fois » (doublon possible) dans cette
-fenêtre (revue de a896e9c). Étiqueté BLOQUANT le 2026-12-14 : perte possible, au sens de la règle 0.
-- Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), une autre dont la remise a échoué (base en panne après l'échec de Slack, avant toute marque), une alerte postée dont `spam_alert_slack_ts` n'a pas été écrit, et la reprise envoie les deux premières sans reposter la troisième ; le choix fait pour un worker tué pendant `post()` est écrit ici
+(revue de be82838). Une marque en base ne tranche pas un worker tué pendant `post()` (jusqu'à
+`SpamAlertService::SLACK_TIMEOUT_SECONDS`) : Slack a pu accepter le message ou non, et cette ligne
+(réservation, marque, sans `spam_alert_slack_ts`) est la même qu'une alerte postée dont le ts n'a
+pas été écrit. Avec une marque en base, « au moins une fois » (doublon possible) exige donc la
+recherche dans le canal ; sans elle, c'est « au plus une fois » (perte possible) (revues de a896e9c
+et c7a61e0). Étiqueté BLOQUANT le 2026-12-14 : perte possible, au sens de la règle 0.
+- Verifier : manuel : un test Feature nommé ici couvre, par état de ligne : une réservation plus vieille que la durée du job (`SendSpamAlertJob::$timeout`) sans marque ni `spam_alert_slack_ts` (renvoyée) ; une réservation avec marque sans `spam_alert_slack_ts` (renvoyée en « au moins une fois », gardée en « au plus une fois ») ; une réservation avec `spam_alert_slack_ts` (jamais renvoyée) ; et le choix fait est écrit dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -493,7 +495,7 @@ vérifiée. Pistes, par l'utilisateur :
 - un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
   `credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
   d'identifiants lisible par d'autres.
-- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do [ "$(stat -c %U "$r")" = "$(id -un)" ] || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` et une release d'un autre propriétaire (que `git` ne lirait pas) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
+- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" rev-parse --git-dir >/dev/null 2>&1 || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` et une release que `git` refuse de lire (propriétaire du dossier ou de `.git` différent) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
 ## T-097 [BLOQUANT][crm] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
@@ -525,26 +527,35 @@ trouve-t-elle, réponses de fil comprises ? (gdpr-compliance-reviewer et busines
 revues de c53b7af et e8c6f7b). Sinon : mettre les deux dans le `text`.
 - Verifier : manuel : chercher dans le canal une alerte mère et une réponse de fil, chacune par son `MS-…` et par son `a***@domaine` ; les quatre trouvées = fermé (note datée ici), sinon corriger le `text`
 
-## T-100 [NORMAL][rgpd] gdpr:erase : alertes Slack de l'adresse que la consigne ne peut pas attribuer
+## T-100 [BLOQUANT][rgpd] gdpr:erase : alertes Slack de l'adresse que la consigne ne peut pas attribuer
 
 L'étape Slack de `gdpr:erase` ne fait effacer que les alertes d'un test listé ou relevé dans
 l'historique de `mailsoar_test_report_url`, et celles dont le bouton HubSpot mène à une fiche à
-effacer sans la note `SpamAlertService::DOMAIN_CONTACT_NOTE`. Restent dans Slack, sans règle : les
-alertes de tests déjà purgés de l'adresse rattachées à la fiche d'un collègue (elles portent la note),
-dont la synchro a échoué, forcées ou envoyées sans HubSpot configuré (ni bouton ni historique) — elles
-gardent l'adresse masquée, le domaine d'envoi, le taux et le score. Les effacer dans le doute retire
-aussi des alertes de collègues de même initiale (dont les chiffres restent dans l'historique de la
-fiche HubSpot) ; les garder conserve des données de la personne (gdpr-compliance-reviewer, revue de
-a896e9c). Décision à prendre par l'utilisateur, puis l'écrire dans la consigne de la commande et
-dans `docs/HUBSPOT.md`.
-- Verifier : manuel : la décision de l'utilisateur est notée ici, datée, et `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la consigne écrite
+effacer sans la note `SpamAlertService::DOMAIN_CONTACT_NOTE`. Restent dans Slack, sans règle, des
+alertes de tests déjà purgés de l'adresse : rattachées à la fiche d'un collègue (elles portent la
+note), dont la synchro a échoué, forcées ou envoyées sans HubSpot configuré (ni bouton ni
+historique), et celles dont la propre fiche a été supprimée, fusionnée ou a changé d'adresse dans
+HubSpot avant l'effacement (aucune fiche listée, aucun historique). Elles gardent l'adresse masquée,
+le domaine d'envoi, le taux, le score, la langue et le consentement marketing (Oui/Non), alors que
+`gdpr:erase` a effacé la ligne de `marketing_consents` (BLOQUANT au sens de la règle 0 : donnée
+gardée après une demande d'effacement). Trois voies, à choisir par l'utilisateur :
+- les garder : la personne garde ces données dans Slack ;
+- les effacer dans le doute : on retire aussi des alertes de collègues de même initiale ; celles qui
+  portent la note ont leurs chiffres dans l'historique d'une fiche HubSpot, les autres (synchro en
+  échec, forcées, sans HubSpot) n'ont aucune copie et disparaissent ;
+- les faire expirer avec leur test : `tests:clean` ne touche pas à Slack aujourd'hui ; il pourrait
+  supprimer ou caviarder l'alerte (`chat.delete` ou `chat.update` avec `spam_alert_slack_ts`), ou le
+  canal recevoir une rétention alignée sur `test_retention_days` ; cela retire l'essentiel de ce
+  reste (gdpr-compliance-reviewer, revues de a896e9c et c7a61e0 ; non vérifié : la rétention de
+  l'espace Slack, la fréquence des fusions de fiches).
+- Verifier : manuel : la décision de l'utilisateur est notée ici, datée ; la consigne de `GdprEraseCommand` (« Les autres ne se départagent pas sûrement ») dit ce qu'il faut faire de ces alertes ; `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la doc écrite
 
 ## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte
 
 `SendingDomainAnalyzer` prend, faute de domaine lisible dans le From, le `d=` de la signature DKIM
 (`/\bd=([^;\s]+)/`), et `AnalyzeSendingDomainJob` l'enregistre tel quel dans `tests.sending_domain` :
-`<`, `>` et des octets de contrôle (ESC) y passent. `gdpr:erase` échappe sa ligne et retire les
-octets de contrôle (revues de be82838 et a896e9c), mais la valeur s'affiche ailleurs (admin, Slack,
-HubSpot). Rapporté par laravel-security-reviewer (revue de a896e9c) ; non vérifié : qu'un message
-réel garde un ESC dans `raw_headers`. Piste : valider le repli comme `domainOf()` (`[a-z0-9.-]+`).
+`<`, `>`, des caractères de contrôle (ESC, C1 comme U+009B) et de mise en forme (bidi, U+202E) y
+passent. `gdpr:erase` échappe sa ligne et retire ces caractères (revues de be82838, a896e9c et
+c7a61e0), mais la valeur s'affiche ailleurs (admin, Slack, HubSpot). Rapporté par laravel-security-reviewer (revue de a896e9c) ; non vérifié : qu'un message
+réel garde un ESC dans `raw_headers`. Piste : valider le repli comme `SendingDomainAnalyzer::domainOf` (pas `EmailHelper::domainOf`, qui ne valide rien).
 - Verifier : `grep -rc 'function test_a_dkim_domain_fallback_must_be_a_hostname' tests/ | grep -vc ':0$'` (0 = ouvert)

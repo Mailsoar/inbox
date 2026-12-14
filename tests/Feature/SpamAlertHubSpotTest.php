@@ -260,6 +260,20 @@ class SpamAlertHubSpotTest extends TestCase
         $this->assertStringContainsString('HubSpot: added to the existing contact for', $this->lastSlackText());
     }
 
+    public function test_a_retry_names_the_domain_of_the_contact_not_the_subdomain_of_the_address(): void
+    {
+        // bob@eu.acme.com rattaché sous acme.com : la reprise nomme la fiche, pas le sous-domaine (revue de c7a61e0)
+        $this->alert('alice@acme.com');
+        $bob = $this->alert('bob@eu.acme.com');
+        $this->assertNotNull($bob->fresh()->hubspot_domain_contact_id);
+        Test::whereKey($bob->id)->update(['spam_alert_sent_at' => null]);
+        config(['mailsoar.free_email_domains' => ['acme.com']]);
+
+        app(SpamAlertService::class)->handle($bob->fresh());
+
+        $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com', $this->lastSlackText());
+    }
+
     public function test_a_retry_after_creating_the_contact_does_not_call_it_an_existing_one(): void
     {
         // Le premier essai a créé la fiche puis Slack a échoué : la reprise ne sait plus qui l'a créée

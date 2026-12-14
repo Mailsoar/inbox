@@ -41,10 +41,10 @@ class SpamAlertService
     public const SLACK_TIMEOUT_SECONDS = 10;
 
     /**
-     * Note d'une alerte rattachée à la fiche d'un collègue du domaine. gdpr:erase s'en sert pour ne pas
-     * faire effacer l'alerte d'un collègue dont le bouton HubSpot mène à la fiche effacée : libellé figé
-     * tant que Slack garde des alertes qui le portent ; un nouveau libellé doit garder l'ancien dans la
-     * consigne de gdpr:erase.
+     * Note d'une alerte rattachée à la fiche d'un collègue du domaine. gdpr:erase s'en sert pour ne
+     * pas faire effacer l'alerte d'un collègue dont le bouton HubSpot mène à la fiche effacée :
+     * libellé figé tant que Slack garde des alertes qui le portent ; un nouveau libellé doit garder
+     * l'ancien dans la consigne de gdpr:erase.
      */
     public const DOMAIN_CONTACT_NOTE = 'added to the existing contact for';
 
@@ -192,9 +192,9 @@ class SpamAlertService
      * pour une saisie manuelle, sans nouvel essai (HubSpot a pu appliquer une écriture dont la réponse
      * s'est perdue : un essai de plus compterait deux fois l'alerte dans mailsoar_test_alert_count).
      * La fiche écrite mais son lien local en échec : la fiche est annoncée (une saisie manuelle la
-     * doublerait), l'échec journalisé. Dans ces deux cas, aucun id n'est enregistré : si l'envoi Slack
-     * échoue ensuite avant le dernier essai, le nouvel essai du job resynchronise, et compte l'alerte une
-     * seconde fois si HubSpot avait appliqué la première écriture (double panne, T-097).
+     * doublerait), l'échec journalisé. Dans ces deux cas, aucun id n'est enregistré : si l'envoi
+     * Slack échoue ensuite avant le dernier essai, le nouvel essai du job resynchronise, et compte
+     * l'alerte une seconde fois si HubSpot avait appliqué la première écriture (double panne, T-097).
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
@@ -205,8 +205,9 @@ class SpamAlertService
      * qui tient le même verrou) : TestErasedException, rien n'est écrit dans HubSpot ; handle() la lève
      * aussi juste avant le message Slack, pour un effacement que la synchro n'a pas vu.
      *
-     * Fiche synchronisée (domain : domaine de la fiche rattachée, null pour la fiche du testeur),
-     * false en cas d'échec, null si HubSpot n'est pas configuré.
+     * Fiche synchronisée (domain : domaine de la fiche rattachée, null pour la fiche du testeur ; à la
+     * reprise, le domaine enregistrable de l'adresse si ce n'est plus un domaine professionnel), false
+     * en cas d'échec, null si HubSpot n'est pas configuré.
      *
      * @return array{id:string, owner:?string, created:?bool, domain:?string}|false|null
      */
@@ -219,10 +220,12 @@ class SpamAlertService
             return ['id' => $test->hubspot_contact_id, 'owner' => null, 'created' => null, 'domain' => null];
         }
         if ($test->hubspot_domain_contact_id) {
-            // La note de rattachement suit la colonne, pas le domaine recalculé : un domaine passé en
-            // webmail entre deux essais la ferait perdre (revue de a896e9c)
+            // La note de rattachement suit la colonne, pas le domaine recalculé : un domaine passé
+            // en webmail entre deux essais la ferait perdre (revue de a896e9c)
+            $domain = EmailHelper::domainOf($test->visitor_email);
+
             return ['id' => $test->hubspot_domain_contact_id, 'owner' => null, 'created' => null,
-                'domain' => $businessDomain ?? (EmailHelper::domainOf($test->visitor_email) ?: 'its domain')];
+                'domain' => $businessDomain ?? (DmarcAnalyzer::organizationalDomain($domain) ?: ($domain ?: 'its domain'))];
         }
 
         if (! $this->hubspot->isConfigured()) {

@@ -20,8 +20,8 @@ nouvel essai du job dû à cet échec : HubSpot a pu appliquer une écriture don
 perdue, et un essai de plus compterait alors deux fois l'alerte dans `mailsoar_test_alert_count`.
 Mais si l'envoi Slack échoue ensuite (ou une lecture de la base qui le précède) avant le dernier
 essai, le job est retenté et, faute d'id, resynchronise : même double compte (double panne, T-097).
-Seul un verrou occupé fait retenter de lui-même (ci-dessous) ; une erreur de base avant le verrou
-(liste des webmails) aussi, sans risque, rien n'étant encore écrit. Le journal de l'échec
+Seul un verrou occupé fait retenter de lui-même (ci-dessous) ; une erreur avant la synchro (liste des
+webmails, analyse du test, magasin du verrou) aussi, sans risque, rien n'étant encore écrit. Le journal de l'échec
 (`[SpamAlert] Synchronisation HubSpot en échec`) ne garde que la classe de l'exception et le statut
 HTTP, jamais son message : celui d'un échec de connexion finit par l'URL de la recherche, donc par
 l'adresse du testeur.
@@ -79,16 +79,15 @@ initiale. Ne sont à effacer que :
 - les alertes dont le bouton « HubSpot contact » mène à une fiche à effacer, sauf celles qui portent
   la note « added to the existing contact for … » (`SpamAlertService::DOMAIN_CONTACT_NOTE`, libellé
   figé tant que Slack garde des alertes qui le portent ; à un nouvel essai, elle suit la colonne
-  `hubspot_domain_contact_id`) : un collègue du domaine rattaché à cette fiche a
-  le même bouton, la même adresse masquée s'il a la même initiale, et souvent le même domaine
-  d'envoi.
+  `hubspot_domain_contact_id`) : un collègue du domaine rattaché à cette fiche a le même bouton, la
+  même adresse masquée s'il a la même initiale, et souvent le même domaine d'envoi.
 
 Les autres ne se départagent pas sûrement : le domaine d'envoi (la commande liste ceux des tests
-encore présents, sans octets de contrôle) n'est qu'un indice, qui ne sépare que des organisations
+encore présents, sans caractères de contrôle ni de mise en forme) n'est qu'un indice, qui ne sépare que des organisations
 différentes ; l'historique de `mailsoar_test_sending_domain` mêle ceux des collègues rattachés. Ce
-qu'il faut faire de ces alertes (les garder, ou les effacer dans le doute) reste à décider (T-100). La commande dit aussi de
-chercher de nouveau une minute plus tard. Sa ligne Slack est échappée : un domaine d'envoi venu du
-`d=` d'une signature DKIM peut contenir `<`.
+qu'il faut faire de ces alertes (les garder, ou les effacer dans le doute) reste à décider
+(T-100). La commande dit aussi de chercher de nouveau une minute plus tard. Sa ligne Slack est
+échappée : un domaine d'envoi venu du `d=` d'une signature DKIM peut contenir `<`.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse

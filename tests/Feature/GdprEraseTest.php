@@ -79,7 +79,7 @@ class GdprEraseTest extends TestCase
             'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
         Test::where('unique_id', 'MS-ERDOM1')->update(['hubspot_domain_contact_id' => '777']);
 
-        // Sortie entière : la fiche et la consigne sont sur la même ligne
+        // Sortie entière : la fiche et la consigne sont dans le même message
         $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'bob@acme.com']));
         $output = Artisan::output();
 
@@ -257,7 +257,7 @@ class GdprEraseTest extends TestCase
         $this->seedFor('alice@acme.com', '7781');
         Test::where('unique_id', 'MS-ER7781')->update(['sending_domain' => 'brand.example']);
 
-        // Une attente par ligne affichée : deux attentes sur la même ligne, une seule serait cochée
+        // Une attente par message : deux attentes dans le même message, une seule serait cochée
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
             ->expectsOutputToContain('brand.example')
             ->expectsOutputToContain('mailsoar_test_report_url')
@@ -286,6 +286,29 @@ class GdprEraseTest extends TestCase
 
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
             ->doesntExpectOutputToContain("\e")
+            ->assertSuccessful();
+    }
+
+    public function test_a_sending_domain_cannot_send_c1_controls_to_the_terminal(): void
+    {
+        // U+009B (CSI) encodé en UTF-8 : un octet à la fois, la regex C0 le laissait passer, et des
+        // terminaux l'interprètent comme ESC [ (revue de c7a61e0)
+        $this->seedFor('alice@acme.com', '7785');
+        Test::where('unique_id', 'MS-ER7785')->update(['sending_domain' => "x\u{9B}8m.example"]);
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->doesntExpectOutputToContain("\u{9B}")
+            ->assertSuccessful();
+    }
+
+    public function test_a_sending_domain_cannot_reorder_the_terminal_line(): void
+    {
+        // U+202E (bidi) retourne l'affichage du reste de la consigne, sur tout terminal (revue de c7a61e0)
+        $this->seedFor('alice@acme.com', '7786');
+        Test::where('unique_id', 'MS-ER7786')->update(['sending_domain' => "x\u{202E}elpmaxe.com"]);
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->doesntExpectOutputToContain("\u{202E}")
             ->assertSuccessful();
     }
 

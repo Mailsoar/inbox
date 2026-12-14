@@ -25,9 +25,10 @@
   Donc, dans un même `$this->artisan()` : une `doesntExpectOutputToContain()` n'est vue que sur un
   message qu'aucune positive ne reconnaît, et deux `expectsOutputToContain()` qui ne trouvent leur
   texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
-  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
-  propre appel sur le même état (un test à part, ou `--dry-run` : un second appel relance la
-  commande sur ce que le premier a laissé).
+  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans un test
+  à part, sur le même état (un second appel relance la commande sur ce que le premier a laissé : le
+  PREMIER appel en `--dry-run`, si la commande en a un, et seulement pour un message identique dans
+  les deux modes).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).
