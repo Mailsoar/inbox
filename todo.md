@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-096
+> Prochain ID : T-097
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -408,34 +408,43 @@ Piste : `<env name="LOG_LEVEL" value="emergency"/>` dans `phpunit.xml` (tous les
 sur les tests qui l'écoutent).
 - Verifier : `grep -c 'name="LOG_LEVEL" value="emergency"' phpunit.xml` (0 = ouvert ; la valeur compte : `error`, celle du dev, laisserait passer les lignes de tests)
 
-## T-094 [NORMAL][securite] Secrets, sessions et journaux du dev lisibles par tous les comptes du serveur
+## T-094 [BLOQUANT][securite] Secrets, sessions et journaux du dev lisibles par tous les comptes du serveur
 
 Sous `/home/forge` (755), tout compte local lit :
 - le `.env` partagé du site (`/home/forge/inbox-dev.myaeda.com/.env`, 775) et sa copie
   `.env.bak-2026-12-04` (775), aux mêmes `APP_KEY` et `DB_PASSWORD` (superutilisateur PostgreSQL
   `forge`) ;
+- la config en cache des trois anciennes releases (`releases/84776137`, `84825733`, `84826976` :
+  `bootstrap/cache/config.php`, 664), aux mêmes `APP_KEY` et `DB_PASSWORD` (comparés le 2026-12-14,
+  revue de sécurité de 487d67c) ;
 - `storage/framework/sessions` (775 : les noms de fichiers sont les identifiants de session ; fichiers
   en 644 et 664) : jeton d'appareil de confiance en clair, adresse vérifiée, tests possédés ; avec
-  l'`APP_KEY` lisible, un cookie de session valide se fabrique, sessions d'admin comprises ;
-- `storage/logs` (775) : `laravel.log` (logrotate de Forge, `create 755`), les fichiers quotidiens de
-  Monolog et leurs `.gz` (664, messages d'exception, T-090), les sorties `appendOutputTo` du
-  planificateur (créées sous l'umask) ;
-- le journal Supervisor du démon (`/home/forge/.forge/daemon-1274993.log`, root, 644), qui reçoit les
-  messages d'exception des cycles (`WatchEmailsCommand`).
+  l'`APP_KEY` lisible, un cookie de session valide se fabrique, sessions d'admin comprises, et les
+  jetons OAuth et mots de passe chiffrés des boîtes du panel se déchiffrent ;
+- `storage/logs` (775) : `laravel.log` et tout `*.log` du répertoire, recréés en 755 par le
+  logrotate de Forge (`/etc/logrotate.d/forge-3535238`, `create 755`), sorties `appendOutputTo`
+  comprises ; les fichiers quotidiens de Monolog et leurs `.gz` (664, messages d'exception, T-090) ;
+- les journaux Supervisor des démons (`/home/forge/.forge`, 755, à `forge` ;
+  `daemon-1274993.log`, root, 644, et ses rotations), qui reçoivent les messages d'exception des
+  cycles (`WatchEmailsCommand`).
 
-Seuls `root` et `postgres` ont un shell en plus de `forge`, mais un compte de service sans shell lit
-aussi, et le rôle PostgreSQL de l'application, superutilisateur, lit les fichiers lisibles par tous
-(`pg_read_file`) (gdpr-compliance-reviewer, business-rules-scope-reviewer et
-laravel-security-reviewer, revues de 4b25564, e723177 et 0b317b4). Pistes :
-- supprimer `.env.bak-2026-12-04` si l'utilisateur confirme qu'il ne sert plus, sinon `chmod 640` ;
-  `chmod 640` du `.env` ;
-- `chmod 750` de `storage/logs` et `storage/framework/sessions` (fermer le répertoire suffit, quel
-  que soit le mode des fichiers créés ensuite sous l'umask) ;
-- `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing` ;
-- le journal du démon : réglage Supervisor ou Forge (hors dépôt, root).
+Bloquant : la règle 0 classe « faille possible » en BLOQUANT. Seuls `root` et `postgres` ont un shell
+en plus de `forge`, mais un compte de service sans shell lit aussi, et le rôle PostgreSQL de
+l'application, superutilisateur, lit les fichiers lisibles par tous (`pg_read_file`)
+(gdpr-compliance-reviewer, business-rules-scope-reviewer et laravel-security-reviewer, revues de
+4b25564, e723177, 0b317b4 et 487d67c). Pistes, au choix de l'utilisateur :
+- tout d'un coup : `chmod 750 /home/forge` (nginx et php-fpm tournent sous `forge`, cloudflared et
+  supervisord sous root, le groupe `forge` n'a pas d'autre membre) ; vérifier d'abord qu'aucun
+  processus d'un autre compte ne lit sous `/home/forge` et que Forge ne remet pas le mode ;
+- sinon, un par un : supprimer `.env.bak-2026-12-04` si l'utilisateur confirme qu'il ne sert plus,
+  sinon `chmod 640` ; `chmod 640` du `.env` ; supprimer les trois anciennes releases (ou leur
+  `bootstrap/cache/*.php`) ; `chmod 750` de `storage/logs`, `storage/framework/sessions` et
+  `/home/forge/.forge` (fermer le répertoire suffit, quel que soit le mode des fichiers créés
+  ensuite, rotations comprises ; `.forge` est à `forge`, sans root) ;
+- en plus : `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing`.
 
-Production non vérifiée.
-- Verifier : `stat -Lc '%a %n' /home/forge/inbox-dev.myaeda.com/.env* /home/forge/inbox-dev.myaeda.com/storage/logs /home/forge/inbox-dev.myaeda.com/storage/framework/sessions /home/forge/.forge/daemon-1274993.log | grep -vc '0 '` (plus de 0 = ouvert : un chiffre « autres » non nul ; un fichier `.env*` supprimé sort du compte)
+Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
+- Verifier : `stat -c %a /home/forge | grep -q '0$' && echo 0 || { find /home/forge/inbox-dev.myaeda.com/.env /home/forge/inbox-dev.myaeda.com/storage/logs /home/forge/inbox-dev.myaeda.com/storage/framework/sessions /home/forge/.forge -maxdepth 0 -perm /o=rx 2>&1; find /home/forge/inbox-dev.myaeda.com -maxdepth 1 -name '.env?*' -perm /o=r; find /home/forge/inbox-dev.myaeda.com/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r; } | wc -l` (plus de 0 = ouvert ; 8 le 2026-12-14 ; un chemin du premier `find` absent compte comme ouvert)
 
 ## T-095 [NORMAL][tests] `Artisan::output()` vide dans le premier test d'un processus
 
@@ -447,4 +456,18 @@ tourne seul (`--filter`) : une assertion « ne contient pas » passe à tort, un
 de la revue de 0b317b4). Piste : dans `Tests\TestCase::setUp()`, retirer cette liaison après
 `parent::setUp()` (`$this->app->offsetUnset(OutputStyle::class)`), en gardant `$this->artisan()`
 pour les tests qui l'utilisent.
-- Verifier : `timeout 200 php artisan test tests/Feature/GdprEraseTest.php --filter=test_a_failed_count_in_a_dry_run_never_claims_an_erasure 2>&1 | grep -c '1 passed'` (0 = ouvert)
+- Verifier : `test ! -e bootstrap/cache/config.php && timeout 200 php artisan test tests/Feature/GdprEraseTest.php --filter=test_a_failed_count_in_a_dry_run_never_claims_an_erasure 2>&1 | grep -c '1 passed'` (0 = ouvert ; aucune sortie = config en cache, rien de mesuré : `php artisan config:clear`)
+
+## T-096 [BLOQUANT][securite] Identifiants GitHub dans l'URL du remote, lisibles par tous les comptes
+
+`remote.origin.url` des cinq releases du dev (`releases/000000`, `84776137`, `84825733`, `84826976`
+et `84827353`, celle servie) porte un identifiant `https://<user:password>@github.com/…` ; leurs
+`.git/config` sont en 664 sous des répertoires traversables par tous (`/home/forge` 755) : tout compte
+local lit un jeton du dépôt source (portée non vérifiée : lecture, peut-être écriture). Constaté le
+2026-12-14 sans afficher la valeur (laravel-security-reviewer, revue de 487d67c). Production non
+vérifiée. Pistes, par l'utilisateur :
+- révoquer le jeton sur GitHub et en émettre un nouveau (il a déjà été lisible) ;
+- le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en 600 ;
+  attention, le `git push` de ce checkout passe aujourd'hui par cette URL ;
+- `chmod 750 /home/forge` (T-094) ferme aussi la lecture, sans remplacer la révocation.
+- Verifier : `for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get remote.origin.url; done | grep -c '://[^/]*@'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte)

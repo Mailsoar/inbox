@@ -10,6 +10,7 @@ use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\SpamAlertService;
 use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
@@ -327,6 +328,24 @@ class SpamAlertHubSpotTest extends TestCase
 
         $this->assertSame('erased', app(SpamAlertService::class)->handle($alice));
         $this->assertTrue($erased);
+    }
+
+    public function test_a_failed_link_write_after_the_sync_does_not_ask_for_a_manual_entry(): void
+    {
+        // La fiche est écrite dans HubSpot, seul le lien local échoue : la note « add the lead manually »
+        // ferait saisir un doublon (revue de 487d67c)
+        DB::connection()->beforeExecuting(function (string $sql, array $bindings) {
+            if (str_starts_with($sql, 'update "tests" set "hubspot_contact_id"')) {
+                throw new QueryException('pgsql', $sql, $bindings, new \PDOException('serialization failure'));
+            }
+        });
+
+        $alice = $this->alert('alice@acme.com');
+
+        $this->assertCount(1, $this->contacts);
+        $this->assertNull($alice->hubspot_contact_id);
+        $this->assertNotNull($alice->spam_alert_sent_at);
+        $this->assertStringNotContainsString('HubSpot sync failed', $this->lastSlackText());
     }
 
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void

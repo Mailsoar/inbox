@@ -13,7 +13,12 @@ seule fois par test : l'id de la fiche est gardé sur le test (`hubspot_contact_
 `hubspot_domain_contact_id`), et un nouvel essai du job ne rappelle pas HubSpot.
 
 Un échec HubSpot n'empêche jamais l'alerte Slack : elle part avec « HubSpot sync failed: add the lead
-manually ». Le journal de l'échec (`[SpamAlert] Synchronisation HubSpot en échec`) ne garde que la
+manually », sans nouvel essai du job (seul un verrou occupé en déclenche un, ci-dessous) ; il en va de
+même d'une erreur de base de données avant la synchro. Après une synchro réussie, un essai de plus
+compterait deux fois l'alerte dans `mailsoar_test_alert_count`. Si seule l'écriture de l'id sur le
+test échoue, la fiche est quand même annoncée (une saisie manuelle la doublerait) et l'échec
+journalisé (`[SpamAlert] Fiche HubSpot synchronisée, lien local non écrit`, avec l'id de la fiche) :
+sans ce lien, ni un collègue ni `gdpr:erase` ne la retrouvent par la base. Le journal de l'échec (`[SpamAlert] Synchronisation HubSpot en échec`) ne garde que la
 classe de l'exception et le statut HTTP, jamais son message : celui d'un échec de connexion finit par
 l'URL de la recherche, donc par l'adresse du testeur.
 
@@ -44,10 +49,13 @@ alertés en même temps ne créent pas deux fiches), par adresse sinon (webmail,
 Verrou occupé : le job est retenté (après 60 s, puis 300 s) ; au dernier essai, ou lancée à la main
 par `alerts:spam`, l'alerte part avec la note de saisie manuelle. Le job vérifie que son test existe
 encore à la réservation, sous le verrou avant d'écrire dans HubSpot, puis juste avant le message
-Slack : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire dans HubSpot ni poster dans
-Slack (issue `erased`). Un effacement validé après ce dernier contrôle (sa transaction encore
-ouverte, ou le message en cours d'envoi) laisse partir le message : l'étape « Alertes Slack
-éventuelles » de `gdpr:erase`, affichée après sa validation, le couvre.
+Slack : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire de plus dans HubSpot ni
+poster dans Slack (issue `erased`) ; une synchro faite avant l'effacement est listée par la commande.
+Un effacement validé après ce dernier contrôle (sa transaction encore ouverte, ou le message en cours
+d'envoi) laisse partir le message, jusqu'à 10 s après la fin de la commande : l'étape « Alertes Slack
+éventuelles », affichée à la fin de `gdpr:erase` (effacement validé ou simulation), donne les
+identifiants `MS-…` des tests de l'adresse à chercher dans le canal (les alertes n'en montrent
+qu'une adresse masquée), et dit de chercher de nouveau une minute plus tard.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse

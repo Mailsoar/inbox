@@ -50,8 +50,12 @@ class GdprEraseTest extends TestCase
         $this->seedFor('Alice@Example.com', '1111');
         $this->seedFor('bob@example.com', '2222');
 
+        Test::where('unique_id', 'MS-ER1111')->update(['spam_alert_sent_at' => now()]);
+
         $this->artisan('gdpr:erase', ['email' => 'alice@example.com'])
             ->expectsOutputToContain('Fiche HubSpot à effacer à la main')
+            // Les alertes Slack ne portent qu'une adresse masquée : l'identifiant du test les retrouve (revue de 487d67c)
+            ->expectsOutputToContain('MS-ER1111')
             ->assertSuccessful();
 
         $this->assertSame(0, Test::whereRaw('LOWER(visitor_email) = ?', ['alice@example.com'])->count());
@@ -228,6 +232,8 @@ class GdprEraseTest extends TestCase
         $output = Artisan::output();
         $this->assertStringNotContainsString('Effacement validé', $output);
         $this->assertStringContainsString('Simulation', $output);
+        // Le comptage a échoué : un nombre affiché serait faux (revue de 487d67c)
+        $this->assertStringContainsString('à détacher de cette fiche : inconnu', $output);
         $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
     }
 

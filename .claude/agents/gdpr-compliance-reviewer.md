@@ -291,8 +291,10 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
   domain, otherwise the address itself) and stops, erasing nothing, if an alert holds it; an alert
   job re-checks that its test still exists at the claim, under that lock before writing to HubSpot,
   and just before the Slack post, and stops (`erased`) if it was erased (an erasure that commits
-  after that last check, its transaction still open or the post in flight, lets the message go; the
-  command's « Alertes Slack éventuelles » step, printed after its commit, covers it); a database error is printed as its SQLSTATE only (a
+  after that last check, its transaction still open or the post in flight, lets the message go, up to
+  10 s after the command ends; the command's « Alertes Slack éventuelles » step, printed at its end,
+  covers it: it lists the erased tests' `MS-…` ids, the only way to find alerts that show a masked
+  address, and says to search again a minute later); a database error is printed as its SQLSTATE only (a
   `QueryException` message carries the bindings), and after the erasure commits a failed second
   detach still lets the domain-contact notice print; Slack by hand. A
   change that spreads an email to a new table must add it there.

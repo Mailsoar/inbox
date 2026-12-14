@@ -62,13 +62,16 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   l'effacement s'arrête dès qu'elle voit son test effacé (à la réservation, sous ce verrou avant
   d'écrire dans HubSpot, puis juste avant le message Slack ; issue `erased`) : ni fiche HubSpot
   recréée, ni message Slack ; un effacement validé après ce dernier contrôle laisse partir le message,
-  que l'étape Slack à la main de `gdpr:erase` couvre. Une erreur
+  jusqu'à 10 s après la fin de la commande, et l'étape Slack à la main de `gdpr:erase` le couvre :
+  elle donne les identifiants `MS-…` des tests effacés, seul moyen de retrouver leurs alertes (qui
+  ne montrent qu'une adresse masquée). Une erreur
   de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
   message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
   commande dit de relancer.
 - Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
   `alerts:spam`, un verrou HubSpot encore occupé ne retient plus l'alerte (note de saisie
-  manuelle). L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
+  manuelle). Fiche HubSpot écrite mais id non enregistré sur le test (erreur de base) : la fiche est
+  annoncée, plus de note de saisie manuelle qui la doublerait. L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
   statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur ; la recherche d'une
   fiche par adresse relance tout échec de transport (connexion, connexion coupée, certificat…) sans ce
   message, avec le seul numéro d'erreur cURL, pour le journal du worker (retrait de consentement

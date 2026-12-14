@@ -98,6 +98,9 @@ class GdprEraseCommand extends Command
         $hubspotIds = (clone $tests)->whereNotNull('hubspot_contact_id')->distinct()->pluck('hubspot_contact_id');
         $domainContactIds = (clone $tests)->whereNull('hubspot_contact_id')->whereNotNull('hubspot_domain_contact_id')
             ->distinct()->pluck('hubspot_domain_contact_id');
+        // Les alertes Slack ne montrent qu'une adresse masquée (a***@gmail.com) : l'identifiant du test est
+        // le seul moyen de les retrouver, et il part avec le test (revue de 487d67c)
+        $testIds = (clone $tests)->orderBy('id')->pluck('unique_id');
 
         $queries = [
             // Les résultats et le pivot partent en cascade avec chaque test
@@ -153,7 +156,9 @@ class GdprEraseCommand extends Command
                     .' HubSpot a échoué (SQLSTATE '.$e->getCode().') : relancer la commande (sans risque).');
         }
         if ($hubspotIds->isNotEmpty()) {
-            $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')." : {$detached}");
+            // Après un échec, le nombre partiel serait faux (revue de 487d67c)
+            $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')
+                .' : '.($detachFailed ? 'inconnu' : $detached));
         }
         // La fiche propre de l'adresse l'emporte : une fiche à effacer n'est jamais présentée comme à garder
         $domainContactIds = $domainContactIds->diff($hubspotIds)->values();
@@ -164,7 +169,9 @@ class GdprEraseCommand extends Command
                 .' les chiffres de ses alertes (valeur courante si la sienne est la plus récente) : vider une'
                 .' propriété n\'efface pas son historique ; si le domaine d\'envoi désigne la personne, voir docs/HUBSPOT.md.');
         }
-        $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam).');
+        $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam). '
+            .($testIds->isEmpty() ? 'Aucun test de cette adresse.' : 'Y chercher chaque test : '.$testIds->implode(', ').'.')
+            .' Une alerte en cours d\'envoi peut arriver jusqu\'à 10 s après cette ligne : chercher de nouveau une minute plus tard.');
 
         Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
             'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached,

@@ -9,6 +9,7 @@ use App\Models\Test;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -46,9 +47,11 @@ class SpamAlertService
      * enregistrer sur le test : il sert à vérifier le rendu du message.
      * $lastAttempt : dernier essai du job ; le verrou HubSpot (domaine ou adresse) encore occupé n'y
      * fait plus attendre l'alerte, qui part avec la note de saisie manuelle.
-     * « erased » : le test a été effacé (gdpr:erase) avant la réservation, ou depuis : rien n'est parti
-     * (vérifié sous le verrou HubSpot, puis juste avant le message Slack). Un effacement validé après ce
-     * dernier contrôle laisse partir le message : l'étape Slack à la main de gdpr:erase le couvre.
+     * « erased » : le test a été effacé (gdpr:erase) avant la réservation, ou depuis : aucun message
+     * Slack, et rien d'écrit dans HubSpot après l'effacement (vérifié sous le verrou HubSpot, puis juste
+     * avant le message Slack) ; une synchro faite avant lui est listée par gdpr:erase. Un effacement
+     * validé après ce dernier contrôle laisse partir le message, jusqu'à 10 s après la fin de
+     * gdpr:erase : son étape Slack, qui donne les identifiants des tests, le couvre.
      */
     public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
@@ -171,7 +174,10 @@ class SpamAlertService
     /**
      * Crée ou met à jour le lead HubSpot, une seule fois par test même si l'envoi Slack est retenté :
      * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec HubSpot
-     * n'empêche pas l'alerte : il est signalé dans le message pour une saisie manuelle.
+     * ou de la base avant la synchro n'empêche pas l'alerte : il est signalé dans le message pour une
+     * saisie manuelle, sans nouvel essai (après une synchro réussie, un essai de plus compterait deux
+     * fois l'alerte dans mailsoar_test_alert_count). La fiche écrite mais son lien local en échec :
+     * la fiche est annoncée (une saisie manuelle la doublerait), l'échec journalisé.
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
@@ -235,8 +241,17 @@ class SpamAlertService
             ], $groupBy !== null ? Test::hubspotContactIdForDomain($groupBy) : null);
 
             $column = $contact['domain'] ? 'hubspot_domain_contact_id' : 'hubspot_contact_id';
-            Test::whereKey($test->id)->update([$column => $contact['id']]);
-            $test->{$column} = $contact['id'];
+            try {
+                Test::whereKey($test->id)->update([$column => $contact['id']]);
+                $test->{$column} = $contact['id'];
+            } catch (QueryException $e) {
+                // HubSpot est déjà écrit : la note de saisie manuelle ferait créer un doublon (revue de
+                // 487d67c). Sans le lien, ni un collègue ni gdpr:erase ne retrouvent cette fiche par la base
+                Log::error('[SpamAlert] Fiche HubSpot synchronisée, lien local non écrit', [
+                    'test_id' => $test->unique_id, 'contact_id' => $contact['id'], 'column' => $column,
+                    'sqlstate' => $e->getCode(),
+                ]);
+            }
         } catch (TestErasedException $e) {
             throw $e;
         } catch (Throwable $e) {
