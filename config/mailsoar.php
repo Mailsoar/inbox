@@ -21,16 +21,17 @@ return [
     // Webmails sans ligne b2c dans email_providers (les domaines d'un fournisseur connu vont dans sa
     // ligne, éditable dans l'admin), et domaines dont chaque sous-domaine est un client différent
     // (onmicrosoft.com : tenants Microsoft 365, absent de la Public Suffix List). Exemptés du quota par
-    // domaine et du regroupement HubSpot par domaine (EmailHelper::businessDomain).
+    // domaine (EmailHelper::businessDomain).
     'free_email_domains' => [
-        'aol.com', 'aim.com', 'mail.com', 'email.com', 'usa.com', 'hushmail.com', 'fastmail.com',
+        'aol.com', 'aol.fr', 'aol.co.uk', 'aim.com', 'mail.com', 'email.com', 'usa.com', 'hushmail.com', 'fastmail.com',
         'fastmail.fm', 'hey.com', 'tutanota.com', 'tutanota.de', 'tuta.io', 'tuta.com', 'mailfence.com',
         'posteo.de', 'posteo.net', 'mailbox.org', 'disroot.org', 'yandex.ru', 'yandex.com', 'ya.ru',
         'mail.ru', 'inbox.ru', 'list.ru', 'bk.ru', 'qq.com', '163.com', '126.com', 'sina.com', 'naver.com',
         'daum.net', 'hanmail.net', 'rediffmail.com', 'att.net', 'comcast.net', 'verizon.net',
         'sbcglobal.net', 'bellsouth.net', 'cox.net', 'btinternet.com', 'sky.com', 'virginmedia.com',
         'ntlworld.com', 't-online.de', 'freenet.de', 'libero.it', 'virgilio.it', 'tiscali.it', 'alice.it',
-        'seznam.cz', 'wp.pl', 'o2.pl', 'interia.pl', 'onet.pl', 'telenet.be', 'skynet.be', 'bluewin.ch',
+        'seznam.cz', 'bbox.fr', 'aliceadsl.fr', 'numericable.fr', 'arcor.de', 'ziggo.nl', 'kpnmail.nl',
+        'telefonica.net', 'rambler.ru', 'ukr.net', 'wp.pl', 'o2.pl', 'interia.pl', 'onet.pl', 'telenet.be', 'skynet.be', 'bluewin.ch',
         'bigpond.com', 'shaw.ca', 'rogers.com', 'sympatico.ca', 'uol.com.br', 'bol.com.br', 'terra.com.br',
         'onmicrosoft.com',
     ],

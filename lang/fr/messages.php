@@ -198,7 +198,6 @@ return [
         'view_results' => 'Voir les résultats',
         'creating_test' => 'Création du test...',
         'creating_test_wait' => 'Création de votre test... Veuillez patienter...',
-        'rate_limit_error' => 'Limite atteinte. Réessayez demain ou utilisez un autre email.',
         'rate_limit_exceeded' => 'Limite de taux dépassée. Veuillez réessayer plus tard.',
         'authenticated_user' => 'Vous êtes connecté avec cet email',
         'b2c_desc' => 'Emails grand public',
@@ -476,6 +475,10 @@ return [
         'session_expired' => 'Session expirée. Veuillez vous reconnecter.',
         'tests_remaining' => 'Tests restants',
         'tests_available' => 'tests disponibles',
+        // Le quota affiché est le plus serré des trois : dire lequel (T-067)
+        'quota_scope_email' => 'pour cette adresse',
+        'quota_scope_ip' => 'pour cette connexion',
+        'quota_scope_domain' => 'partagés par toutes les adresses de votre domaine',
         'limit_reset' => 'Limite renouvelée',
         'days' => 'jours',
         'hours' => 'heures',

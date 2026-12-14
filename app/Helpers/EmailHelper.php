@@ -94,6 +94,7 @@ class EmailHelper
     {
         $providers = Cache::remember('webmail_domains:'.EmailProvider::cacheVersion(), 6 * 3600,
             fn () => EmailProvider::where('provider_type', 'b2c')->get(['domains'])
+                // Le cast donne un tableau ; une chaîne n'arrive que d'une valeur encodée deux fois
                 ->flatMap(fn (EmailProvider $provider) => is_string($provider->domains)
                     ? (json_decode($provider->domains, true) ?: []) : ($provider->domains ?? []))
                 ->values()->all());

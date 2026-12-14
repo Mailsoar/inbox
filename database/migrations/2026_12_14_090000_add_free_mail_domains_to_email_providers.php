@@ -15,9 +15,10 @@ return new class extends Migration
     private const DOMAINS = [
         'outlook' => ['hotmail.fr', 'hotmail.co.uk', 'hotmail.de', 'hotmail.it', 'hotmail.es', 'hotmail.be',
             'outlook.fr', 'outlook.de', 'outlook.es', 'outlook.it', 'outlook.be', 'live.fr', 'live.co.uk',
-            'live.de', 'live.it', 'live.nl', 'live.be', 'live.ca', 'windowslive.com'],
+            'live.de', 'live.it', 'live.nl', 'live.be', 'live.ca', 'windowslive.com', 'hotmail.ca',
+            'hotmail.com.br', 'outlook.com.br', 'live.com.au'],
         'yahoo' => ['yahoo.co.uk', 'yahoo.de', 'yahoo.es', 'yahoo.it', 'yahoo.ca', 'yahoo.com.au',
-            'yahoo.co.in', 'yahoo.be'],
+            'yahoo.co.in', 'yahoo.be', 'yahoo.com.br', 'yahoo.co.jp'],
         'orange' => ['voila.fr'],
         'sfr' => ['club-internet.fr'],
         'zoho' => ['zohomail.com', 'zohomail.eu'],

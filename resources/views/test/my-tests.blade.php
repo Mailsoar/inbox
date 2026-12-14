@@ -21,6 +21,7 @@
                                     <i class="fas fa-chart-line me-2"></i>
                                     <strong>{{ __('messages.my_tests.tests_remaining') }}</strong><br>
                                     {{ $quotaRemaining }} / {{ $quotaLimit }} {{ __('messages.my_tests.tests_available') }}
+                                    {{ __('messages.my_tests.quota_scope_'.$quotaType) }}
                                     @if($resetTime)
                                         <br>
                                         <small>{{ __('messages.my_tests.limit_reset') }} {{ $resetTime->diffForHumans() }}</small>

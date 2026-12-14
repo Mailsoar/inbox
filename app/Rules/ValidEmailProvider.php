@@ -2,6 +2,7 @@
 
 namespace App\Rules;
 
+use App\Helpers\EmailHelper;
 use App\Services\MxDetectionService;
 use Illuminate\Contracts\Validation\Rule;
 
@@ -29,6 +30,14 @@ class ValidEmailProvider implements Rule
     public function passes($attribute, $value)
     {
         if (! filter_var($value, FILTER_VALIDATE_EMAIL)) {
+            $this->reason = 'Format d\'email invalide';
+
+            return false;
+        }
+
+        // Littéral d'adresse IP (x@[1.2.3.4]) : accepté par filter_var, mais sans domaine, donc hors du
+        // quota par domaine (revue de dfec56b) ; aucun vrai testeur n'en saisit
+        if (str_starts_with(EmailHelper::domainOf($value), '[')) {
             $this->reason = 'Format d\'email invalide';
 
             return false;

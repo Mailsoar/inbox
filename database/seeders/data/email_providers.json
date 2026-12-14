@@ -243,7 +243,8 @@
     "check_intervals": null,
     "domains": [
       "orange.fr",
-      "wanadoo.fr"
+      "wanadoo.fr",
+      "voila.fr"
     ],
     "mx_patterns": [
       "orange.fr",
@@ -380,7 +381,8 @@
     "domains": [
       "sfr.fr",
       "neuf.fr",
-      "cegetel.net"
+      "cegetel.net",
+      "club-internet.fr"
     ],
     "mx_patterns": [
       "sfr.fr"
@@ -443,7 +445,9 @@
     "check_intervals": null,
     "domains": [
       "zoho.com",
-      "zoho.eu"
+      "zoho.eu",
+      "zohomail.com",
+      "zohomail.eu"
     ],
     "mx_patterns": [
       "zoho.com",
@@ -521,7 +525,17 @@
       "yahoo.com",
       "yahoo.fr",
       "ymail.com",
-      "rocketmail.com"
+      "rocketmail.com",
+      "yahoo.co.uk",
+      "yahoo.de",
+      "yahoo.es",
+      "yahoo.it",
+      "yahoo.ca",
+      "yahoo.com.au",
+      "yahoo.co.in",
+      "yahoo.be",
+      "yahoo.com.br",
+      "yahoo.co.jp"
     ],
     "mx_patterns": [
       "yahoo.com",
@@ -569,7 +583,30 @@
       "outlook.com",
       "hotmail.com",
       "live.com",
-      "msn.com"
+      "msn.com",
+      "hotmail.fr",
+      "hotmail.co.uk",
+      "hotmail.de",
+      "hotmail.it",
+      "hotmail.es",
+      "hotmail.be",
+      "outlook.fr",
+      "outlook.de",
+      "outlook.es",
+      "outlook.it",
+      "outlook.be",
+      "live.fr",
+      "live.co.uk",
+      "live.de",
+      "live.it",
+      "live.nl",
+      "live.be",
+      "live.ca",
+      "windowslive.com",
+      "hotmail.ca",
+      "hotmail.com.br",
+      "outlook.com.br",
+      "live.com.au"
     ],
     "mx_patterns": [
       "protection.outlook.com"

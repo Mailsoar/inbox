@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-082
+> Prochain ID : T-085
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -95,13 +95,13 @@ partagent un même fil est déduit du code, non mesuré.
 
 ## T-071 [NORMAL][ui] Refus de création de test en anglais en dur
 
-Compté le 2026-12-14 après 2c0b6c6 : 7 refus de création en anglais en dur (5 dans `TestController`,
-2 refus de quota dans `VerificationRateLimit::TEST_LIMIT_MESSAGES`), 1 message de succès et 4 messages
+Compté le 2026-12-14 après dfec56b : 5 refus de création en anglais en dur dans `TestController` (les
+refus de quota sont traduits depuis dfec56b), 1 message de succès et 4 messages
 de l'annulation dans `TestController` ; 2 `withErrors` en français en dur sur le formulaire « mes
 tests » (IP refusée, domaine refusé) ; les replis JS « Error » et « Network error » de `welcome.blade.php`.
 Rapporté par ui-consistency-reviewer et business-rules-scope-reviewer. Les remplacer par des clés
 `lang/fr` et `lang/en` ; aucun texte ne doit suggérer d'utiliser une autre adresse.
-- Verifier : `grep -cE "'message' => '[A-Z]|withErrors\(\['[a-z_]+' => '" app/Http/Controllers/TestController.php; grep -c "'Daily limit" app/Models/VerificationRateLimit.php; grep -cE "\|\| '(Error|Network error)'" resources/views/welcome.blade.php` (un total supérieur à 0 = ouvert)
+- Verifier : `grep -cE "'message' => '[A-Z]|withErrors\(\['[a-z_]+' => '" app/Http/Controllers/TestController.php; grep -cE "\|\| '(Error|Network error)'" resources/views/welcome.blade.php` (un total supérieur à 0 = ouvert)
 
 ## T-072 [NORMAL][crm] Événement de timeline HubSpot « Inbox test completed » : faisabilité
 
@@ -157,7 +157,10 @@ organisationnel y passe par le repli à deux libellés, et `DmarcAnalyzer::rules
 l'absence, d'où un avertissement à chaque appel. Rapporté par architecture-steward et
 laravel-security-reviewer le 2026-12-14, vérifié dans le code (aucun journal du dev à cette date : il n'a
 aucun test). Aucune commande ni doc ne pose ce fichier (vérifié le 2026-12-14) : un nouveau serveur
-retombe en silence sur le repli, faux pour co.uk et les autres suffixes à plusieurs libellés.
+retombe en silence sur le repli, juste pour co.uk et com.au mais faux pour les autres suffixes à
+plusieurs libellés (gouv.fr, asso.fr, ltd.uk, ne.jp) : depuis T-067, tous les `*.gouv.fr` y partagent
+un seul quota quotidien par domaine (précisé par business-rules-scope-reviewer et architecture-steward,
+revue de dfec56b).
 - Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent en dev) ; `grep -rlc "public_suffix_list" docs README.md app/Console | wc -l` (0 = mise en place non documentée, ouvert) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()`
 
 ## T-078 [NORMAL][ui] Langue résolue à huit endroits, deux replis navigateur qui divergent
@@ -208,3 +211,34 @@ où toutes allaient au propriétaire EN ; une fiche existante garde le sien (att
 vide). Rapporté par business-rules-scope-reviewer le 2026-12-14, vérifié dans le code. Règle écrite
 dans le code, jamais appliquée jusqu'ici : à confirmer par l'utilisateur et à annoncer aux commerciaux.
 - Verifier : manuel : commerciaux prévenus (date, personne) et règle confirmée par l'utilisateur
+
+## T-082 [NORMAL][boites] Une boîte du panel reconnue par sa liste de domaines n'a jamais son antispam rattaché
+
+`MxDetectionService::getProviderAntispamSystems` teste `$provider->type === 'antispam'`, colonne
+qu'`email_providers` n'a pas : la branche « domaine connu » d'`analyzeEmail` rend toujours
+`detected_systems = []`, et seule la branche MX rattache un antispam (microsoft, yahoo). Rapporté par
+mailbox-integration-reviewer le 2026-12-14 (revue de dfec56b), vérifié dans le code : la boîte #13
+(hotmail.fr, passée par le MX) a « microsoft », la #24 (outlook.com, domaine connu) rien. Les domaines
+ajoutés par T-067 (hotmail.fr, live.fr…) passent désormais par la branche domaine. Sans effet sur
+l'analyse des en-têtes (`HeaderAnalyzer` essaie alors tous les systèmes), mais le décompte par antispam
+du tableau de bord oublie ces boîtes.
+- Verifier : `grep -c "provider->type === 'antispam'" app/Services/MxDetectionService.php` (1 = ouvert)
+
+## T-083 [NORMAL][architecture] Trois lecteurs de `email_providers.domains`, trois normalisations
+
+`EmailHelper::detectProvider` (comparaison exacte), `EmailProvider::findByDomain` (seule la valeur
+cherchée en minuscules) et `EmailHelper::webmailDomains` (minuscules, espaces retirés) lisent la même
+colonne chacun à sa façon : un domaine saisi « Hotmail.FR » dans l'admin exempte du quota par domaine
+sans faire reconnaître le fournisseur. Rapporté par architecture-steward le 2026-12-14 (revue de
+dfec56b), vérifié dans le code. À faire : un accesseur unique du modèle, qui normalise une fois.
+- Verifier : `grep -c "json_decode(\$provider->domains" app/Helpers/EmailHelper.php` (plus de 0 = ouvert ; 2 le 2026-12-14)
+
+## T-084 [NORMAL][metier] Quotas de test contrôlés puis comptés séparément : des créations parallèles les dépassent
+
+`TestController::store` contrôle (`VerificationRateLimit::testQuotaRefusal`) avant `createTest` et
+compte (`recordTest`) après, sans verrou ni réservation : N requêtes parallèles d'un domaine à 19 tests
+passent toutes, et le domaine finit à 19 + N. Vrai aussi des quotas par adresse et par IP. Rapporté par
+business-rules-scope-reviewer le 2026-12-14 (revue de dfec56b), vérifié dans le code ; écrit dans les
+limites du README en attendant. À faire : réserver atomiquement (incrément conditionnel, rendu si la
+création échoue) ou verrouiller par domaine autour du contrôle, de la création et du comptage.
+- Verifier : manuel : un test Feature nommé ici prouve que deux créations entrelacées à la limite moins un n'en laissent passer qu'une

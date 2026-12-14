@@ -37,7 +37,9 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
 ### Rotation d'adresses (T-067)
 - Quota quotidien par domaine professionnel du testeur (`RATE_LIMIT_PER_DOMAIN`, 20 : le 21e test du
   jour d'un même domaine est refusé), webmails et tenants partagés exemptés ; refus traduit, sans
-  inviter à changer d'adresse ; la page « mes tests » affiche le quota le plus serré.
+  inviter à changer d'adresse ; la page « mes tests » affiche le quota le plus serré et dit lequel.
+  Refus journalisé avec le seul domaine (`[TEST_CREATE] Daily test quota reached`), jamais l'adresse
+  ni l'IP.
 - Refus de quota traduits (adresse, IP, domaine) ; `POST /test` répond dans la langue du formulaire
   (champ `lang`).
 - Langue du test : `tests.language` suit désormais la langue de la page (avant : toujours `en`) ; le

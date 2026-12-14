@@ -752,6 +752,7 @@ class TestController extends Controller
             EmailHelper::businessDomain($email));
         $quotaRemaining = $quota['remaining'];
         $quotaLimit = $quota['limit'];
+        $quotaType = $quota['type'];
         $resetTime = $quota['resets_at'];
 
         // Récupérer les tests
@@ -783,7 +784,7 @@ class TestController extends Controller
         // Lien de désinscription, si l'adresse est inscrite aux emails marketing (T-013)
         $unsubscribeUrl = MarketingConsent::isActiveFor($email) ? MarketingConsent::unsubscribeUrl($email, $language) : null;
 
-        return view('test.my-tests', compact('tests', 'email', 'language', 'quotaRemaining', 'quotaLimit', 'resetTime', 'unsubscribeUrl', 'retentionDays', 'historyLimit'));
+        return view('test.my-tests', compact('tests', 'email', 'language', 'quotaRemaining', 'quotaLimit', 'quotaType', 'resetTime', 'unsubscribeUrl', 'retentionDays', 'historyLimit'));
     }
 
     /**

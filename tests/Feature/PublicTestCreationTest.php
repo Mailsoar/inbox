@@ -373,6 +373,18 @@ class PublicTestCreationTest extends TestCase
         $this->createTest(['visitor_email' => 'e@example.org'])->assertJson(['success' => true]);
     }
 
+    public function test_an_ip_address_literal_is_refused(): void
+    {
+        // x@[1.2.3.4] passait filter_var et n'avait aucun domaine : hors du quota par domaine (revue de dfec56b)
+        $this->successfulCreation();
+
+        foreach (['x@[1.2.3.4]', 'y@[IPv6:::1]'] as $email) {
+            $this->createTest(['visitor_email' => $email])->assertJson(['success' => false]);
+        }
+
+        $this->assertSame(0, Test::count());
+    }
+
     public function test_webmail_addresses_are_not_limited_by_domain(): void
     {
         $this->successfulCreation();
@@ -441,7 +453,9 @@ class PublicTestCreationTest extends TestCase
             'verified_email' => 'alice@example.com', 'verified_token' => $verification->fresh()->session_token,
             'verified_at' => now(), 'verified_user_agent' => 'Symfony',
         ])->get(route('test.my-tests-authenticated'))
-            ->assertOk()->assertViewHas('quotaRemaining', 0)->assertViewHas('quotaLimit', 3);
+            ->assertOk()->assertViewHas('quotaRemaining', 0)->assertViewHas('quotaLimit', 3)
+            // Le quota partagé par le domaine est nommé : « 0 / 3 » seul ne dit pas pourquoi (revue de dfec56b)
+            ->assertSee(__('messages.my_tests.quota_scope_domain'));
     }
 
     public function test_no_mx_lookup_happens_before_the_quota_check(): void

@@ -252,7 +252,8 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 - `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
   finished `verification_rate_limits` and `user_preferences` with no test or device left. NOT purged:
   `rate_limits`, `jobs`/`failed_jobs` payloads (the withdrawal job carries an address),
-  `marketing_consents` (no retention period yet, T-062), and the log files.
+  and the log files. `marketing_consents` are purged 3 years after their last activity, withdrawn
+  ones included (`CleanOldTestsCommand::purgeExpiredConsents`, `MarketingConsent::RETENTION_YEARS`).
 - Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
   preferences, quota rows, consent) prints the HubSpot contact to erase by hand; Slack by hand. A
   change that spreads an email to a new table must add it there.

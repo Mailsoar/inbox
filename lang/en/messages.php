@@ -198,7 +198,6 @@ return [
         'view_results' => 'View Results',
         'creating_test' => 'Creating test...',
         'creating_test_wait' => 'Creating your test... Please wait...',
-        'rate_limit_error' => 'Limit reached. Try again tomorrow or use a different email.',
         'rate_limit_exceeded' => 'Rate limit exceeded. Please try again later.',
         'authenticated_user' => 'You are logged in with this email',
         'b2c_desc' => 'Consumer emails',
@@ -472,6 +471,10 @@ return [
         'session_expired' => 'Session expired. Please login again.',
         'tests_remaining' => 'Tests Remaining',
         'tests_available' => 'tests available',
+        // The quota shown is the tightest of the three: say which one (T-067)
+        'quota_scope_email' => 'for this email address',
+        'quota_scope_ip' => 'for this connection',
+        'quota_scope_domain' => 'shared by every address of your domain',
         'limit_reset' => 'Limit resets',
         'days' => 'days',
         'hours' => 'hours',

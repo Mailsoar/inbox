@@ -155,9 +155,14 @@ class VerificationRateLimit extends Model
         foreach (static::testQuotas($normalizedEmail, $ip, $domain) as $type => $identifier) {
             $remaining = static::getRemaining($type, $identifier);
             if ($status === null || $remaining < $status['remaining']) {
-                $status = ['type' => $type, 'remaining' => $remaining, 'limit' => static::limitFor($type),
-                    'resets_at' => static::resetsAt($type, $identifier)];
+                $status = ['type' => $type, 'identifier' => $identifier, 'remaining' => $remaining, 'limit' => static::limitFor($type)];
             }
+        }
+
+        // Remise à zéro lue pour le seul quota retenu (revue de dfec56b)
+        if ($status !== null) {
+            $status['resets_at'] = static::resetsAt($status['type'], $status['identifier']);
+            unset($status['identifier']);
         }
 
         return $status ?? ['type' => 'ip', 'remaining' => static::limitFor('ip'), 'limit' => static::limitFor('ip'), 'resets_at' => null];
