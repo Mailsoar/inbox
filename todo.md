@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-108
+> Prochain ID : T-109
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -287,10 +287,11 @@ Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on atten
 hors code, qui ne vivaient que dans le plan de T-067, supprimé à sa clôture
 (business-rules-scope-reviewer, revues de 672ddc8 et a861948, 523c0cd, b46015f, 7bfe2b5) ; 1, 2, 3,
 5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi (migrations sans effet
-sur l'ancien code : additives, sauf `2026_12_04_190000` qui remplace un index unique par un index
-sur `LOWER(email)`, sans effet parce que l'ancien code écrit déjà les adresses en minuscules ; sinon
-`recordTest` échoue sur `test_domain`, 11 caractères dans un varchar(10), et chaque alerte de
-domaine part en saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
+sur l'ancien code : additives, sauf `2026_12_04_190000` qui remplace l'index unique sur `email` et
+l'index simple sur `LOWER(email)` par un index unique sur `LOWER(email)`, sans effet parce que
+l'ancien code écrit déjà les adresses en minuscules ; sinon `recordTest` échoue sur `test_domain`,
+11 caractères dans un varchar(10), et chaque alerte de domaine part en saisie manuelle) ; 10
+aussitôt après l'activation ; 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
@@ -691,22 +692,34 @@ valeurs de `visitor_email` / `email` dont `normalize()` égale l'adresse normali
 fiches HubSpot et les identifiants MS-… de leurs tests ; une fois les tests d'un alias purgés, seuls
 un consentement, un appareil de confiance (30 jours après la vérification), les préférences qu'il
 garde, une vérification de `email_verifications` (purgée par la première passe de 02:00 où elle a
-plus d'un jour, jusqu'à 48 h, environ 72 h la nuit du passage à l'heure d'été, où la passe de 02:00
-n'a pas lieu), une charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8 jours) le retrouvent
-encore en base ; au-delà, la commande dit alors de chercher les alias à la main dans HubSpot et dans
-le canal des alertes. Ce qui compte comme alias dépend des options de normalisation, qu'un admin
-peut changer (`FilterRule::getNormalizationOptions`) : des quotas enregistrés sous d'anciennes
-options ont une autre clé normalisée, que la commande manque aujourd'hui ; lister aussi chaque
-normalisation possible de l'adresse (avec et sans +étiquette, avec et sans les points Gmail,
-gmail.com et googlemail.com l'un pour l'autre, `normalize()` gardant le domaine saisi, et la liste
-`gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a pas toujours sa propre
-fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a créée, `gdpr:erase` de
-l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la présente comme « fiche
-d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte l'alias et les données de
-la personne ; dans l'autre ordre, les tests de l'alias sont détachés et comptés comme « tests de
-collègues » ; et l'étape Slack de la commande dit que la note « added to the existing contact for »
-marque un collègue, alors qu'elle marque aussi les alertes d'un alias de l'adresse ; la commande ne
-doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre testeur. Le test
-`reaches_the_aliases_of_the_address` couvre chacune des tables citées (tests, vérifications,
-appareils, préférences, consentements, charges de `jobs` et `failed_jobs`).
+plus d'un jour, jusqu'à 48 h), une charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8
+jours) le retrouvent encore en base ; au-delà, la commande dit alors de chercher les alias à la main
+dans HubSpot et dans le canal des alertes. Ce qui compte comme alias dépend des options de
+normalisation, qu'un admin peut changer (`FilterRule::getNormalizationOptions`) : des quotas
+enregistrés sous d'anciennes options ont une autre clé normalisée, que la commande manque
+aujourd'hui ; lister aussi chaque normalisation possible de l'adresse (avec et sans +étiquette, avec
+et sans les points Gmail, gmail.com et googlemail.com l'un pour l'autre, `normalize()` gardant le
+domaine saisi, et la liste `gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a
+pas toujours sa propre fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a
+créée, `gdpr:erase` de l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la
+présente comme « fiche d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte
+l'alias et les données de la personne ; dans l'autre ordre, les tests de l'alias sont détachés et
+comptés comme « tests de collègues » ; et l'étape Slack de la commande dit que la note « added to
+the existing contact for » marque un collègue, alors qu'elle marque aussi les alertes d'un alias de
+l'adresse ; la commande ne doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre
+testeur. Le test `reaches_the_aliases_of_the_address` couvre chacune des tables citées (tests,
+vérifications, appareils, préférences, consentements, charges de `jobs` et `failed_jobs`, ces
+dernières après T-104 et sous sa règle : retrait du consentement avant de supprimer la charge).
 - Verifier : `n=0; for t in reaches_the_aliases_of_the_address reaches_the_gmail_and_googlemail_forms_of_the_address does_not_count_alias_tests_as_colleague_tests lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester does_not_present_alias_alerts_as_colleague_alerts_in_the_slack_step; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 9 = ouvert)
+
+## T-108 [NORMAL][outillage] Le pre-push ne vérifie pas la cible d'un statut `fixed:<sha>`
+
+`.githooks/pre-push` (bloc du registre de revue) ne regarde que si chaque constat bloquant a un
+statut ; il ne vérifie pas que le commit d'un `fixed:<sha>` existe encore et descend du commit revu,
+ce que `scripts/review-registry.sh handle` vérifie à l'écriture. Après une réécriture d'historique
+qui supprimerait un commit de correction, un HIGH resterait « corrigé » par un commit absent et le
+push passerait. Rapporté par laravel-security-reviewer le 2026-12-14 (revue de 362ce88), après la
+réécriture de T-107 ; vérifié : les 4 statuts de 6b79496 qui visaient un commit supprimé ont été
+repointés à la main sur 4303e48.
+- Verifier (affiche 0 = ouvert) :
+  `grep -cE 'ltrimstr\("fixed:"\)|startswith\("fixed:"\)|\$\{[a-z_]+#fixed:\}' .githooks/pre-push`
