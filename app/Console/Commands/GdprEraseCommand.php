@@ -20,18 +20,22 @@ use Illuminate\Support\Facades\Log;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
- * Droit à l'effacement : ce que l'application garde en base pour une adresse (T-032). La fiche
- * HubSpot n'est pas supprimée ici : c'est la base commerciale, partagée avec l'équipe ; la commande
- * donne son lien pour un effacement à la main dans HubSpot. Les alertes Slack déjà postées sont à
- * effacer dans Slack : la commande donne à y chercher les identifiants MS-… des tests et l'adresse
- * masquée qu'elles montrent, qui retrouve aussi les alertes de tests déjà purgés et celles d'autres
- * testeurs de même initiale. Une alerte est à effacer si son test est listé, ou relevé dans
- * l'historique de mailsoar_test_report_url de la fiche à effacer (ses alertes synchronisées sur sa
- * propre fiche), ou si son bouton HubSpot mène à cette fiche sans la note « added to the existing
- * contact for », qui marque un collègue du domaine rattaché à elle ; le domaine d'envoi n'est qu'un
- * indice. Les autres restent dans Slack (décision du 2026-12-14, docs/HUBSPOT.md). Une alerte en
- * cours d'envoi peut arriver jusqu'à SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la
- * commande. Un comptage ou détachement des tests de collègues en échec est affiché « inconnu ».
+ * Droit à l'effacement (T-032) : efface les tests de l'adresse (résultats et pivot en cascade), ses
+ * vérifications, appareils de confiance, préférences, consentement et quotas d'adresse. L'adresse
+ * reste dans la charge des jobs en file ou en échec (failed_jobs purgé à 7 jours), dans les
+ * journaux et dans les résultats des tests d'autres visiteurs qui l'auraient pour expéditeur
+ * (T-104). La fiche HubSpot n'est pas supprimée ici : c'est la base commerciale, partagée avec
+ * l'équipe ; la commande donne son lien pour un effacement à la main dans HubSpot. Les alertes
+ * Slack déjà postées sont à effacer dans Slack : la commande donne à y chercher les identifiants
+ * MS-… des tests et l'adresse masquée qu'elles montrent, qui retrouve aussi les alertes de tests
+ * déjà purgés et celles d'autres testeurs de même initiale. Une alerte est à effacer si son test
+ * est listé, ou relevé dans l'historique de mailsoar_test_report_url de la fiche à effacer (ses
+ * alertes synchronisées sur sa propre fiche), ou si son bouton HubSpot mène à cette fiche sans la
+ * note « added to the existing contact for », qui marque un collègue du domaine rattaché à elle ;
+ * le domaine d'envoi n'est qu'un indice. Les autres restent dans Slack (décision du 2026-12-14,
+ * docs/HUBSPOT.md). Une alerte en cours d'envoi peut arriver jusqu'à
+ * SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la commande. Un comptage ou détachement
+ * des tests de collègues en échec est affiché « inconnu ».
  *
  * Fiche de domaine (tests.hubspot_domain_contact_id, T-067) : celle d'un autre testeur du même
  * domaine professionnel, où l'alerte de cette adresse n'a écrit que les chiffres du test (taux,
@@ -51,11 +55,12 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  */
 class GdprEraseCommand extends Command
 {
-    protected $signature = 'gdpr:erase {email : Adresse dont les données sont effacées en base}
+    protected $signature = 'gdpr:erase {email : Adresse à effacer}
                             {--dry-run : Compter sans rien effacer}';
 
-    protected $description = 'Efface les données d\'une adresse en base et liste ce qui reste'
-        .' à traiter à la main dans HubSpot et Slack (droit à l\'effacement)';
+    protected $description = 'Efface les tests, consentements, vérifications et quotas d\'une adresse,'
+        .' et liste ce qui reste à traiter à la main dans HubSpot et Slack'
+        .' (droit à l\'effacement)';
 
     public function handle(HubSpotLeadService $hubspot): int
     {

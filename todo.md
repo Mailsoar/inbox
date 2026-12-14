@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-104
+> Prochain ID : T-105
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -388,13 +388,18 @@ ligne de 2 et 3) :
 8. réservation prise par `alerts:spam` sans `--force` (`SendSpamAlertCommand`, hors job : pas de
    `$timeout`, seules les limites HTTP bornent l'envoi) : une interruption pendant `post()` laisse
    la ligne de 3 ; un échec de Slack rend la réservation et la commande échoue, sans job derrière :
-   même issue exigée qu'en 7 ; le seuil de 1a ne vaut pas pour ses réservations (pas d'alarme : ses
-   appels HTTP seuls vont jusqu'à 73 s, plus des attentes SQL sans borne) : borne à justifier, ou
-   réservation de la commande distinguée de celle du job ;
+   même issue exigée qu'en 7 ; le seuil de 1a ne vaut pas pour ses réservations : ses appels HTTP
+   vont jusqu'à 70 s (73 avec l'attente du verrou HubSpot, sous le seuil), mais rien ne l'interrompt
+   (pas d'alarme) et ses attentes SQL n'ont pas de borne : borne à justifier, ou réservation de la
+   commande distinguée de celle du job ;
 9. dernier essai tué ou en échec avant la réservation (`SpamAlertService::handle`, avant la mise à
-   jour de `spam_alert_sent_at`) : ni réservation ni marque, aucune reprise des réservations ne le
-   voit : alerte perdue ; même issue exigée qu'en 7.
-- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b, 3a et 3c sont sans objet et 2 se couvre par trois tests : alerte trouvée au premier niveau, suite trouvée dans un fil avec le ts du parent écrit, alerte absente) ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
+   jour de `spam_alert_sent_at`) : ni réservation ni marque de cet essai (une marque d'un essai
+   précédent, cas 4, peut rester, et l'alerte être déjà dans le canal), aucune reprise des
+   réservations ne le voit : alerte perdue, ou postée sans trace. Issue exigée : la reprise voit les
+   tests terminés sans réservation (balayage des tests `completed` / `timeout` au-dessus du seuil
+   sans `spam_alert_sent_at`, ou relance depuis `failed()`), puis l'issue de 7 pour la suite
+   (recherche avant tout renvoi, ou doublon accepté).
+- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 9) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet et 2 se couvre par trois tests : alerte trouvée au premier niveau ; suite trouvée dans un fil que `openThreadFor` recalculé ne rend plus, fenêtre `thread_days` passée ou fil plus récent du domaine, avec le ts du parent écrit ; alerte absente) ; une issue de 7, 8 ou 9 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -577,23 +582,46 @@ réel garde un ESC dans `raw_headers`. Piste : valider le repli comme `SendingDo
 
 `SpamAlertService::openThreadFor` rend le `spam_alert_slack_ts` de la dernière alerte du même
 domaine d'envoi de moins de `thread_days` (7 jours par défaut), et une suite garde le ts de sa
-racine (`$thread ?? $ts`). Quand l'étape Slack de `gdpr:erase` fait effacer à la main une alerte
-racine (test listé, donc encore en base), les suites des collègues portent toujours son ts : les
-alertes suivantes du domaine partent sous un message effacé, ou sont refusées par Slack (exception,
-réservation rendue, trois essais en échec : alerte perdue, T-088 cas 7), tant qu'une suite de moins
-de `thread_days` le porte. Même effet après un déplacement des alertes vers un autre canal : aucun
-canal n'est gardé à côté du ts. Repris de T-100, fermé le 2026-12-14 sur la décision de garder les
-alertes non attribuables ; signalé par gdpr-compliance-reviewer (revue de a3438fb). Non vérifié : la
-réponse réelle de Slack à un `thread_ts` effacé.
-- Verifier : `grep -rc 'function test_an_alert_does_not_thread_under_a_root_erased_by_hand' tests/ | grep -vc ':0$'` (0 = ouvert)
+racine (`$thread ?? $ts`). Une racine reste servie tant que des suites arrivent à moins de
+`thread_days` l'une de l'autre, quel que soit l'âge de son test. Quand l'étape Slack de `gdpr:erase`
+fait effacer à la main une alerte racine (test listé, ou alerte attribuée par l'historique de
+`mailsoar_test_report_url` ou par le bouton HubSpot, tests purgés compris), les suites des collègues
+portent toujours son ts : les alertes suivantes du domaine partent sous un message effacé, ou sont
+refusées par Slack (exception, réservation rendue, trois essais en échec : alerte perdue, T-088 cas
+7), tant qu'une suite de moins de `thread_days` le porte. Même effet après un déplacement des
+alertes vers un autre canal : aucun canal n'est gardé à côté du ts. `gdpr:erase` ne connaît pas le
+ts d'une racine dont le test est purgé : la correction vit côté alerte (par exemple, une racine
+refusée ou introuvable fait ouvrir un nouveau fil). Repris de T-100, fermé le 2026-12-14 sur la
+décision de garder les alertes non attribuables ; signalé par gdpr-compliance-reviewer (revue de
+a3438fb). Non vérifié : la réponse réelle de Slack à un `thread_ts` effacé.
+- Verifier : `grep -rcE 'function test_an_alert_does_not_thread_under_a_root_(erased_by_hand|of_another_channel)' tests/ | awk -F: '{ s += $2 } END { print s+0 }'` (moins de 2 = ouvert)
 
 ## T-103 [NORMAL][tests] La suite lit les quotas du .env du dev
 
 `phpunit.xml` ne fixe ni `RATE_LIMIT_PER_DOMAIN` ni `RATE_LIMIT_PER_EMAIL` ni `RATE_LIMIT_PER_IP`
-(et il n'y a pas de `.env.testing`) : la suite lit les quotas du `.env` du dev, et une valeur basse
+(et il n'y a pas de `.env.testing`) : la suite lit les quotas du `.env` du dev. Une valeur basse
 posée pour une vérification en conditions réelles (2026-12-14, `RATE_LIMIT_PER_DOMAIN=1`) peut la
-faire échouer sans rapport avec le code (jamais la faire passer à tort). Contournement en
-attendant : préfixer le lancement par `RATE_LIMIT_PER_DOMAIN=20`. Signalé par
-laravel-security-reviewer (revue de a3438fb). Piste : les fixer dans `phpunit.xml` aux défauts du
-code.
-- Verifier : `grep -c 'name="RATE_LIMIT_PER_DOMAIN"' phpunit.xml` (0 = ouvert)
+faire échouer sans rapport avec le code ; une valeur à 0 peut aussi la faire passer à tort : tout
+refus de quota rend le même `error_code` (`RATE_LIMIT_EXCEEDED`), et
+`PublicTestCreationTest::test_the_daily_limit_applies_to_aliases_of_the_same_address` ne vérifie pas
+lequel (mesuré par laravel-security-reviewer avec `RATE_LIMIT_PER_IP=0` : il passe alors que le test
+du quota partagé entre alias échoue). Contournement en attendant : préfixer le lancement par
+`RATE_LIMIT_PER_DOMAIN=20` (et toute autre variable de quota modifiée dans le `.env`). Signalé par
+laravel-security-reviewer (revues de a3438fb et b12db92). Piste : les trois fixées dans
+`phpunit.xml` avec `force="true"`, comme les `DB_*`, aux défauts du code, et `'quota' => 'email'`
+vérifié dans ce test.
+- Verifier : `grep -E 'RATE_LIMIT_PER_(DOMAIN|EMAIL|IP)' phpunit.xml | grep -c 'force="true"'` (moins de 3 = ouvert) ; `grep -c "'quota' => 'email'" tests/Feature/PublicTestCreationTest.php` (0 = ouvert)
+
+## T-104 [NORMAL][rgpd] `gdpr:erase` laisse l'adresse dans les jobs et les journaux
+
+`gdpr:erase` efface les lignes de `tests` (résultats et pivot en cascade), `email_verifications`,
+`trusted_devices`, `user_preferences`, `marketing_consents` et les quotas `email` / `test_email` de
+`verification_rate_limits` ; l'adresse reste ailleurs : dans la charge des jobs en file ou en échec
+(`WithdrawMarketingConsentJob` porte `public string $email` ; `failed_jobs` est purgé à 7 jours,
+`app/Console/Kernel.php`), dans les journaux (T-090), et dans `test_results.from_email` /
+`from_name` des tests d'autres visiteurs (la recherche ne porte que sur `tests.visitor_email`). La
+commande le dit maintenant (docblock) ; une personne qui demande ce qui reste a droit à la liste
+exacte. Signalé par gdpr-compliance-reviewer (revue de b12db92). Piste : supprimer les lignes de
+`jobs` / `failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui part à sa
+propre échéance.
+- Verifier : `grep -rc 'function test_erasure_removes_the_address_from_queued_and_failed_jobs' tests/ | grep -vc ':0$'` (0 = ouvert)
