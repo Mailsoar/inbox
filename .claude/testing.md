@@ -18,12 +18,16 @@
   vide ; et jamais, T-095 fermé ou non, après un `$this->artisan()` dans le même test. Lire la sortie
   par `$this->artisan(...)->expectsOutputToContain()` / `doesntExpectOutputToContain()`, ou lancer
   dans le même `--filter` un test qui utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui (PHPUnit
-  suit l'ordre du fichier, pas celui du filtre). Ces attentes portent sur une LIGNE affichée, et la
-  première qui la reconnaît la prend seule (Mockery) : dans un même `$this->artisan()`, un
-  `doesntExpectOutputToContain()` ne voit pas un texte affiché sur la ligne d'un
-  `expectsOutputToContain()`, et deux `expectsOutputToContain()` sur la même ligne font échouer le
-  second. Une attente positive par ligne ; une négative dans son propre appel, ou sur une ligne
-  qu'aucune positive ne prend.
+  suit l'ordre du fichier, pas celui du filtre). Ces attentes portent sur un MESSAGE (un appel à
+  `line()`, `info()`, `writeln()`…, plusieurs lignes s'il contient `\n`), et la première attente qui
+  le reconnaît le prend seule (`PendingCommand` en fait des attentes Mockery sur `doWrite`, positives
+  d'abord) ; une positive prend TOUS les messages qui contiennent son texte, pendant tout l'appel.
+  Donc, dans un même `$this->artisan()` : une `doesntExpectOutputToContain()` n'est vue que sur un
+  message qu'aucune positive ne reconnaît, et deux `expectsOutputToContain()` qui ne trouvent leur
+  texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
+  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
+  propre appel sur le même état (un test à part, ou `--dry-run` : un second appel relance la
+  commande sur ce que le premier a laissé).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

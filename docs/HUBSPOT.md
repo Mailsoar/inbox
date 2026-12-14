@@ -11,8 +11,8 @@ n'écrit rien dans HubSpot. La base légale est l'intérêt légitime ; le conse
 `marketing_consents`, n'est transmis que pour la fiche du testeur lui-même. La synchro a lieu une
 seule fois par test : l'id de la fiche est gardé sur le test (`hubspot_contact_id` ou
 `hubspot_domain_contact_id`), et un nouvel essai du job ne rappelle pas HubSpot, sauf si aucun id
-n'a été écrit : verrou occupé, erreur de base avant le verrou, synchro en échec, ou id non enregistré
-(ci-dessous).
+n'a été écrit, par exemple : verrou occupé, erreur avant la synchro (liste des webmails, analyse du
+test, magasin du verrou), synchro en échec, ou id non enregistré (ci-dessous).
 
 Un échec HubSpot n'empêche jamais l'alerte Slack. Un échec dans la synchro sous verrou (HubSpot, ou
 la base de données) fait partir l'alerte avec « HubSpot sync failed: add the lead manually », sans
@@ -74,15 +74,19 @@ initiale. Ne sont à effacer que :
   `mailsoar_test_report_url` d'une fiche à effacer, que la commande dit de lire avant d'effacer la
   fiche : cette propriété n'est écrite que sur la fiche du testeur lui-même, et liste donc ses alertes
   synchronisées sur sa propre fiche, tests purgés compris (pas celles rattachées à la fiche d'un
-  collègue, ni celles dont la synchro a échoué) ;
+  collègue, ni, en général, celles dont la synchro a échoué, ni les alertes forcées ou envoyées sans
+  HubSpot configuré) ;
 - les alertes dont le bouton « HubSpot contact » mène à une fiche à effacer, sauf celles qui portent
-  la note « added to the existing contact for … » : un collègue du domaine rattaché à cette fiche a
+  la note « added to the existing contact for … » (`SpamAlertService::DOMAIN_CONTACT_NOTE`, libellé
+  figé tant que Slack garde des alertes qui le portent ; à un nouvel essai, elle suit la colonne
+  `hubspot_domain_contact_id`) : un collègue du domaine rattaché à cette fiche a
   le même bouton, la même adresse masquée s'il a la même initiale, et souvent le même domaine
   d'envoi.
 
 Les autres ne se départagent pas sûrement : le domaine d'envoi (la commande liste ceux des tests
-encore présents) n'est qu'un indice, qui ne sépare que des organisations différentes ; l'historique
-de `mailsoar_test_sending_domain` mêle ceux des collègues rattachés. La commande dit aussi de
+encore présents, sans octets de contrôle) n'est qu'un indice, qui ne sépare que des organisations
+différentes ; l'historique de `mailsoar_test_sending_domain` mêle ceux des collègues rattachés. Ce
+qu'il faut faire de ces alertes (les garder, ou les effacer dans le doute) reste à décider (T-100). La commande dit aussi de
 chercher de nouveau une minute plus tard. Sa ligne Slack est échappée : un domaine d'envoi venu du
 `d=` d'une signature DKIM peut contenir `<`.
 

@@ -70,10 +70,9 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   l'effacer), et celles dont le bouton HubSpot mène à cette fiche sans la note « added to the
   existing contact for » (un collègue rattaché) ; le domaine d'envoi, listé, n'est qu'un indice. La
   ligne est échappée (domaine d'envoi venu d'une signature DKIM). Un comptage des tests de collègues
-  en échec est affiché « inconnu ». Une erreur
-  de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
-  message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
-  commande dit de relancer.
+  en échec est affiché « inconnu ». Une erreur de base de données n'est rapportée que par son code
+  SQLSTATE, sans l'adresse que porterait son message ; après la validation de l'effacement, la fiche
+  de domaine est listée quand même et la commande dit de relancer.
 - Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
   `alerts:spam`, un verrou HubSpot encore occupé ne retient plus l'alerte (note de saisie
   manuelle). Fiche HubSpot écrite mais id non enregistré sur le test (erreur de base) : la fiche

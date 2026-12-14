@@ -244,9 +244,9 @@ class GdprEraseTest extends TestCase
         // forme masquée qu'elles montrent est la seule piste (revue de c53b7af)
         MarketingConsent::record('alice@acme.com', 'fr', '203.0.113.1');
 
+        // Une seule attente : une négative sur ce message serait prise par la positive (.claude/testing.md)
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
             ->expectsOutputToContain('a***@acme.com')
-            ->doesntExpectOutputToContain('Aucun test de cette adresse')
             ->assertSuccessful();
     }
 
@@ -272,8 +272,20 @@ class GdprEraseTest extends TestCase
         $this->seedFor('alice@acme.com', '7782');
 
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
-            ->expectsOutputToContain('added to the existing contact for')
+            ->expectsOutputToContain('« '.SpamAlertService::DOMAIN_CONTACT_NOTE.' »')
             ->doesntExpectOutputToContain('mailsoar_test_sending_domain')
+            ->assertSuccessful();
+    }
+
+    public function test_a_sending_domain_cannot_send_control_bytes_to_the_terminal(): void
+    {
+        // OutputFormatter::escape() laisse passer ESC : une séquence venue du d= d'une signature DKIM
+        // masquerait ou réécrirait la sortie de l'opérateur (revue de a896e9c)
+        $this->seedFor('alice@acme.com', '7784');
+        Test::where('unique_id', 'MS-ER7784')->update(['sending_domain' => "x\e[8m.example"]);
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->doesntExpectOutputToContain("\e")
             ->assertSuccessful();
     }
 

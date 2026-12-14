@@ -40,6 +40,14 @@ class SpamAlertService
      */
     public const SLACK_TIMEOUT_SECONDS = 10;
 
+    /**
+     * Note d'une alerte rattachée à la fiche d'un collègue du domaine. gdpr:erase s'en sert pour ne pas
+     * faire effacer l'alerte d'un collègue dont le bouton HubSpot mène à la fiche effacée : libellé figé
+     * tant que Slack garde des alertes qui le portent ; un nouveau libellé doit garder l'ancien dans la
+     * consigne de gdpr:erase.
+     */
+    public const DOMAIN_CONTACT_NOTE = 'added to the existing contact for';
+
     public function __construct(
         private ComplianceScoreService $compliance,
         private HubSpotLeadService $hubspot,
@@ -185,8 +193,8 @@ class SpamAlertService
      * s'est perdue : un essai de plus compterait deux fois l'alerte dans mailsoar_test_alert_count).
      * La fiche écrite mais son lien local en échec : la fiche est annoncée (une saisie manuelle la
      * doublerait), l'échec journalisé. Dans ces deux cas, aucun id n'est enregistré : si l'envoi Slack
-     * échoue ensuite avant le dernier essai, le nouvel essai du job resynchronise et compte l'alerte une
-     * seconde fois (double panne, T-097).
+     * échoue ensuite avant le dernier essai, le nouvel essai du job resynchronise, et compte l'alerte une
+     * seconde fois si HubSpot avait appliqué la première écriture (double panne, T-097).
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
@@ -211,7 +219,10 @@ class SpamAlertService
             return ['id' => $test->hubspot_contact_id, 'owner' => null, 'created' => null, 'domain' => null];
         }
         if ($test->hubspot_domain_contact_id) {
-            return ['id' => $test->hubspot_domain_contact_id, 'owner' => null, 'created' => null, 'domain' => $businessDomain];
+            // La note de rattachement suit la colonne, pas le domaine recalculé : un domaine passé en
+            // webmail entre deux essais la ferait perdre (revue de a896e9c)
+            return ['id' => $test->hubspot_domain_contact_id, 'owner' => null, 'created' => null,
+                'domain' => $businessDomain ?? (EmailHelper::domainOf($test->visitor_email) ?: 'its domain')];
         }
 
         if (! $this->hubspot->isConfigured()) {
@@ -430,7 +441,7 @@ class SpamAlertService
             $crm === false => '⚠️ HubSpot sync failed: add the lead manually',
             ! is_array($crm) => null,
             // Fiche d'un collègue : son domaine, jamais son adresse
-            ($crm['domain'] ?? null) !== null => 'HubSpot: added to the existing contact for '.$this->escape($crm['domain'])
+            ($crm['domain'] ?? null) !== null => 'HubSpot: '.self::DOMAIN_CONTACT_NOTE.' '.$this->escape($crm['domain'])
                 .($crm['owner'] !== null ? ', owned by '.$this->escape($crm['owner']) : ''),
             // Reprise du job : la fiche a été synchronisée au premier essai, créée ou non
             $crm['created'] === null => 'HubSpot: contact already synced on a previous attempt',

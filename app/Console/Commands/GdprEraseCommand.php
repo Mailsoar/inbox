@@ -22,16 +22,16 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 /**
  * Droit à l'effacement : tout ce que l'application garde pour une adresse (T-032).
  * La fiche HubSpot n'est pas supprimée ici : c'est la base commerciale, partagée avec l'équipe ; la
- * commande donne son lien pour un effacement à la main dans HubSpot. Les alertes Slack déjà postées
- * sont à effacer dans Slack : la commande donne à y chercher les identifiants MS-… des tests et l'adresse
- * masquée qu'elles montrent, qui retrouve aussi les alertes de tests déjà purgés et celles d'autres
- * testeurs de même initiale. Une alerte est à effacer si son test est listé, ou relevé dans l'historique
- * de mailsoar_test_report_url de la fiche à effacer (ses alertes synchronisées sur sa propre fiche), ou
- * si son bouton HubSpot mène à cette fiche sans la note « added to the existing contact for », qui
- * marque un collègue du domaine rattaché à elle ; le domaine d'envoi n'est qu'un indice. Une alerte
- * en cours d'envoi peut arriver jusqu'à SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la
- * commande. Un comptage ou
- * détachement des tests de collègues en échec est affiché « inconnu ».
+ * commande donne son lien pour un effacement à la main dans HubSpot. Les alertes Slack déjà
+ * postées sont à effacer dans Slack : la commande donne à y chercher les identifiants MS-… des
+ * tests et l'adresse masquée qu'elles montrent, qui retrouve aussi les alertes de tests déjà purgés
+ * et celles d'autres testeurs de même initiale. Une alerte est à effacer si son test est listé, ou
+ * relevé dans l'historique de mailsoar_test_report_url de la fiche à effacer (ses alertes
+ * synchronisées sur sa propre fiche), ou si son bouton HubSpot mène à cette fiche sans la note
+ * « added to the existing contact for », qui marque un collègue du domaine rattaché à elle ; le
+ * domaine d'envoi n'est qu'un indice. Une alerte en cours d'envoi peut arriver jusqu'à
+ * SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la commande. Un comptage ou détachement
+ * des tests de collègues en échec est affiché « inconnu ».
  *
  * Fiche de domaine (tests.hubspot_domain_contact_id, T-067) : celle d'un autre testeur du même
  * domaine professionnel, où l'alerte de cette adresse n'a écrit que les chiffres du test (taux,
@@ -111,8 +111,9 @@ class GdprEraseCommand extends Command
         // domaine d'envoi et l'identifiant du test, qui partent avec lui : les relever avant l'effacement
         // (revues de 487d67c et e8c6f7b)
         $testIds = (clone $tests)->orderBy('id')->pluck('unique_id');
+        // Sans octets de contrôle : escape() les laisse passer jusqu'au terminal (revue de a896e9c, T-101)
         $sendingDomains = (clone $tests)->whereNotNull('sending_domain')->distinct()->orderBy('sending_domain')
-            ->pluck('sending_domain');
+            ->pluck('sending_domain')->map(fn (string $domain) => preg_replace('/[\x00-\x1F\x7F]/', '', $domain));
 
         $queries = [
             // Les résultats et le pivot partent en cascade avec chaque test
@@ -150,8 +151,9 @@ class GdprEraseCommand extends Command
         }
 
         foreach ($hubspotIds as $contactId) {
-            // Seul mailsoar_test_report_url est propre à l'adresse : les autres propriétés de test reçoivent
-            // aussi les alertes des collègues rattachés à la fiche (revues de e8c6f7b et be82838)
+            // mailsoar_test_report_url porte l'identifiant MS-… et n'est écrit que pour l'adresse elle-même
+            // (comme _admin_url et _language) ; spam_rate, score, sending_domain, alerted_at et alert_count
+            // reçoivent aussi les alertes des collègues rattachés (revues de e8c6f7b, be82838 et a896e9c)
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
                 .' — avant de l\'effacer, relever dans l\'historique de mailsoar_test_report_url les tests de'
                 .' ses alertes synchronisées sur cette fiche, purgés compris, à chercher dans Slack.');
@@ -195,8 +197,8 @@ class GdprEraseCommand extends Command
             .' alertes de tests déjà purgés et celles d\'autres testeurs de même initiale. N\'effacer que les'
             .' alertes dont le test est listé ici ou relevé dans l\'historique d\'une fiche à effacer, et celles'
             .' dont le bouton « HubSpot contact » mène à une fiche à effacer listée ci-dessus sans la note'
-            .' « added to the existing contact for » (cette note marque un collègue du domaine rattaché à la'
-            .' fiche). Les autres ne se départagent pas sûrement : le domaine d\'envoi'
+            .' « '.SpamAlertService::DOMAIN_CONTACT_NOTE.' » (cette note marque un collègue du domaine rattaché'
+            .' à la fiche). Les autres ne se départagent pas sûrement : le domaine d\'envoi'
             .($sendingDomains->isEmpty() ? '' : ' ('.$sendingDomains->implode(', ').')')
             .' n\'est qu\'un indice, qui ne sépare que des organisations différentes. Une alerte en cours'
             .' d\'envoi peut arriver jusqu\'à '.SpamAlertService::SLACK_TIMEOUT_SECONDS.' s après cette ligne :'

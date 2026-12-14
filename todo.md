@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-100
+> Prochain ID : T-102
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -352,8 +352,11 @@ c53b7af et e8c6f7b). Réserve : `spam_alert_slack_ts` est écrit par une mise à
 `post()` : la base tombée juste après un envoi réussi laisse une alerte postée sans lui, que cette
 passe reposterait (doublon Slack et, sans id HubSpot, double compte, T-097) ; la passe doit la
 distinguer d'une alerte jamais envoyée (marque écrite avant l'envoi, ou recherche dans le canal)
-(revue de be82838). Étiqueté BLOQUANT le 2026-12-14 : perte possible, au sens de la règle 0.
-- Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), une autre dont la remise a échoué (base en panne), une alerte postée dont `spam_alert_slack_ts` n'a pas été écrit, et la reprise envoie les deux premières sans reposter la troisième
+(revue de be82838). Une marque ne tranche pas un worker tué pendant `post()` (jusqu'à
+`SpamAlertService::SLACK_TIMEOUT_SECONDS`) : Slack a pu accepter le message ou non ; l'item doit
+choisir « au plus une fois » (perte possible) ou « au moins une fois » (doublon possible) dans cette
+fenêtre (revue de a896e9c). Étiqueté BLOQUANT le 2026-12-14 : perte possible, au sens de la règle 0.
+- Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), une autre dont la remise a échoué (base en panne après l'échec de Slack, avant toute marque), une alerte postée dont `spam_alert_slack_ts` n'a pas été écrit, et la reprise envoie les deux premières sans reposter la troisième ; le choix fait pour un worker tué pendant `post()` est écrit ici
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -459,7 +462,7 @@ choix de l'utilisateur :
 - en plus : `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing`.
 
 Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
-- Verifier : `S=/home/forge/inbox-dev.myaeda.com; { [ "$(stat -c '%a %G' $S | awk '{print $1 % 10, $2}')" = '0 forge' ] || { find $S/.env $S/storage/logs $S/storage/framework/sessions $S/storage/framework/cache -maxdepth 0 -perm /o=rx 2>&1; find $S -maxdepth 1 -name '.env?*' -perm /o=r 2>&1; find $S/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r 2>&1; }; find /home/forge/.forge /home/forge/.claude -maxdepth 0 -perm /o=rx 2>&1; getent group forge | awk -F: '$4 != ""'; awk -F: -v g="$(getent group forge | cut -d: -f3)" '$4==g && $1!="forge"' /etc/passwd; } | wc -l` (plus de 0 = ouvert ; 10 le 2026-12-14 ; un chemin absent compte comme ouvert, un membre du groupe `forge`, primaire ou non, aussi ; le répertoire du site ne compte comme fermé que s'il est du groupe `forge`, sans droit pour les autres ; les ACL nommées n'y sont pas vues : `getfacl -cp` de ces chemins et du répertoire du site ne doit montrer aucune entrée `user:` ou `group:` nommée)
+- Verifier : `S=/home/forge/inbox-dev.myaeda.com; { [ "$(stat -c '%a %G' $S | awk '{print $1 % 10, $2}')" = '0 forge' ] || { find $S/.env $S/storage/logs $S/storage/framework/sessions $S/storage/framework/cache -maxdepth 0 -perm /o=rx 2>&1; find $S -maxdepth 1 -name '.env?*' -perm /o=r 2>&1; find $S/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r 2>&1; }; find /home/forge/.forge /home/forge/.claude -maxdepth 0 -perm /o=rx 2>&1; getent group forge | awk -F: '$4 != ""'; awk -F: -v g="$(getent group forge | cut -d: -f3)" 'BEGIN{if(g=="")print "NOGID"} $4==g && $1!="forge"' /etc/passwd; } | wc -l` (plus de 0 = ouvert ; 10 le 2026-12-14 ; un chemin absent compte comme ouvert, un membre du groupe `forge`, primaire ou non, aussi, et un groupe `forge` introuvable ; le répertoire du site ne compte comme fermé que s'il est du groupe `forge`, sans droit pour les autres ; les ACL nommées n'y sont pas vues : `getfacl -cp` de ces chemins et du répertoire du site ne doit montrer aucune entrée `user:` ou `group:` nommée)
 
 ## T-095 [NORMAL][tests] `Artisan::output()` vide dans le premier test d'un processus
 
@@ -488,8 +491,9 @@ vérifiée. Pistes, par l'utilisateur :
 - `chmod 750 /home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans
   remplacer la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ;
 - un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
-  `credential.helper` en ligne (`!f() { … }`) ou un fichier d'identifiants lisible par d'autres.
-- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper !'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` compte comme ouverte, une release sans remote non)
+  `credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
+  d'identifiants lisible par d'autres.
+- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do [ "$(stat -c %U "$r")" = "$(id -un)" ] || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` et une release d'un autre propriétaire (que `git` ne lirait pas) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
 ## T-097 [BLOQUANT][crm] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
@@ -520,3 +524,27 @@ domaine d'envoi ; l'adresse masquée contient `*`, joker de la recherche Slack. 
 trouve-t-elle, réponses de fil comprises ? (gdpr-compliance-reviewer et business-rules-scope-reviewer,
 revues de c53b7af et e8c6f7b). Sinon : mettre les deux dans le `text`.
 - Verifier : manuel : chercher dans le canal une alerte mère et une réponse de fil, chacune par son `MS-…` et par son `a***@domaine` ; les quatre trouvées = fermé (note datée ici), sinon corriger le `text`
+
+## T-100 [NORMAL][rgpd] gdpr:erase : alertes Slack de l'adresse que la consigne ne peut pas attribuer
+
+L'étape Slack de `gdpr:erase` ne fait effacer que les alertes d'un test listé ou relevé dans
+l'historique de `mailsoar_test_report_url`, et celles dont le bouton HubSpot mène à une fiche à
+effacer sans la note `SpamAlertService::DOMAIN_CONTACT_NOTE`. Restent dans Slack, sans règle : les
+alertes de tests déjà purgés de l'adresse rattachées à la fiche d'un collègue (elles portent la note),
+dont la synchro a échoué, forcées ou envoyées sans HubSpot configuré (ni bouton ni historique) — elles
+gardent l'adresse masquée, le domaine d'envoi, le taux et le score. Les effacer dans le doute retire
+aussi des alertes de collègues de même initiale (dont les chiffres restent dans l'historique de la
+fiche HubSpot) ; les garder conserve des données de la personne (gdpr-compliance-reviewer, revue de
+a896e9c). Décision à prendre par l'utilisateur, puis l'écrire dans la consigne de la commande et
+dans `docs/HUBSPOT.md`.
+- Verifier : manuel : la décision de l'utilisateur est notée ici, datée, et `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la consigne écrite
+
+## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte
+
+`SendingDomainAnalyzer` prend, faute de domaine lisible dans le From, le `d=` de la signature DKIM
+(`/\bd=([^;\s]+)/`), et `AnalyzeSendingDomainJob` l'enregistre tel quel dans `tests.sending_domain` :
+`<`, `>` et des octets de contrôle (ESC) y passent. `gdpr:erase` échappe sa ligne et retire les
+octets de contrôle (revues de be82838 et a896e9c), mais la valeur s'affiche ailleurs (admin, Slack,
+HubSpot). Rapporté par laravel-security-reviewer (revue de a896e9c) ; non vérifié : qu'un message
+réel garde un ESC dans `raw_headers`. Piste : valider le repli comme `domainOf()` (`[a-z0-9.-]+`).
+- Verifier : `grep -rc 'function test_a_dkim_domain_fallback_must_be_a_hostname' tests/ | grep -vc ':0$'` (0 = ouvert)
