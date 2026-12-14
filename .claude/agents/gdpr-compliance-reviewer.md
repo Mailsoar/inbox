@@ -192,7 +192,7 @@ Report against a GDPR article only when the change actually bears on it, and nam
 | Rate-limit counters | `verification_rate_limits` | email/IP keyed; `test_domain` rows keyed by the tester's business domain (T-067) |
 | Admin users | `admin_users` (email, name, google_id, avatar) | staff data |
 | Seed mailboxes | `email_accounts.email` | MailSoar's own accounts, not third parties |
-| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`; Monolog keeps the 7 most recent daily files, not 7 days: a day without a log line makes no file), `storage/logs/laravel.log` (`single` channel written by `LoggerService`), plus per-command logs appended by `app/Console/Kernel.php`; on the dev server, Forge's logrotate (`/etc/logrotate.d/forge-3535238`: `storage/logs/*.log` weekly or past 100M, `rotate 2`, `notifempty`) keeps 2 `.gz` copies of the other files, but the `.gz` of a daily file is never deleted by anything (T-090; production not verified); what reaches them depends on `LOG_LEVEL` (`error` on the dev server on 2026-12-14: no info or warning line is written there, only errors, whose exception messages may carry addresses; production not verified) | IPs and some admin emails where the level lets them through, see below |
+| Logs | `storage/logs/laravel-YYYY-MM-DD.log` (`LOG_CHANNEL=daily`; Monolog keeps the 7 most recent daily files, not 7 days: a day without a log line makes no file), `storage/logs/laravel.log` (`single` channel written by `LoggerService`), plus per-command logs appended by `app/Console/Kernel.php`; on the dev server, Forge's logrotate (`/etc/logrotate.d/forge-3535238`: `storage/logs/*.log` weekly or past 100M, `rotate 2`, `notifempty`) keeps 2 `.gz` copies of the other files, but the `.gz` of a daily file is never deleted by anything (T-090; production not verified); `LOG_LEVEL` filters the Laravel channels only (`daily`, `single`, `email_processing`: `error` on the dev server on 2026-12-14, so no info or warning line is written there, only errors, whose exception messages may carry addresses; production not verified), while the per-command `appendOutputTo` files and the daemon's Supervisor stdout log (`/home/forge/.forge/daemon-1274993.log`: `WatchEmailsCommand` cycle errors with the exception message) take command output whatever the level | IPs and some admin emails where the level lets them through, see below |
 
 `ReceivedEmail` is a deprecated alias of `TestResult` on table `test_results`
 (`app/Models/ReceivedEmail.php`): `grep` both names when following received-email data.
@@ -289,9 +289,11 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
   lookup and only if HubSpot answers (otherwise re-run the command); outside `--dry-run` the whole
   command holds the alerts' HubSpot lock (`SpamAlertService::hubspotLockScope`: the grouped business
   domain, otherwise the address itself) and stops, erasing nothing, if an alert holds it; an alert
-  job re-checks under that lock that its test still exists and stops without HubSpot or Slack if it
-  was erased; a database error is printed as its SQLSTATE only (a `QueryException` message carries
-  the bindings); Slack by hand. A
+  job re-checks that its test still exists at the claim, under that lock before writing to HubSpot,
+  and just before the Slack post, and stops (`erased`) if it was erased (a few milliseconds remain
+  between that last check and the post); a database error is printed as its SQLSTATE only (a
+  `QueryException` message carries the bindings), and after the erasure commits a failed second
+  detach still lets the domain-contact notice print; Slack by hand. A
   change that spreads an email to a new table must add it there.
 
 ## Checklist — logs

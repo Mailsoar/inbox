@@ -44,9 +44,10 @@ class SpamAlertService
      *
      * $force ignore les seuils, les exclusions et le dédoublonnage, sans rien
      * enregistrer sur le test : il sert à vérifier le rendu du message.
-     * $lastAttempt : dernier essai du job ; la fiche HubSpot d'un domaine encore occupée n'y fait
-     * plus attendre l'alerte, qui part avec la note de saisie manuelle.
-     * « erased » : le test a été effacé (gdpr:erase) depuis la réservation ; rien n'est parti.
+     * $lastAttempt : dernier essai du job ; le verrou HubSpot (domaine ou adresse) encore occupé n'y
+     * fait plus attendre l'alerte, qui part avec la note de saisie manuelle.
+     * « erased » : le test a été effacé (gdpr:erase) avant la réservation, ou depuis : rien n'est parti
+     * (vérifié sous le verrou HubSpot, puis juste avant le message Slack).
      */
     public function handle(Test $test, bool $force = false, bool $lastAttempt = false): string
     {
@@ -87,7 +88,7 @@ class SpamAlertService
                 ->update(['spam_alert_sent_at' => now()]);
 
             if (! $claimed) {
-                return 'already_sent';
+                return Test::whereKey($test->id)->exists() ? 'already_sent' : 'erased';
             }
         }
 
@@ -96,6 +97,11 @@ class SpamAlertService
             $analysis = $this->compliance->analyze($test);
             $crm = $force ? null : $this->syncHubSpot($test, $rate, $analysis, $lastAttempt);
             $thread = $force ? null : $this->openThreadFor($test);
+            // Dernier contrôle avant Slack : gdpr:erase a pu effacer le test sans que la synchro le voie
+            // (verrou occupé au dernier essai, job repris, HubSpot non configuré, ou juste après la synchro)
+            if (! $force && Test::whereKey($test->id)->doesntExist()) {
+                throw new TestErasedException;
+            }
             $ts = $this->post($this->message($test, $analysis, $spam, $received, $rate, (bool) $thread, $crm), $thread);
         } catch (TestErasedException) {
             return 'erased';
@@ -202,8 +208,9 @@ class SpamAlertService
         try {
             $lock->block(self::HUBSPOT_LOCK_WAIT);
         } catch (LockTimeoutException $e) {
-            Log::warning('[SpamAlert] Fiche HubSpot du domaine occupée', [
-                'test_id' => $test->unique_id, 'domain' => $groupBy, 'last_attempt' => $lastAttempt,
+            // Portée : le domaine, ou le seul mot « address » (jamais l'adresse elle-même)
+            Log::warning('[SpamAlert] Verrou HubSpot occupé', [
+                'test_id' => $test->unique_id, 'scope' => $groupBy ?? 'address', 'last_attempt' => $lastAttempt,
             ]);
             if ($lastAttempt) {
                 return false;
@@ -212,15 +219,14 @@ class SpamAlertService
             throw $e;
         }
 
-        // Sous le verrou : gdpr:erase a pu effacer le test depuis sa réservation, et le tenait pendant ce
-        // temps ; ne rien recréer dans HubSpot pour une adresse effacée
-        if (Test::whereKey($test->id)->doesntExist()) {
-            $lock->release();
-
-            throw new TestErasedException;
-        }
-
         try {
+            // Sous le verrou : gdpr:erase a pu effacer le test depuis sa réservation, et le tenait pendant
+            // ce temps ; ne rien recréer dans HubSpot pour une adresse effacée. Dans le try : le finally
+            // rend le verrou même si cette requête échoue
+            if (Test::whereKey($test->id)->doesntExist()) {
+                throw new TestErasedException;
+            }
+
             $contact = $this->hubspot->syncSpamLead($test, [
                 'spam_rate' => (int) round($rate),
                 'score' => $analysis['score'],
@@ -229,6 +235,8 @@ class SpamAlertService
             $column = $contact['domain'] ? 'hubspot_domain_contact_id' : 'hubspot_contact_id';
             Test::whereKey($test->id)->update([$column => $contact['id']]);
             $test->{$column} = $contact['id'];
+        } catch (TestErasedException $e) {
+            throw $e;
         } catch (Throwable $e) {
             Log::error('[SpamAlert] Synchronisation HubSpot en échec', [
                 'test_id' => $test->unique_id,

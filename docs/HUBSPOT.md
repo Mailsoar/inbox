@@ -42,9 +42,10 @@ Toute la synchro (points 1 à 3) se fait sous un verrou (`Cache::lock`, 90 s, la
 attente 3 s) : par domaine pour un domaine professionnel avec Public Suffix List (deux collègues
 alertés en même temps ne créent pas deux fiches), par adresse sinon (webmail, ou pas de liste).
 Verrou occupé : le job est retenté (après 60 s, puis 300 s) ; au dernier essai, ou lancée à la main
-par `alerts:spam`, l'alerte part avec la note de saisie manuelle. Sous le verrou, le job vérifie que
-son test existe encore : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire dans
-HubSpot ni poster dans Slack (issue `erased`).
+par `alerts:spam`, l'alerte part avec la note de saisie manuelle. Le job vérifie que son test existe
+encore à la réservation, sous le verrou avant d'écrire dans HubSpot, puis juste avant le message
+Slack : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire dans HubSpot ni poster dans
+Slack (issue `erased`), aux millisecondes près entre ce dernier contrôle et l'envoi.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse
@@ -88,7 +89,7 @@ L'adresse du collègue n'est écrite nulle part dans HubSpot, ni dans Slack, ni 
 « HubSpot: added to the existing contact for acme.com, owned by Pierre » (le propriétaire, s'il est
 l'un de ceux qu'on attribue ; sans lui à la reprise d'un job déjà rattaché). Sur la fiche propre de
 l'adresse, elle dit « HubSpot: new lead assigned to <propriétaire> » (fiche créée ; « to its owner »
-si le propriétaire n'est pas l'un de ceux qu'on attribue), « HubSpot: existing contact, owned by
+si aucun propriétaire n'est configuré, hors production), « HubSpot: existing contact, owned by
 <propriétaire> » (fiche existante d'un propriétaire qu'on attribue) ou « HubSpot: existing contact
 updated » (fiche existante d'un autre propriétaire, ou sans propriétaire) ; à la reprise d'un job
 d'alerte dont la synchro HubSpot avait déjà abouti, « HubSpot: contact already synced on a previous
@@ -117,8 +118,10 @@ domaine regroupé, celui de l'adresse (`SpamAlertService::hubspotLockScope`) : u
 synchronisation a pu lire la fiche et la rattacherait juste après, et une alerte de l'adresse elle-même
 recréerait sa fiche ; si le verrou est pris plus de 3 s, la commande s'arrête sans rien effacer, à
 relancer deux minutes plus tard (le verrou dure au plus 90 s). Une erreur de base de données n'est
-rapportée que par son code SQLSTATE (le message porterait l'adresse) : la transaction est annulée,
-relancer la commande. Une fiche que
+rapportée que par son code SQLSTATE (le message porterait l'adresse) : avant la validation, rien
+n'est effacé (transaction annulée) ; après, seul le détachement des collègues d'une fiche trouvée
+par HubSpot a pu échouer, la fiche de domaine est listée quand même, et la commande dit de relancer
+(sans risque). Une fiche que
 seul HubSpot connaît (tests déjà purgés) ne se trouve que si HubSpot répond : sinon, relancer la
 commande plus tard, sans risque. Ensuite, la prochaine alerte d'un collègue sans fiche crée une
 nouvelle fiche (nouveau lead, workflow de création), à moins qu'un autre test du domaine en référence

@@ -49,8 +49,8 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   du domaine en a une, met à jour la fiche de ce collègue avec les seuls chiffres du test (taux,
   score, domaine d'envoi, date, compteur d'alertes rattachées) et n'en crée plus de nouvelle, donc ne
   relance aucun workflow de création ; jamais ses liens, sa langue, son consentement, son adresse.
-  Webmails : une fiche par adresse, comme avant. Sous verrou par domaine (90 s) ; sans Public Suffix
-  List, aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine>, owned by
+  Webmails : une fiche par adresse, comme avant. Toute la synchro est sous verrou (90 s) : par domaine
+  professionnel, par adresse pour un webmail ; sans Public Suffix List, aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine>, owned by
   <propriétaire> ». La fiche n'est retrouvée que tant qu'un test du domaine reste en base (rétention).
   Détail : `docs/HUBSPOT.md`.
 - `gdpr:erase` liste à part la fiche de domaine d'un collègue, avec la consigne de ne pas la
@@ -58,11 +58,14 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   en sont détachés, y compris d'une fiche que seule la recherche HubSpot retrouve, sous le verrou
   HubSpot des alertes, celui du domaine ou, à défaut, celui de l'adresse (pris par une alerte : la
   commande s'arrête sans rien effacer, à relancer). Une alerte de l'adresse en cours pendant
-  l'effacement retrouve son test effacé sous ce verrou et s'arrête : ni fiche HubSpot recréée, ni
-  message Slack. Une erreur de base de données n'est rapportée que par son code SQLSTATE, sans
-  l'adresse que porterait son message.
+  l'effacement s'arrête dès qu'elle voit son test effacé (à la réservation, sous ce verrou avant
+  d'écrire dans HubSpot, puis juste avant le message Slack ; issue `erased`) : ni fiche HubSpot
+  recréée, ni message Slack, aux millisecondes près entre ce dernier contrôle et l'envoi. Une erreur
+  de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
+  message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
+  commande dit de relancer.
 - Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
-  `alerts:spam`, une fiche de domaine encore verrouillée ne retient plus l'alerte (note de saisie
+  `alerts:spam`, un verrou HubSpot encore occupé ne retient plus l'alerte (note de saisie
   manuelle). L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
   statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur ; la recherche d'une
   fiche par adresse relance tout échec de transport (connexion, connexion coupée, certificat…) sans ce

@@ -297,24 +297,21 @@ mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
 hors code, qui ne vivaient que dans le plan (business-rules-scope-reviewer, revues de 56684a5 et
-29fcf9a, 595b172, 4b25564) ; 1, 2, 3, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau
-code soit servi (migrations additives, sans effet sur l'ancien code ; sinon `recordTest` échoue sur
-`test_domain`, 11 caractères dans un varchar(10), et chaque alerte de domaine part en saisie
-manuelle) ; 9 après :
+29fcf9a, 595b172, 4b25564, e723177) ; 1, 2, 3, 5, 6, 7 et 8 avant le déploiement ; 4 avant que le
+nouveau code soit servi (migrations additives, sans effet sur l'ancien code ; sinon `recordTest`
+échoue sur `test_domain`, 11 caractères dans un varchar(10), et chaque alerte de domaine part en
+saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
 2. clés reCAPTCHA en production (T-069) ;
-3. la config de production doit être mise en cache PAR le nouveau code, avant qu'il soit servi :
-   une config mise en cache par la version précédente n'a ni `rate_limit_per_domain` (lu 0 par
-   `VerificationRateLimit::limitFor`, sans second défaut : toute adresse professionnelle refusée) ni
-   `free_email_domains` (hotmail.fr, outlook.fr… traités en domaines professionnels). La production
-   se déploie sans interruption (`current` → `releases/84882638`, lu le 2026-12-14) et chaque release
-   a son `bootstrap/cache/config.php`, écrit 46 s après la création de la release le 2026-12-04 : le
-   script de déploiement Forge semble le construire avant d'activer la release. Le vérifier dans
-   Forge (`config:cache` avant `$ACTIVATE_RELEASE()`), et poser `RATE_LIMIT_PER_DOMAIN` dans le
-   `.env` partagé AVANT de déployer si la valeur diffère de 20 ; sans ce `config:cache`, le lancer
-   dans `current` aussitôt après, et entre les deux toute adresse professionnelle est refusée ;
+3. poser `RATE_LIMIT_PER_DOMAIN` dans le `.env` partagé AVANT de déployer si la valeur voulue
+   diffère de 20. La production se déploie sans interruption (`current` → `releases/84882638`, lu
+   le 2026-12-14) et chaque release a son propre `bootstrap/cache` : le nouveau code ne lit jamais
+   la config mise en cache par l'ancien (qui n'aurait ni `rate_limit_per_domain`, lu 0 sans second
+   défaut, ni `free_email_domains`) ; il lit son propre cache, construit au déploiement depuis ce
+   `.env` (`config.php` écrit 46 s après la création de la release le 2026-12-04), ou sa config en
+   direct ;
 4. migrations `2026_12_14_085000`, `2026_12_14_090000` et `2026_12_14_100000` en production ;
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
@@ -327,8 +324,16 @@ manuelle) ; 9 après :
 9. après le déploiement (décision de l'utilisateur, plan T-067) : au prochain domaine qui revient avec
    une autre adresse, une seule fiche, `mailsoar_test_alert_count` qui monte, la note Slack
    « HubSpot: added to the existing contact for <domaine>, owned by <propriétaire> », et le workflow
-   de création qui ne repart pas.
-- Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les neuf en ont une
+   de création qui ne repart pas ;
+10. redémarrer le démon `emails:watch` de production aussitôt après l'activation : lancé par
+    Supervisor (`/etc/supervisor/conf.d/daemon-1099598.conf`, `command=php
+    /home/forge/inbox.mailsoar.com/current/artisan emails:watch`), son répertoire de travail est
+    la release active à son lancement (`readlink /proc/<pid>/cwd` → `releases/84882638` le
+    2026-12-14), et il garde l'ancien code, workers des alertes compris, jusqu'à son recyclage
+    (`--max-runtime=3600`) : une heure d'alertes sans regroupement. `kill -TERM` du seul démon
+    (`pgrep -fx 'php /home/forge/inbox.mailsoar.com/current/artisan emails:watch'`), puis vérifier
+    que le `cwd` du nouveau processus est la nouvelle release.
+- Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les dix en ont une
 
 ## T-088 [NORMAL][alertes] Alerte perdue quand le worker meurt en plein job
 
@@ -392,17 +397,28 @@ HubSpot `mailsoar_test_sending_domain`). Piste : le même contrôle `[A-Za-z0-9.
 
 `phpunit.xml` ne fixe aucune variable `LOG_*` : les erreurs journalisées par les tests (`testing.ERROR`,
 adresses de fixtures) vont dans le `storage/logs` du site servi, s'affichent sur la page « Logs » de
-l'admin et restent dans ses copies `.gz` (T-090) : 765 lignes dans `laravel-2026-12-04.log.1.gz`, et
-toutes les lignes du fichier du 2026-12-14 (claude-docs-auditor et gdpr-compliance-reviewer, revue de
-4b25564). Piste : `<env name="LOG_CHANNEL" value="null"/>` dans `phpunit.xml`, en vérifiant que les
-tests qui écoutent `MessageLogged` reçoivent toujours l'événement.
-- Verifier : `grep -c 'name="LOG_CHANNEL"' phpunit.xml` (0 = ouvert)
+l'admin et restent dans ses copies `.gz` (T-090) : 765 lignes dans `laravel-2026-12-04.log.1.gz`,
+158 des 171 entrées du fichier du 2026-12-14, et 249 lignes de `laravel.log` le même jour, écrites
+par `LoggerService` sur le canal `single` nommé en dur (claude-docs-auditor, gdpr-compliance-reviewer
+et business-rules-scope-reviewer, revues de 4b25564 et e723177). `LOG_CHANNEL` ne suffit donc pas.
+Piste : `<env name="LOG_LEVEL" value="emergency"/>` dans `phpunit.xml` (tous les canaux de
+`config/logging.php` lisent ce niveau ; `MessageLogged` est émis quel que soit le niveau, à vérifier
+sur les tests qui l'écoutent).
+- Verifier : `grep -c 'name="LOG_LEVEL"' phpunit.xml` (0 = ouvert)
 
-## T-094 [NORMAL][securite] Journaux du dev lisibles par tous les comptes du serveur
+## T-094 [NORMAL][securite] Journaux et `.env` du dev lisibles par tous les comptes du serveur
 
-Le logrotate de Forge (`/etc/logrotate.d/forge-3535238`) recrée les journaux avec `create 755 forge
-forge` : `storage/logs/laravel.log` est en `-rwxr-xr-x`, lisible par tout compte local, avec les
-messages d'exception qu'il garde (gdpr-compliance-reviewer, revue de 4b25564). Piste : `create 640`
-(réglage serveur, hors dépôt : Forge ou root), puis corriger les fichiers existants ; production non
-vérifiée.
-- Verifier : `stat -c %a storage/logs/laravel.log` (755 = ouvert)
+Sous `/home/forge` (755) et `storage/logs` (775), tout compte local lit :
+- `laravel.log`, recréé par le logrotate de Forge (`/etc/logrotate.d/forge-3535238`, `create 755`) ;
+- les fichiers quotidiens, créés par Monolog en 664 (le canal `daily` n'a pas de clé `permission`) ;
+- leurs copies `.gz` (664), avec les messages d'exception qu'elles gardent (T-090) ;
+- le `.env` partagé du site (`/home/forge/inbox-dev.myaeda.com/.env`, 775), avec ses secrets.
+
+Seuls `root` et `postgres` ont un shell en plus de `forge` (gdpr-compliance-reviewer et
+business-rules-scope-reviewer, revues de 4b25564 et e723177). Pistes :
+- `'permission' => 0640` sur les canaux `daily` et `single` ;
+- `create 640` dans le logrotate (réglage serveur, hors dépôt : Forge ou root) ;
+- `chmod 750 storage/logs`, `chmod 640` du `.env`, puis corriger les fichiers existants.
+
+Production non vérifiée.
+- Verifier : `find storage/logs/ /home/forge/inbox-dev.myaeda.com/.env -perm -o=r | wc -l` (plus de 0 = ouvert)

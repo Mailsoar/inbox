@@ -16,6 +16,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Droit à l'effacement : tout ce que l'application garde pour une adresse (T-032).
@@ -76,8 +77,11 @@ class GdprEraseCommand extends Command
         } catch (QueryException $e) {
             // Le message d'une QueryException porte les valeurs liées, donc l'adresse, et la console le
             // journaliserait : le code SQLSTATE seul (revue de 4b25564)
-            $this->error('Erreur de base de données (SQLSTATE '.$e->getCode().') : la transaction en cours est'
-                .' annulée ; relancer la commande.');
+            // Avant la validation de l'effacement : après elle, le seul accès à la base (le second
+            // détachement) a son propre catch, dans erase()
+            Log::error('[gdpr:erase] Erreur de base de données', ['sqlstate' => $e->getCode()]);
+            $this->error('Erreur de base de données (SQLSTATE '.$e->getCode().') : rien n\'a été effacé'
+                .' (transaction annulée) ; relancer la commande.');
 
             return self::FAILURE;
         } finally {
@@ -133,8 +137,18 @@ class GdprEraseCommand extends Command
         foreach ($hubspotIds as $contactId) {
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}"));
         }
-        // Une fiche que seul HubSpot connaissait : ses collègues en sont détachés aussi
-        $detached += $this->detachColleagues($hubspotIds->diff($ownIds), $dryRun);
+        // Une fiche que seul HubSpot connaissait : ses collègues en sont détachés aussi. L'effacement est
+        // déjà validé : un échec ici ne doit pas taire la fiche de domaine ci-dessous, que la relance ne
+        // retrouverait plus (ses tests sont partis) ; la relance, elle, retrouve cette fiche par HubSpot
+        $detachFailed = false;
+        try {
+            $detached += $this->detachColleagues($hubspotIds->diff($ownIds), $dryRun);
+        } catch (QueryException $e) {
+            $detachFailed = true;
+            Log::error('[gdpr:erase] Détachement des collègues en échec', ['sqlstate' => $e->getCode()]);
+            $this->error('Effacement validé, mais le détachement des tests de collègues de la fiche trouvée par'
+                .' HubSpot a échoué (SQLSTATE '.$e->getCode().') : relancer la commande (sans risque).');
+        }
         if ($hubspotIds->isNotEmpty()) {
             $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')." : {$detached}");
         }
@@ -149,10 +163,11 @@ class GdprEraseCommand extends Command
         }
         $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam).');
 
-        \Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
-            'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached]);
+        Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
+            'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached,
+            'detach_failed' => $detachFailed]);
 
-        return self::SUCCESS;
+        return $detachFailed ? self::FAILURE : self::SUCCESS;
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Models\VerificationRateLimit;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\HubSpotLeadService;
 use App\Services\SpamAlertService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -179,6 +180,31 @@ class GdprEraseTest extends TestCase
         $this->assertStringContainsString('SQLSTATE', Artisan::output());
         $this->assertStringNotContainsString('alice@acme.com', Artisan::output());
         $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
+    }
+
+    public function test_a_database_failure_after_the_erasure_still_lists_the_domain_contact(): void
+    {
+        // Le second détachement suit la validation de l'effacement : son échec ne doit ni passer pour une
+        // annulation, ni taire la fiche de domaine, que la relance ne retrouverait plus (revue de e723177)
+        foreach (['MS-ERDOM8' => ['alice@acme.com', '97777'], 'MS-ERDOM9' => ['bob@acme.com', '95555']] as $id => [$email, $contact]) {
+            Test::create(['unique_id' => $id, 'visitor_email' => $email, 'visitor_ip' => '203.0.113.1',
+                'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+            Test::where('unique_id', $id)->update(['hubspot_domain_contact_id' => $contact]);
+        }
+        $this->partialMock(HubSpotLeadService::class, fn ($mock) => $mock->shouldReceive('contactIdFor')->andReturn('95555'));
+        DB::connection()->beforeExecuting(function (string $sql, array $bindings) {
+            if (str_starts_with($sql, 'update "tests"') && in_array('95555', $bindings, true)) {
+                throw new QueryException('pgsql', $sql, $bindings, new \PDOException('serialization failure'));
+            }
+        });
+
+        $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+
+        $output = Artisan::output();
+        $this->assertSame(0, Test::where('visitor_email', 'alice@acme.com')->count());
+        $this->assertStringContainsString('Fiche HubSpot d\'un autre testeur du domaine', $output);
+        $this->assertStringContainsString('Effacement validé', $output);
+        $this->assertStringNotContainsString('alice@acme.com', $output);
     }
 
     public function test_a_dry_run_detaches_no_colleague(): void

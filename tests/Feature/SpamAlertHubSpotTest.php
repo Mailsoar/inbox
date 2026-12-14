@@ -289,6 +289,46 @@ class SpamAlertHubSpotTest extends TestCase
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'slack.com'));
     }
 
+    public function test_a_last_attempt_held_back_by_an_erasure_posts_nothing(): void
+    {
+        // gdpr:erase tient le verrou pendant sa recherche HubSpot, les tests déjà effacés : le dernier essai
+        // ne doit pas demander dans Slack de ressaisir à la main la personne effacée (revue de e723177)
+        $real = app(ComplianceScoreService::class);
+        $this->partialMock(ComplianceScoreService::class, fn ($mock) => $mock->shouldReceive('analyze')
+            ->andReturnUsing(function (Test $test) use ($real) {
+                $analysis = $real->analyze($test);
+                Test::whereKey($test->id)->delete();
+
+                return $analysis;
+            }));
+        $alice = $this->scenario(['spam'], 'MS-HSERA2', 'brand.example', 'alice@acme.com');
+        $lock = SpamAlertService::hubspotLock(SpamAlertService::hubspotLockScope('alice@acme.com'));
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->assertSame('erased', app(SpamAlertService::class)->handle($alice, lastAttempt: true));
+            Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'slack.com'));
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function test_an_alert_whose_test_was_erased_before_its_claim_says_so(): void
+    {
+        // Effacé entre le calcul du taux et la réservation : « erased », pas « already_sent » (revue de e723177)
+        $alice = $this->scenario(['spam'], 'MS-HSERA3', 'brand.example', 'alice@acme.com');
+        $erased = false;
+        DB::connection()->beforeExecuting(function (string $sql) use ($alice, &$erased) {
+            if (! $erased && str_starts_with($sql, 'update "tests" set "spam_alert_sent_at"')) {
+                $erased = true;
+                Test::whereKey($alice->id)->delete();
+            }
+        });
+
+        $this->assertSame('erased', app(SpamAlertService::class)->handle($alice));
+        $this->assertTrue($erased);
+    }
+
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void
     {
         $this->alert('alice@acme.com');

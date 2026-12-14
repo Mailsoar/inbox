@@ -61,7 +61,10 @@ Après un changement de code servi :
   et se relance seul toutes les heures (`--max-runtime=3600`) ; pour ne pas attendre, le redémarrer
   après un changement qu'il charge. Préférer un `kill -TERM` du seul processus du démon,
   `kill -TERM "$(pgrep -fx 'php8.5 artisan emails:watch')"` (jamais `pkill -f emails:watch`, qui
-  toucherait aussi le shell qui le lance et toute commande voisine contenant ce texte) : il finit le relevé en cours, relève et drainage compris
+  toucherait aussi le shell qui le lance et toute commande voisine contenant ce texte ; si `kill`
+  répond « arguments must be process or job IDs », aucun ou plusieurs démons : les lister par
+  `pgrep -fax 'php8.5 artisan emails:watch'`, en recopiant la ligne `command=` de
+  `/etc/supervisor/conf.d/daemon-1274993.conf` après un changement de PHP) : il finit le relevé en cours, relève et drainage compris
   (jusqu'à 5 min), sort proprement, et Supervisor le relance aussitôt. Un
   redémarrage Supervisor (API Forge `POST /servers/972169/background-processes/1274993/actions`, ou
   l'interface Forge, si c'est bien un `supervisorctl restart` : non vérifié) arrête tout le groupe
