@@ -27,15 +27,17 @@
   texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
   sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
   propre appel : un test à part sur le même état, ou, dans le même test, un PREMIER appel en
-  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes ; les doubles
-  voient aussi ses appels — le `--dry-run` de `gdpr:erase` interroge HubSpot — : aucune assertion
-  qu'un appel du `--dry-run` peut satisfaire ou faire échouer, compte, séquence,
-  `shouldHaveReceived` ou `Http::assertSent`/`assertNotSent` sur une requête qu'il envoie aussi) —
-  un second appel ordinaire relance la commande sur ce que le premier a laissé. Chaque appel chaîné
+  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes) — un second
+  appel ordinaire relance la commande sur ce que le premier a laissé. Les doubles (mock, spy,
+  `Http`) voient aussi ce que le `--dry-run` leur demande (celui de `gdpr:erase` interroge
+  HubSpot) : aucune assertion de double qu'il peut satisfaire ou faire échouer (compte, ordre,
+  `shouldHaveReceived`, `Http::assertSent`/`assertNotSent` sur une requête qu'il envoie aussi), ni
+  réponse en file (`andReturn(a, b)`, `Http::sequence()`), dont il consomme une. Chaque appel chaîné
   jusqu'au bout, sans variable : un `PendingCommand` ne tourne qu'à sa destruction (ou à
-  `->run()`/`->execute()`), mais ses attentes de sortie sont rangées dans le test dès qu'on les
-  déclare ; chaque appel qui tourne prend toutes celles rangées jusque-là, celles des appels encore
-  en attente comprises, puis les efface.
+  `->run()`/`->execute()`), mais ses attentes de sortie et de questions sont rangées dans le test
+  dès qu'on les déclare ; chaque appel qui tourne prend toutes celles rangées jusque-là, celles des
+  appels encore en attente comprises, puis les efface (le code de retour attendu, lui, reste sur son
+  appel).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).
