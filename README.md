@@ -178,11 +178,13 @@ php artisan emails:watch
 # Supprimer les tests expirés et purger les données personnelles expirées
 php artisan tests:clean [--dry-run] [--force]
 
-# Effacer toutes les données d'une adresse (droit à l'effacement) ; donne le lien HubSpot à effacer,
-# et liste à part, à ne pas supprimer, la fiche d'un collègue du domaine (docs/HUBSPOT.md) ; prend le
-# verrou HubSpot des alertes de l'adresse ou de son domaine (échoue sans rien effacer si une alerte
-# l'occupe : relancer) ; termine par l'étape Slack : identifiants MS-… des tests et adresse masquée
-# à chercher dans le canal des alertes, une alerte en cours pouvant arriver jusqu'à 10 s après
+# Effacer les données d'une adresse en base (droit à l'effacement) ; donne le lien HubSpot à
+# effacer, et liste à part, à ne pas supprimer, la fiche d'un collègue du domaine
+# (docs/HUBSPOT.md) ; prend le verrou HubSpot des alertes de l'adresse ou de son domaine (échoue
+# sans rien effacer si une alerte l'occupe : relancer) ; termine par l'étape Slack : identifiants
+# MS-… des tests et adresse masquée à chercher dans le canal des alertes, une alerte en cours
+# pouvant arriver jusqu'à 10 s après ; les alertes qu'elle ne permet pas d'attribuer restent dans
+# Slack (décision du 2026-12-14)
 php artisan gdpr:erase personne@example.com [--dry-run]
 
 # Archiver les métriques

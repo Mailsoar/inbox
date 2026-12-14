@@ -33,11 +33,11 @@
   (celui de `gdpr:erase` interroge HubSpot) : aucune assertion de double qu'il peut satisfaire ou
   faire échouer (compte, ordre, `shouldHaveReceived`, `Http::assertSent`/`assertNotSent` sur une
   requête qu'il envoie aussi), ni réponse en file (`andReturn(a, b)`, `Http::sequence()`), dont il
-  consomme une par appel ou requête. Chaque appel chaîné jusqu'au bout, sans variable : un
-  `PendingCommand` ne tourne qu'à sa destruction (ou à `->run()`/`->execute()`), mais ses attentes
-  de sortie et de questions sont rangées dans le test dès qu'on les déclare ; chaque appel qui
-  tourne prend toutes celles rangées jusque-là, celles des appels encore en attente comprises, puis
-  les efface (le code de retour attendu, lui, reste sur son appel).
+  consomme une par appel du double ou par requête. Chaque appel chaîné jusqu'au bout, sans
+  variable : un `PendingCommand` ne tourne qu'à sa destruction (ou à `->run()`/`->execute()`), mais
+  ses attentes de sortie et de questions sont rangées dans le test dès qu'on les déclare ; chaque
+  appel qui tourne prend toutes celles rangées jusque-là, celles des appels encore en attente
+  comprises, puis les efface (le code de retour attendu, lui, reste sur son appel).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).
