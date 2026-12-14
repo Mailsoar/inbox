@@ -21,11 +21,11 @@ class SendSpamAlertJob implements ShouldQueue
 
     public int $tries = 3;
 
-    // Verrou HubSpot du domaine ou de l'adresse (attente de 3 s), jusqu'à six appels HubSpot de 10 s (404 sur
-    // la fiche du domaine puis 409 à la création) et Slack (SpamAlertService::SLACK_TIMEOUT_SECONDS, 10 s) : 73 s au pire. Fixé à l'envoi dans la
-    // file : le démon emails:watch, qui envoie ce job pour les tests qu'il passe en timeout ou termine, est
-    // à redémarrer si cette valeur change, sinon il garde l'ancienne jusqu'à son recyclage horaire
-    // (.claude/workflows.md)
+    // Verrou HubSpot du domaine ou de l'adresse (attente de 3 s), jusqu'à six appels HubSpot de 10 s (404
+    // sur la fiche du domaine puis 409 à la création) et Slack (SpamAlertService::SLACK_TIMEOUT_SECONDS,
+    // 10 s) : 73 s au pire. Fixé à l'envoi dans la file : le démon emails:watch, qui envoie ce job pour
+    // les tests qu'il passe en timeout ou termine, est à redémarrer si cette valeur change, sinon il
+    // garde l'ancienne jusqu'à son recyclage horaire (.claude/workflows.md)
     public int $timeout = 90;
 
     public array $backoff = [60, 300];

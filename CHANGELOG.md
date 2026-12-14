@@ -63,11 +63,14 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   d'écrire dans HubSpot, puis juste avant le message Slack ; issue `erased`) : ni fiche HubSpot
   recréée, ni message Slack ; un effacement validé après ce dernier contrôle laisse partir le message,
   jusqu'à 10 s après la fin de la commande, et l'étape Slack à la main de `gdpr:erase` le couvre :
-  elle donne à chercher les identifiants `MS-…` des tests effacés, leurs domaines d'envoi et
-  l'adresse masquée que montrent les alertes (qui retrouve aussi celles des tests déjà purgés, et
-  celles d'autres testeurs de même initiale, départagées par leur bouton HubSpot), et dit de relever
-  l'historique de la fiche HubSpot avant de l'effacer. Un comptage des tests de collègues en échec
-  est affiché « inconnu ». Une erreur
+  elle donne à chercher les identifiants `MS-…` des tests effacés et l'adresse masquée que montrent
+  les alertes (qui retrouve aussi celles des tests déjà purgés, et celles d'autres testeurs de même
+  initiale). N'en sont à effacer que les alertes d'un test listé ou relevé dans l'historique de
+  `mailsoar_test_report_url` de la fiche à effacer (la ligne de la fiche dit de le relever avant de
+  l'effacer), et celles dont le bouton HubSpot mène à cette fiche sans la note « added to the
+  existing contact for » (un collègue rattaché) ; le domaine d'envoi, listé, n'est qu'un indice. La
+  ligne est échappée (domaine d'envoi venu d'une signature DKIM). Un comptage des tests de collègues
+  en échec est affiché « inconnu ». Une erreur
   de base de données n'est rapportée que par son code SQLSTATE, sans l'adresse que porterait son
   message ; après la validation de l'effacement, la fiche de domaine est listée quand même et la
   commande dit de relancer.

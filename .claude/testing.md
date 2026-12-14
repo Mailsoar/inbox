@@ -18,7 +18,12 @@
   vide ; et jamais, T-095 fermé ou non, après un `$this->artisan()` dans le même test. Lire la sortie
   par `$this->artisan(...)->expectsOutputToContain()` / `doesntExpectOutputToContain()`, ou lancer
   dans le même `--filter` un test qui utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui (PHPUnit
-  suit l'ordre du fichier, pas celui du filtre).
+  suit l'ordre du fichier, pas celui du filtre). Ces attentes portent sur une LIGNE affichée, et la
+  première qui la reconnaît la prend seule (Mockery) : dans un même `$this->artisan()`, un
+  `doesntExpectOutputToContain()` ne voit pas un texte affiché sur la ligne d'un
+  `expectsOutputToContain()`, et deux `expectsOutputToContain()` sur la même ligne font échouer le
+  second. Une attente positive par ligne ; une négative dans son propre appel, ou sur une ligne
+  qu'aucune positive ne prend.
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

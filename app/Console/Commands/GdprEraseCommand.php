@@ -17,16 +17,20 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
  * Droit à l'effacement : tout ce que l'application garde pour une adresse (T-032).
  * La fiche HubSpot n'est pas supprimée ici : c'est la base commerciale, partagée avec l'équipe ; la
  * commande donne son lien pour un effacement à la main dans HubSpot. Les alertes Slack déjà postées
  * sont à effacer dans Slack : la commande donne à y chercher les identifiants MS-… des tests et l'adresse
- * masquée qu'elles montrent (qui retrouve aussi les alertes de tests déjà purgés, et celles d'autres
- * testeurs de même initiale : le bouton HubSpot de l'alerte, le test ou le domaine d'envoi les
- * départagent ; l'historique de la fiche HubSpot à effacer liste les tests passés) ; une alerte en cours d'envoi peut
- * arriver jusqu'à SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la commande. Un comptage ou
+ * masquée qu'elles montrent, qui retrouve aussi les alertes de tests déjà purgés et celles d'autres
+ * testeurs de même initiale. Une alerte est à effacer si son test est listé, ou relevé dans l'historique
+ * de mailsoar_test_report_url de la fiche à effacer (ses alertes synchronisées sur sa propre fiche), ou
+ * si son bouton HubSpot mène à cette fiche sans la note « added to the existing contact for », qui
+ * marque un collègue du domaine rattaché à elle ; le domaine d'envoi n'est qu'un indice. Une alerte
+ * en cours d'envoi peut arriver jusqu'à SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la
+ * commande. Un comptage ou
  * détachement des tests de collègues en échec est affiché « inconnu ».
  *
  * Fiche de domaine (tests.hubspot_domain_contact_id, T-067) : celle d'un autre testeur du même
@@ -146,10 +150,11 @@ class GdprEraseCommand extends Command
         }
 
         foreach ($hubspotIds as $contactId) {
-            // Son historique est la seule liste des tests déjà purgés : le lire avant de l'effacer (revue de e8c6f7b)
+            // Seul mailsoar_test_report_url est propre à l'adresse : les autres propriétés de test reçoivent
+            // aussi les alertes des collègues rattachés à la fiche (revues de e8c6f7b et be82838)
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
-                .' — avant de l\'effacer, relever dans l\'historique de mailsoar_test_report_url et'
-                .' mailsoar_test_sending_domain les tests et domaines d\'envoi de ses alertes, à chercher dans Slack.');
+                .' — avant de l\'effacer, relever dans l\'historique de mailsoar_test_report_url les tests de'
+                .' ses alertes synchronisées sur cette fiche, purgés compris, à chercher dans Slack.');
         }
         // Une fiche que seul HubSpot connaissait : ses collègues en sont détachés aussi. L'effacement est
         // déjà validé : un échec ici ne doit pas taire la fiche de domaine ci-dessous, que la relance ne
@@ -181,16 +186,21 @@ class GdprEraseCommand extends Command
                 .' propriété n\'efface pas son historique ; si le domaine d\'envoi désigne la personne, voir docs/HUBSPOT.md.');
         }
         // Les tests purgés par la rétention laissent leurs alertes : l'adresse masquée les retrouve, mais
-        // aussi celles d'autres testeurs de même initiale (revues de c53b7af et e8c6f7b)
-        $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam). Y chercher'
-            .($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
+        // aussi celles d'autres testeurs de même initiale ; un collègue rattaché à la fiche à effacer a le
+        // même bouton HubSpot, et souvent le même domaine d'envoi (revues de c53b7af, e8c6f7b et be82838).
+        // Ligne échappée : le domaine d'envoi peut venir du d= d'une signature DKIM (revue de be82838)
+        $this->line(OutputFormatter::escape('Alertes Slack éventuelles : à effacer dans Slack (canal des'
+            .' alertes spam). Y chercher'.($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
             .' l\'adresse masquée '.SpamAlertService::mask($email).' (casse ignorée), qui retrouve aussi les'
-            .' alertes de tests déjà purgés et celles d\'autres testeurs de même initiale : n\'effacer que celles'
-            .' dont le bouton « HubSpot contact » mène à une fiche à effacer listée ci-dessus, ou dont le test ou'
-            .' le domaine d\'envoi'.($sendingDomains->isEmpty() ? '' : ' ('.$sendingDomains->implode(', ').')')
-            .' est celui de l\'adresse ; sans l\'un ni l\'autre, une alerte ne se départage pas. Une alerte en'
-            .' cours d\'envoi peut arriver jusqu\'à '.SpamAlertService::SLACK_TIMEOUT_SECONDS.' s après cette'
-            .' ligne : chercher de nouveau une minute plus tard.');
+            .' alertes de tests déjà purgés et celles d\'autres testeurs de même initiale. N\'effacer que les'
+            .' alertes dont le test est listé ici ou relevé dans l\'historique d\'une fiche à effacer, et celles'
+            .' dont le bouton « HubSpot contact » mène à une fiche à effacer listée ci-dessus sans la note'
+            .' « added to the existing contact for » (cette note marque un collègue du domaine rattaché à la'
+            .' fiche). Les autres ne se départagent pas sûrement : le domaine d\'envoi'
+            .($sendingDomains->isEmpty() ? '' : ' ('.$sendingDomains->implode(', ').')')
+            .' n\'est qu\'un indice, qui ne sépare que des organisations différentes. Une alerte en cours'
+            .' d\'envoi peut arriver jusqu\'à '.SpamAlertService::SLACK_TIMEOUT_SECONDS.' s après cette ligne :'
+            .' chercher de nouveau une minute plus tard.'));
 
         Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
             'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached,

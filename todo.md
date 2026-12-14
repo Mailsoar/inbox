@@ -337,7 +337,7 @@ saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
     est la nouvelle release.
 - Verifier : manuel : chaque étape porte ici une note datée « fait » (ou la décision contraire de l'utilisateur) ; item fermé quand les dix en ont une
 
-## T-088 [NORMAL][alertes] Alerte perdue quand le worker meurt en plein job
+## T-088 [BLOQUANT][alertes] Alerte perdue quand le worker meurt en plein job ou que la base tombe pendant l'envoi
 
 `SpamAlertService::handle` réserve l'alerte (`spam_alert_sent_at`) avant l'envoi et ne la rend que
 dans son `catch` : un worker tué en plein job (limite du démon, mémoire, redémarrage) laisse la
@@ -348,8 +348,12 @@ restent. Même perte quand la base tombe pendant l'envoi : la remise de la rése
 `catch`, échoue aussi (son exception remplace l'originale), et un `try/catch` autour ne suffit pas
 (la base est toujours injoignable) ; seule une passe qui reprend les réservations sans
 `spam_alert_slack_ts` au-delà d'un délai couvre les deux cas (business-rules-scope-reviewer, revues de
-c53b7af et e8c6f7b).
-- Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), une autre dont la remise a échoué (base en panne), et la reprise envoie les deux alertes
+c53b7af et e8c6f7b). Réserve : `spam_alert_slack_ts` est écrit par une mise à jour à part, après
+`post()` : la base tombée juste après un envoi réussi laisse une alerte postée sans lui, que cette
+passe reposterait (doublon Slack et, sans id HubSpot, double compte, T-097) ; la passe doit la
+distinguer d'une alerte jamais envoyée (marque écrite avant l'envoi, ou recherche dans le canal)
+(revue de be82838). Étiqueté BLOQUANT le 2026-12-14 : perte possible, au sens de la règle 0.
+- Verifier : manuel : un test Feature nommé ici laisse une réservation sans envoi Slack plus vieille que la durée du job (`SendSpamAlertJob::$timeout`), une autre dont la remise a échoué (base en panne), une alerte postée dont `spam_alert_slack_ts` n'a pas été écrit, et la reprise envoie les deux premières sans reposter la troisième
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -455,7 +459,7 @@ choix de l'utilisateur :
 - en plus : `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing`.
 
 Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
-- Verifier : `S=/home/forge/inbox-dev.myaeda.com; { [ "$(stat -c %a $S | cut -c3)" = 0 ] || { find $S/.env $S/storage/logs $S/storage/framework/sessions $S/storage/framework/cache -maxdepth 0 -perm /o=rx 2>&1; find $S -maxdepth 1 -name '.env?*' -perm /o=r 2>&1; find $S/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r 2>&1; }; find /home/forge/.forge /home/forge/.claude -maxdepth 0 -perm /o=rx 2>&1; getent group forge | awk -F: '$4 != ""'; awk -F: '$4==1000 && $1!="forge"' /etc/passwd; } | wc -l` (plus de 0 = ouvert ; 10 le 2026-12-14 ; un chemin absent compte comme ouvert, un membre du groupe `forge`, primaire ou non, aussi ; les ACL nommées n'y sont pas vues : `getfacl -cp` de ces chemins et du répertoire du site ne doit montrer aucune entrée `user:` ou `group:` nommée)
+- Verifier : `S=/home/forge/inbox-dev.myaeda.com; { [ "$(stat -c '%a %G' $S | awk '{print $1 % 10, $2}')" = '0 forge' ] || { find $S/.env $S/storage/logs $S/storage/framework/sessions $S/storage/framework/cache -maxdepth 0 -perm /o=rx 2>&1; find $S -maxdepth 1 -name '.env?*' -perm /o=r 2>&1; find $S/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r 2>&1; }; find /home/forge/.forge /home/forge/.claude -maxdepth 0 -perm /o=rx 2>&1; getent group forge | awk -F: '$4 != ""'; awk -F: -v g="$(getent group forge | cut -d: -f3)" '$4==g && $1!="forge"' /etc/passwd; } | wc -l` (plus de 0 = ouvert ; 10 le 2026-12-14 ; un chemin absent compte comme ouvert, un membre du groupe `forge`, primaire ou non, aussi ; le répertoire du site ne compte comme fermé que s'il est du groupe `forge`, sans droit pour les autres ; les ACL nommées n'y sont pas vues : `getfacl -cp` de ces chemins et du répertoire du site ne doit montrer aucune entrée `user:` ou `group:` nommée)
 
 ## T-095 [NORMAL][tests] `Artisan::output()` vide dans le premier test d'un processus
 
@@ -483,12 +487,12 @@ vérifiée. Pistes, par l'utilisateur :
   attention, le `git push` de ce checkout passe aujourd'hui par cette URL ;
 - `chmod 750 /home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans
   remplacer la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ;
-- un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf` ou un fichier
-  d'identifiants lisible par d'autres.
-- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -v 'ssh://git@' | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` compte comme ouverte, une release sans remote non)
+- un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
+  `credential.helper` en ligne (`!f() { … }`) ou un fichier d'identifiants lisible par d'autres.
+- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper !'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` compte comme ouverte, une release sans remote non)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
-## T-097 [NORMAL][metier] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
+## T-097 [BLOQUANT][crm] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
 
 Quand la synchro HubSpot réussit mais que l'écriture de l'id sur le test échoue (erreur de base,
 `SpamAlertService::syncHubSpot`), la fiche est annoncée et l'échec journalisé (c53b7af). Restent :

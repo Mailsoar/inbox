@@ -184,8 +184,9 @@ class SpamAlertService
      * pour une saisie manuelle, sans nouvel essai (HubSpot a pu appliquer une écriture dont la réponse
      * s'est perdue : un essai de plus compterait deux fois l'alerte dans mailsoar_test_alert_count).
      * La fiche écrite mais son lien local en échec : la fiche est annoncée (une saisie manuelle la
-     * doublerait), l'échec journalisé ; sans id enregistré, un nouvel essai du job (Slack en échec)
-     * resynchronise et compte l'alerte une seconde fois (double panne, T-097).
+     * doublerait), l'échec journalisé. Dans ces deux cas, aucun id n'est enregistré : si l'envoi Slack
+     * échoue ensuite avant le dernier essai, le nouvel essai du job resynchronise et compte l'alerte une
+     * seconde fois (double panne, T-097).
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),

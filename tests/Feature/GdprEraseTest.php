@@ -252,15 +252,40 @@ class GdprEraseTest extends TestCase
 
     public function test_the_slack_step_names_the_sending_domains_to_tell_alerts_apart(): void
     {
-        // a***@acme.com est aussi l'adresse masquée d'adam@acme.com : le domaine d'envoi des tests et la
-        // fiche HubSpot départagent leurs alertes (revue de e8c6f7b)
+        // a***@acme.com est aussi l'adresse masquée d'adam@acme.com : le domaine d'envoi n'est qu'un indice
+        // entre organisations différentes, l'historique de la fiche liste les tests de l'adresse (revue de e8c6f7b)
         $this->seedFor('alice@acme.com', '7781');
         Test::where('unique_id', 'MS-ER7781')->update(['sending_domain' => 'brand.example']);
 
+        // Une attente par ligne affichée : deux attentes sur la même ligne, une seule serait cochée
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
             ->expectsOutputToContain('brand.example')
             ->expectsOutputToContain('mailsoar_test_report_url')
-            ->doesntExpectOutputToContain('seule trace')
+            ->assertSuccessful();
+    }
+
+    public function test_alerts_of_colleagues_added_to_the_contact_to_erase_are_kept(): void
+    {
+        // adam@acme.com, rattaché à la fiche d'alice, a la même adresse masquée, le même bouton HubSpot et
+        // souvent le même domaine d'envoi : seule la note de son alerte le distingue, et l'historique de
+        // mailsoar_test_sending_domain mêle ses domaines à ceux d'alice (revue de be82838)
+        $this->seedFor('alice@acme.com', '7782');
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->expectsOutputToContain('added to the existing contact for')
+            ->doesntExpectOutputToContain('mailsoar_test_sending_domain')
+            ->assertSuccessful();
+    }
+
+    public function test_a_sending_domain_with_console_tags_does_not_break_the_slack_step(): void
+    {
+        // Le domaine d'envoi peut venir du d= d'une signature DKIM, que l'expéditeur choisit ; affiché sans
+        // échappement, « <fg=zz> » lèverait une exception après l'effacement validé (revue de be82838)
+        $this->seedFor('alice@acme.com', '7783');
+        Test::where('unique_id', 'MS-ER7783')->update(['sending_domain' => '<fg=zz>.example']);
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->expectsOutputToContain('<fg=zz>.example')
             ->assertSuccessful();
     }
 
