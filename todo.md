@@ -353,9 +353,11 @@ recherche dans le canal le fait ; sans elle, l'utilisateur choisit « au plus un
 mais répond après le délai fait rendre la réservation par le `catch`, et le nouvel essai reposte.
 (mailbox-integration-reviewer et business-rules-scope-reviewer, revues de 56684a5 à 98d2af7.)
 
-Sous-cas à couvrir, chacun par un test (une conception sans marque cherche dans le canal pour
-toute ligne de 2 et 3) :
-1a. réservation plus jeune que `SendSpamAlertJob::$timeout`, sans marque : pas touchée ;
+Sous-cas à couvrir, chacun par un test (une conception sans marque cherche dans le canal pour toute
+ligne de 2 et 3) :
+1a. réservation plus jeune que `SendSpamAlertJob::$timeout` plus
+    `SpamAlertService::SLACK_TIMEOUT_SECONDS` (PHP ne traite l'alarme du job qu'au retour de l'appel
+    HTTP en cours), sans marque : pas touchée ;
 1b. la même, marquée : pas touchée (un worker peut être dans `post()`) ;
 2. réservation postérieure au déploiement de la reprise, plus vieille, sans marque ni ts :
    renvoyée ;
@@ -372,14 +374,18 @@ toute ligne de 2 et 3) :
 5. réservation sans ts antérieure au déploiement de la reprise : jamais renvoyée à l'aveugle
    (recherche, ou liste soumise à l'utilisateur), avec un âge plafond ;
 6. réservation avec `spam_alert_slack_ts` : jamais renvoyée ;
-7. réservation rendue par le `catch` au dernier essai (Slack en panne ou lent environ 6 minutes,
-   `$tries` 3, `$backoff` 60/300) : plus aucun job, `TestObserver` ne relance qu'à un changement de
-   statut, et une reprise des réservations ne voit pas cette ligne : alerte perdue, ou postée sans
-   trace si Slack était lent ;
+7. réservation rendue par le `catch` au dernier essai (Slack en panne ou lent environ 6 minutes avec
+   le démon, 10 à 15 sur le seul planificateur ; `$tries` 3, `$backoff` 60/300) : aujourd'hui plus
+   aucun job (`TestObserver` ne relance qu'à un changement de statut), alerte perdue, ou postée sans
+   trace si Slack était lent (sans marque ; avec celle du cas 4, la ligne reste marquée sans
+   réservation ni ts). Issue exigée : la reprise voit cette ligne (marque gardée, ou réservation non
+   rendue au dernier essai) et renvoie l'alerte absente du canal ou du fil ; ou perte acceptée par
+   l'utilisateur, notée et datée ici ;
 8. réservation prise par `alerts:spam` sans `--force` (`SendSpamAlertCommand`, hors job : pas de
-   `$timeout`, seules les limites HTTP bornent l'envoi) : une interruption pendant `post()`
-   laisse la ligne de 3.
-- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 8) est couvert par son propre test Feature, nommé ici ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
+   `$timeout`, seules les limites HTTP bornent l'envoi) : une interruption pendant `post()` laisse
+   la ligne de 3 ; un échec de Slack rend la réservation et la commande échoue, sans job derrière :
+   même issue exigée qu'en 7.
+- Verifier : manuel : chaque sous-cas numéroté de la liste ci-dessus (1a à 8) est couvert par son propre test Feature, nommé ici (sans marque, 1b et 3a à 3c sont sans objet et 2 se couvre par deux tests, alerte trouvée et absente) ; une issue de 7 ou 8 qui n'est qu'une perte constatée ne ferme pas l'item sans l'accord daté de l'utilisateur ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -547,48 +553,6 @@ domaine d'envoi ; l'adresse masquée contient `*`, joker de la recherche Slack. 
 trouve-t-elle, réponses de fil comprises ? (gdpr-compliance-reviewer et business-rules-scope-reviewer,
 revues de c53b7af et e8c6f7b). Sinon : mettre les deux dans le `text`.
 - Verifier : manuel : chercher dans le canal une alerte mère et une réponse de fil, chacune par son `MS-…` et par son `a***@domaine` ; les quatre trouvées = fermé (note datée ici), sinon corriger le `text`
-
-## T-100 [BLOQUANT][rgpd] gdpr:erase : alertes Slack de l'adresse que la consigne ne peut pas attribuer
-
-L'étape Slack de `gdpr:erase` ne fait effacer que les alertes d'un test listé ou relevé dans
-l'historique de `mailsoar_test_report_url`, et celles dont le bouton HubSpot mène à une fiche à
-effacer sans la note `SpamAlertService::DOMAIN_CONTACT_NOTE`. Restent dans Slack, sans règle, des
-alertes de tests déjà purgés de l'adresse : rattachées à la fiche d'un collègue (elles portent la
-note), dont la synchro a échoué, forcées ou envoyées sans HubSpot configuré (ni bouton ni
-historique), et celles dont la propre fiche a été supprimée, fusionnée ou a changé d'adresse dans
-HubSpot avant l'effacement (aucune fiche listée, aucun historique). Elles gardent l'adresse masquée,
-le domaine d'envoi, le taux, le score, la langue et le consentement marketing (Yes/No), alors que
-`gdpr:erase` a effacé la ligne de `marketing_consents` (BLOQUANT au sens de la règle 0 : donnée
-gardée après une demande d'effacement). Trois voies, à choisir par l'utilisateur :
-- les garder : la personne garde ces données dans Slack ;
-- les effacer dans le doute : on retire aussi des alertes d'autres testeurs de même initiale et de
-  même domaine d'adresse (des collègues, ou n'importe qui pour un webmail) ; celles qui portent la
-  note ont leurs chiffres dans l'historique d'une fiche HubSpot, les autres (synchro en échec,
-  forcées, sans HubSpot) n'ont aucune copie et disparaissent ;
-- les faire expirer avec leur test : `tests:clean` ne touche pas à Slack aujourd'hui. Trois
-  variantes. Une rétention du canal alignée sur `test_retention_days` les atteint toutes, existantes
-  comprises, mais le canal est celui du suivi des leads (`#internal-leads-inbox`,
-  `config/services.php`) : elle efface aussi les réponses de l'équipe dans les fils et tout autre
-  message plus vieux (7 jours par défaut ; 90 relevés en production le 2026-12-10, dans la config en
-  cache, à revérifier). Un canal à elles n'épargnerait que les autres messages du canal des leads,
-  pas les réponses de l'équipe dans les fils des alertes (un fil vit dans le canal de son parent),
-  et les alertes déjà postées resteraient dans le canal des leads (à balayer, ou à garder). Un
-  balayage par âge des seuls messages du bot (`conversations.history`, puis `conversations.replies`
-  pour les fils, puis `chat.delete`) atteint aussi les alertes existantes et forcées sans toucher
-  aux messages humains, s'il a la portée `channels:history` (ou `groups:history`), non vérifiée sur
-  le jeton. Supprimer l'alerte de chaque test purgé demande une nouvelle colonne :
-  `spam_alert_slack_ts` garde l'horodatage du message d'origine pour une suite de fil (l'utiliser
-  effacerait l'alerte d'un autre test) et rien pour une alerte forcée ; les alertes déjà dans le
-  canal resteraient. Pour toutes : supprimer une alerte parente ne coupe pas le fil, `openThreadFor`
-  rend son ts tant qu'une suite de moins de `thread_days` le porte (un domaine alerté au moins une
-  fois tous les `thread_days`, 7 jours par défaut, garde la même racine indéfiniment) ; les alertes
-  suivantes du domaine iraient sous un message supprimé, ou seraient perdues si Slack refuse ce
-  `thread_ts`, sauf si `openThreadFor` ignore une racine plus vieille que la rétention ; ce seuil ne
-  couvre ni une racine effacée à la main par la consigne de `gdpr:erase`, plus jeune, ni, après un
-  déplacement vers un canal à elles, une racine restée dans l'ancien canal (gdpr-compliance-reviewer
-  et business-rules-scope-reviewer, revues de a896e9c à 98d2af7 ; non vérifié : la rétention de
-  l'espace Slack, la fréquence des fusions de fiches, ce que Slack fait d'un `thread_ts` supprimé).
-- Verifier : manuel : la décision de l'utilisateur est notée ici, datée ; la consigne de `GdprEraseCommand` (« Les autres ne se départagent pas sûrement ») dit ce qu'il faut faire de ces alertes ; `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la doc écrite
 
 ## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte
 

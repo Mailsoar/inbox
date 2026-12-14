@@ -193,8 +193,9 @@ class GdprEraseCommand extends Command
         // Les tests purgés par la rétention laissent leurs alertes : l'adresse masquée les
         // retrouve, mais aussi celles d'autres testeurs de même initiale ; un collègue rattaché à
         // la fiche à effacer a le même bouton HubSpot, et souvent le même domaine d'envoi (revues
-        // de c53b7af, e8c6f7b et be82838). Ligne échappée : le domaine d'envoi peut venir du d=
-        // d'une signature DKIM (revue de be82838)
+        // de c53b7af, e8c6f7b et be82838). Celles qu'on ne peut pas attribuer restent dans Slack :
+        // décision de l'utilisateur du 2026-12-14. Ligne échappée : le domaine d'envoi peut
+        // venir du d= d'une signature DKIM (revue de be82838)
         $this->line(OutputFormatter::escape('Alertes Slack éventuelles : à effacer dans Slack (canal des'
             .' alertes spam). Y chercher'.($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
             .' l\'adresse masquée '.SpamAlertService::mask($email).' (casse ignorée), qui retrouve aussi les'
@@ -202,7 +203,8 @@ class GdprEraseCommand extends Command
             .' alertes dont le test est listé ici ou relevé dans l\'historique d\'une fiche à effacer, et celles'
             .' dont le bouton « HubSpot contact » mène à une fiche à effacer listée ci-dessus sans la note'
             .' « '.SpamAlertService::DOMAIN_CONTACT_NOTE.' » (cette note marque un collègue du domaine rattaché'
-            .' à la fiche). Les autres ne se départagent pas sûrement : le domaine d\'envoi'
+            .' à la fiche). Les autres ne se départagent pas sûrement et restent dans Slack'
+            .' (décision du 2026-12-14) : le domaine d\'envoi'
             .($sendingDomains->isEmpty() ? '' : ' ('.$sendingDomains->implode(', ').')')
             .' n\'est qu\'un indice, qui ne sépare que des organisations différentes. Une alerte en cours'
             .' d\'envoi peut arriver jusqu\'à '.SpamAlertService::SLACK_TIMEOUT_SECONDS.' s après cette ligne :'

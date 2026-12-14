@@ -87,10 +87,12 @@ initiale. Ne sont à effacer que :
 Les autres ne se départagent pas sûrement : le domaine d'envoi (la commande liste ceux des tests
 encore présents, sans caractères de contrôle ni de mise en forme) n'est qu'un indice, qui ne sépare
 que des organisations différentes ; l'historique de `mailsoar_test_sending_domain` mêle ceux des
-collègues rattachés. Ce qu'il faut faire de ces alertes (les garder, les effacer dans le doute, ou
-les faire expirer avec leur test) reste à décider (T-100). La commande dit aussi de chercher de
-nouveau une minute plus tard. Sa ligne Slack est échappée : un domaine d'envoi venu du `d=` d'une
-signature DKIM peut contenir `<`.
+collègues rattachés. Elles restent dans Slack (décision de l'utilisateur du 2026-12-14) : elles
+gardent l'adresse masquée, le domaine d'envoi, le taux, le score, la langue et le consentement
+(Yes/No) de la personne effacée ; les effacer dans le doute retirerait celles d'autres testeurs de
+même initiale et de même domaine d'adresse, dont certaines n'ont aucune copie dans HubSpot. La
+commande dit aussi de chercher de nouveau une minute plus tard. Sa ligne Slack est échappée : un
+domaine d'envoi venu du `d=` d'une signature DKIM peut contenir `<`.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse

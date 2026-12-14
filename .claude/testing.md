@@ -15,29 +15,29 @@
 - **Tests d'abord** : un test qui reproduit le défaut, rouge sur l'ancien code, puis le correctif.
   Tant que T-095 est ouvert, un test qui lit `Artisan::output()` ne prouve rien s'il est le premier
   test `RefreshDatabase` de son processus (lancé seul par `--filter`, par exemple) : la sortie y est
-  vide ; et jamais, T-095 fermé ou non, après un `$this->artisan()` dans le même test. Lire la sortie
-  par `$this->artisan(...)->expectsOutputToContain()` / `doesntExpectOutputToContain()`, ou lancer
-  dans le même `--filter` un test qui utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui (PHPUnit
-  suit l'ordre du fichier, pas celui du filtre). Ces attentes portent sur un MESSAGE (un appel à
-  `line()`, `info()`, `writeln()`…, plusieurs lignes s'il contient `\n`), et la première attente qui
-  le reconnaît le prend seule (`PendingCommand` en fait des attentes Mockery sur `doWrite`, positives
-  d'abord) ; une positive prend TOUS les messages qui contiennent son texte, pendant tout l'appel.
-  Donc, dans un même `$this->artisan()` : une `doesntExpectOutputToContain()` n'est vue que sur un
-  message qu'aucune positive ne reconnaît, et deux `expectsOutputToContain()` qui ne trouvent leur
-  texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
-  sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
-  propre appel : un test à part sur le même état, ou, dans le même test, un PREMIER appel en
-  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes) — un second
-  appel ordinaire relance la commande sur ce que le premier a laissé. Les doubles (mock, spy,
-  `Http`) voient aussi ce que le `--dry-run` leur demande (celui de `gdpr:erase` interroge
-  HubSpot) : aucune assertion de double qu'il peut satisfaire ou faire échouer (compte, ordre,
-  `shouldHaveReceived`, `Http::assertSent`/`assertNotSent` sur une requête qu'il envoie aussi), ni
-  réponse en file (`andReturn(a, b)`, `Http::sequence()`), dont il consomme une. Chaque appel chaîné
-  jusqu'au bout, sans variable : un `PendingCommand` ne tourne qu'à sa destruction (ou à
-  `->run()`/`->execute()`), mais ses attentes de sortie et de questions sont rangées dans le test
-  dès qu'on les déclare ; chaque appel qui tourne prend toutes celles rangées jusque-là, celles des
-  appels encore en attente comprises, puis les efface (le code de retour attendu, lui, reste sur son
-  appel).
+  vide ; et jamais, T-095 fermé ou non, après un `$this->artisan()` dans le même test. Lire la
+  sortie par `$this->artisan(...)->expectsOutputToContain()` / `doesntExpectOutputToContain()`, ou
+  lancer dans le même `--filter` un test qui utilise `RefreshDatabase` et est DÉCLARÉ AVANT lui
+  (PHPUnit suit l'ordre du fichier, pas celui du filtre). Ces attentes portent sur un MESSAGE (une
+  écriture par `line()`, `info()`, `writeln()`…, plusieurs lignes s'il contient `\n`), et la
+  première attente qui le reconnaît le prend seule (`PendingCommand` en fait des attentes Mockery
+  sur `doWrite`, positives d'abord) ; une positive prend TOUS les messages qui contiennent son
+  texte, pendant toute la commande. Donc, dans un même `$this->artisan()` : une
+  `doesntExpectOutputToContain()` n'est vue que sur un message qu'aucune positive ne reconnaît, et
+  deux `expectsOutputToContain()` qui ne trouvent leur texte que dans le même message font échouer
+  la seconde. Des positives à texte distinctif, chacune sur son propre message ; une négative sur un
+  message qu'aucune positive ne prend, ou dans son propre appel : un test à part sur le même état,
+  ou, dans le même test, un PREMIER appel en `--dry-run` (si la commande en a un, pour un message
+  identique dans les deux modes) — un second appel ordinaire relance la commande sur ce que le
+  premier a laissé. Les doubles (mock, spy, `Http`) voient aussi ce que le `--dry-run` leur demande
+  (celui de `gdpr:erase` interroge HubSpot) : aucune assertion de double qu'il peut satisfaire ou
+  faire échouer (compte, ordre, `shouldHaveReceived`, `Http::assertSent`/`assertNotSent` sur une
+  requête qu'il envoie aussi), ni réponse en file (`andReturn(a, b)`, `Http::sequence()`), dont il
+  consomme une par appel ou requête. Chaque appel chaîné jusqu'au bout, sans variable : un
+  `PendingCommand` ne tourne qu'à sa destruction (ou à `->run()`/`->execute()`), mais ses attentes
+  de sortie et de questions sont rangées dans le test dès qu'on les déclare ; chaque appel qui
+  tourne prend toutes celles rangées jusque-là, celles des appels encore en attente comprises, puis
+  les efface (le code de retour attendu, lui, reste sur son appel).
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

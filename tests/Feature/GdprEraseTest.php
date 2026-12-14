@@ -264,6 +264,17 @@ class GdprEraseTest extends TestCase
             ->assertSuccessful();
     }
 
+    public function test_the_slack_step_says_unattributable_alerts_stay_in_slack(): void
+    {
+        // Décision de l'utilisateur du 2026-12-14 (T-100) : les alertes que la consigne ne peut pas
+        // attribuer restent dans Slack, la consigne le dit au lieu de laisser la question ouverte
+        $this->seedFor('alice@acme.com', '7787');
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->expectsOutputToContain('restent dans Slack')
+            ->assertSuccessful();
+    }
+
     public function test_alerts_of_colleagues_added_to_the_contact_to_erase_are_kept(): void
     {
         // adam@acme.com, rattaché à la fiche d'alice, a la même adresse masquée, le même bouton HubSpot et
