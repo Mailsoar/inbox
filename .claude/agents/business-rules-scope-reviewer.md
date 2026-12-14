@@ -289,9 +289,10 @@ must end up as a `T-NNN` (the contract's status rules), so phrase it so it can b
   `recordTest` (after success), per normalized email, per IP and per business domain (T-067), rows
   typed `test_email`/`test_ip`/`test_domain`, window to end of day, limits
   `rate_limit_per_email|ip|domain` = 50/100/20 in `config/mailsoar.php` (dev and production `.env`:
-  email/IP 10/20, T-073; domain: config default 20, `RATE_LIMIT_PER_DOMAIN` not set yet; the
-  50/100 fallbacks are repeated in `VerificationRateLimit::limitFor`, T-073). Check fails closed on
-  error, and logs it. "My tests" shows the tightest of the three (`testQuotaStatus`).
+  email/IP 10/20, T-073; domain 20: `RATE_LIMIT_PER_DOMAIN=20` in production's shared `.env` since
+  2026-12-14 (T-087), unset on dev (config default 20); the 50/100 fallbacks are repeated in
+  `VerificationRateLimit::limitFor`, T-073). Check fails closed on error, and logs it. "My tests"
+  shows the tightest of the three (`testQuotaStatus`).
 - Business domain (`EmailHelper::businessDomain`): the registrable domain of the address (Public Suffix
   List, two-label fallback without it), raw domain when the domain is itself a public suffix; null —
   no domain quota — for webmails (b2c rows of `email_providers` whatever their

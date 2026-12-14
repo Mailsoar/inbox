@@ -194,14 +194,17 @@ de 0180cb8 : le jeton du trusted device figure aussi dans les valeurs liées, sa
 (l'insertion a échoué) ; le second catch est de business-rules-scope-reviewer, vérifié.
 - Verifier : `sed -n '/function verifyCode/,/^    }/p' app/Http/Controllers/TestController.php | grep -c 'getMessage()'` et `sed -n '/function processFoundEmails/,/^    }/p' app/Jobs/ProcessEmailAddressJob.php | grep -c 'getMessage()'` (1 chacun le 2026-12-14, plus de 0 = ouvert) ; manuel : `app/Exceptions/Handler.php` réduit toute `QueryException` (un test Feature nommé ici le prouve)
 
-## T-081 [NORMAL][crm] Propriétaire HubSpot des nouveaux leads FR : prévenir les commerciaux avant le déploiement
+## T-081 [NORMAL][crm] Propriétaire HubSpot des nouveaux leads FR : prévenir les commerciaux
 
-Depuis 9db698a, `tests.language` suit la langue de la page du test ; avant, tous les tests étaient en
-« en » (303 sur 303 en production, mesuré le 2026-12-14 en lecture seule). `HubSpotLeadService::ownerFor`
-attribue donc une nouvelle fiche née d'une page française au propriétaire FR (`HUBSPOT_LEAD_OWNER_FR`),
-où toutes allaient au propriétaire EN ; une fiche existante garde le sien (attribué seulement s'il est
-vide). Rapporté par business-rules-scope-reviewer le 2026-12-14, vérifié dans le code. Règle écrite
-dans le code, jamais appliquée jusqu'ici : à confirmer par l'utilisateur et à annoncer aux commerciaux.
+Depuis 9db698a, `tests.language` suit la langue de la page du test ; avant, tous les tests étaient
+en « en » (303 sur 303 en production, mesuré le 2026-12-14 en lecture seule).
+`HubSpotLeadService::ownerFor` attribue donc une nouvelle fiche née d'une page française au
+propriétaire FR (`HUBSPOT_LEAD_OWNER_FR`), où toutes allaient au propriétaire EN ; une fiche
+existante garde le sien (attribué seulement s'il est vide). Rapporté par
+business-rules-scope-reviewer le 2026-12-14, vérifié dans le code. Règle en production depuis le
+2026-12-14, 17:56 UTC (push de e230445), sans `HUBSPOT_LEAD_OWNER_FR` dans le `.env` de production
+(relu le même jour) : le propriétaire FR par défaut de `config/services.php` s'applique ;
+commerciaux non prévenus, règle non confirmée par l'utilisateur.
 - Verifier : manuel : commerciaux prévenus (date, personne) et règle confirmée par l'utilisateur
 
 ## T-082 [NORMAL][boites] Antispam jamais rattaché à la création d'une boîte OAuth, ni d'une boîte d'un domaine listé
@@ -295,17 +298,19 @@ aussitôt après l'activation ; 9 après :
    du testeur et le regroupement par domaine ne joue jamais ;
 2. clés reCAPTCHA en production (T-069) ;
 3. poser `RATE_LIMIT_PER_DOMAIN` dans le `.env` partagé AVANT de déployer si la valeur voulue
-   diffère de 20. La production se déploie sans interruption (`current` → `releases/84882638`, lu le
-   2026-12-14) et chaque release a son propre `bootstrap/cache` : le nouveau code ne lit jamais la
-   config mise en cache par l'ancien (qui n'aurait ni `rate_limit_per_domain`, lu 0 sans second
-   défaut, ni `free_email_domains`) ; il lit son propre cache, construit au déploiement depuis ce
-   `.env` (`config.php` écrit 46 s après la création de la release le 2026-12-04), ou sa config en
-   direct. Fait le 2026-12-14, après le déploiement, à la demande de l'utilisateur :
-   `RATE_LIMIT_PER_DOMAIN=20` ajouté au `.env` partagé ; la valeur appliquée était déjà 20 (défaut,
-   mis en cache au déploiement).
-4. migrations `2026_12_04_190000`, `2026_12_14_085000`, `2026_12_14_090000` et
-   `2026_12_14_100000` en production. Fait le 2026-12-14 par le déploiement : les trois du
-   2026-12-14 au lot 25, `2026_12_04_190000` au lot 24 (`migrate:status` de production).
+   diffère de 20. La production se déploie sans interruption (`current` → `releases/84882638` le
+   2026-12-14 avant le déploiement de 17:56 UTC, `releases/85762681` après) et chaque release a son
+   propre `bootstrap/cache` : le nouveau code ne lit jamais la config mise en cache par l'ancien
+   (qui n'aurait ni `rate_limit_per_domain`, lu 0 sans second défaut, ni `free_email_domains`) ; il
+   lit son propre cache, construit au déploiement depuis ce `.env` (`config.php` écrit 46 s après la
+   création de la release le 2026-12-04), ou sa config en direct. Fait le 2026-12-14, après le
+   déploiement, à la demande de l'utilisateur : `RATE_LIMIT_PER_DOMAIN=20` ajouté au `.env`
+   partagé ; la valeur appliquée était déjà 20 (défaut, mis en cache au déploiement).
+4. migrations `2026_12_04_190000`, `2026_12_14_085000`, `2026_12_14_090000` et `2026_12_14_100000`
+   en production. Fait : les trois du 2026-12-14 au lot 25, par le déploiement du 2026-12-14 ;
+   `2026_12_04_190000` au lot 24, par un déploiement antérieur (releases de production créées moins
+   d'une minute après chacun des deux push du 2026-12-04, toutes deux avec cette migration) ;
+   `migrate:status` de production relu le 2026-12-14.
 5. libellés HubSpot, workflows sans réinscription ni personnalisation sur `mailsoar_test_*`
    (`docs/HUBSPOT.md`, « À faire côté HubSpot ») ;
 6. une phrase dans la politique de confidentialité : les résultats du test d'une adresse

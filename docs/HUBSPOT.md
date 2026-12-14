@@ -202,5 +202,6 @@ l'ayant déjà comptée.
   consultée par l'équipe commerciale.
 - **Collecte des formulaires** : le script HubSpot chargé par GTM collecte le formulaire de test
   (`#test-form`) et crée un contact à chaque envoi, hors de ce code. Tant que cette collecte reste
-  active, le regroupement par domaine ne vaut que pour les fiches créées par l'application. L'équipe la
-  coupe dans HubSpot avant le déploiement de T-067.
+  active, le regroupement par domaine ne vaut que pour les fiches créées par l'application. L'équipe
+  devait la couper dans HubSpot avant le déploiement de T-067, qui a eu lieu le 2026-12-14 sans
+  elle : à faire (T-087, étape 1).

@@ -80,7 +80,8 @@ Après un changement de code servi :
 
 Site `/home/forge/inbox.mailsoar.com` sur un autre serveur (hôte `aeda-staging`), `.env` partagé à
 la racine du site, `current` → `releases/<id>`. **Un push sur `main` le déploie** (auto-déploiement
-Forge, constaté le 2026-12-14 : push à 17:55:47 UTC, `releases/85762681` créée à 17:56:36) :
+Forge, constaté le 2026-12-14 : push à 17:55:47 UTC, `releases/85762681` créée à 17:56:36 ; déjà le
+2026-12-04, une release créée moins d'une minute après chacun des deux push du jour) :
 - les migrations en attente tournent au déploiement (lot 25 ce jour-là) : une migration poussée
   touche la base de production dans la minute ;
 - la config est mise en cache dans la nouvelle release (`bootstrap/cache/config.php`, 3 s après sa
