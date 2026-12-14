@@ -49,7 +49,9 @@ class EmailHelper
      * Domaine d'une adresse, en minuscules, sans point final ; '' sans @. Seule extraction du
      * domaine d'une adresse visiteur : blocage, validation du formulaire (MxDetectionService),
      * détection du fournisseur, exclusion des alertes, outil de test des règles, journaux (T-067).
-     * Les adresses des boîtes du panel, des admins et des en-têtes From ont leurs propres lectures.
+     * Lue aussi pour les boîtes du panel, à travers MxDetectionService (recommandation du type de
+     * compte et des antispams à la création d'une boîte, EmailAccountController) : un changement fait
+     * pour les visiteurs les touche aussi. Les admins et les en-têtes From ont leurs propres lectures.
      */
     public static function domainOf(string $email): string
     {

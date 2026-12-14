@@ -806,7 +806,7 @@ class TestController extends Controller
     private function getLanguage(Request $request): string
     {
         // 1. Vérifier le paramètre de requête
-        if ($request->has('lang') && in_array($request->query('lang'), ['fr', 'en'])) {
+        if ($request->has('lang') && in_array($request->query('lang'), ['fr', 'en'], true)) {
             $lang = $request->query('lang');
             // Une seule clé de session pour la langue, celle du reste du parcours (T-057)
             session(['language' => $lang]);

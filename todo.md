@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-080
+> Prochain ID : T-082
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -62,12 +62,15 @@ une seule fiche HubSpot par domaine professionnel.
 ## T-068 [BLOQUANT][rgpd] Consentement non vérifié envoyé à HubSpot comme « Freely given consent »
 
 Un premier consentement est enregistré sans vérifier à qui appartient l'adresse
-(`MarketingConsent.php:58-61`), puis poussé à HubSpot avec `hs_legal_basis = Freely given consent`
-(`HubSpotLeadService.php:144-158`). Rapporté par feature-challenger et gdpr-compliance-reviewer le
+(`MarketingConsent::record`), puis poussé à HubSpot avec `hs_legal_basis = Freely given consent`
+(`HubSpotLeadService::properties`). Rapporté par feature-challenger et gdpr-compliance-reviewer le
 2026-12-14, confirmé dans le code : euploading.com a ainsi fait passer 70 consentements scriptés du 2026-12-09 au
 2026-12-11 (mesuré en production le 2026-12-14, lecture seule).
 Comprend le nettoyage de ces consentements dans HubSpot et dans `marketing_consents` (décision de
-l'utilisateur : retrait ou suppression).
+l'utilisateur : retrait ou suppression). Noter aussi la date de déploiement de 2c0b6c6 : avant elle,
+chaque preuve de consentement porte `language = en` et le texte anglais, même quand la case était
+affichée en français (rapporté par gdpr-compliance-reviewer le 2026-12-14 ; les deux textes disent la
+même chose, le consentement reste valable).
 - Verifier : manuel : un test Feature prouve qu'un consentement donné par une adresse non vérifiée n'est
   plus envoyé à HubSpot avec `hs_legal_basis`, et le nettoyage des consentements euploading.com est fait
 
@@ -78,7 +81,7 @@ Vérifié le 2026-12-10 dans la config en cache de production : ni clé de site 
 moindre journal (`TestController::recaptchaRequired`). À faire avant le déploiement de T-067 : poser les clés
 (puis `config:cache` en production) et rendre leur absence visible en production (journal d'erreur ou
 contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-14).
-- Verifier : manuel : en production, `php artisan tinker --execute 'var_dump((bool) config("services.recaptcha.secret"));'` affiche false (= clés ouvertes) ; `sed -n '/function recaptchaRequired/,/^    }/p' app/Http/Controllers/TestController.php | grep -c "Log::"` (1 = absence muette, ouvert)
+- Verifier : manuel : en production, `php artisan tinker --execute 'var_dump((bool) config("services.recaptcha.secret"));'` affiche false (= clés ouvertes) ; et une production sans aucune clé le signale (journal d'erreur ou contrôle de santé, à nommer ici une fois choisi)
 
 ## T-070 [NORMAL][alertes] Fils Slack groupés sur un domaine d'envoi partagé par un routeur
 
@@ -86,17 +89,17 @@ contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-1
 Mesuré en production le 2026-12-14 : 34 tests d'un seul client (bitgate.com) ont `pm.mtasv.net`
 (Return-Path partagé de Postmark) pour domaine d'envoi. Que deux clients sans rapport de ce routeur
 partagent un même fil est déduit du code, non mesuré.
-- Verifier : `grep -c "mtasv.net" config/mailsoar.php app/Services/SpamAlertService.php` (0 partout = ouvert)
+- Verifier : manuel : un test Feature nommé ici prouve que deux clients d'un même domaine d'envoi partagé ont deux fils Slack distincts ; tant qu'il n'existe pas, `grep -c "sending_domain" app/Services/SpamAlertService.php` (le regroupement lit toujours ce seul champ)
 
 ## T-071 [NORMAL][ui] Refus de création de test en anglais en dur
 
-Compté le 2026-12-14 après 2c0b6c6 : dans `TestController`, 8 refus de création en anglais en dur
-(dont les deux refus de quota, déplacés dans `VerificationRateLimit::TEST_LIMIT_MESSAGES`), 1 message de
-succès et 4 messages de l'annulation ; 2 `withErrors` en français en dur (IP refusée, domaine refusé,
-formulaire « mes tests ») ; les replis JS « Error » et « Network error » de `welcome.blade.php`.
+Compté le 2026-12-14 après 2c0b6c6 : 7 refus de création en anglais en dur (5 dans `TestController`,
+2 refus de quota dans `VerificationRateLimit::TEST_LIMIT_MESSAGES`), 1 message de succès et 4 messages
+de l'annulation dans `TestController` ; 2 `withErrors` en français en dur sur le formulaire « mes
+tests » (IP refusée, domaine refusé) ; les replis JS « Error » et « Network error » de `welcome.blade.php`.
 Rapporté par ui-consistency-reviewer et business-rules-scope-reviewer. Les remplacer par des clés
 `lang/fr` et `lang/en` ; aucun texte ne doit suggérer d'utiliser une autre adresse.
-- Verifier : `grep -cE "'message' => '[A-Z]|withErrors\(\['[a-z_]+' => '" app/Http/Controllers/TestController.php; grep -c "'Daily limit" app/Models/VerificationRateLimit.php` (un total supérieur à 0 = ouvert)
+- Verifier : `grep -cE "'message' => '[A-Z]|withErrors\(\['[a-z_]+' => '" app/Http/Controllers/TestController.php; grep -c "'Daily limit" app/Models/VerificationRateLimit.php; grep -cE "\|\| '(Error|Network error)'" resources/views/welcome.blade.php` (un total supérieur à 0 = ouvert)
 
 ## T-072 [NORMAL][crm] Événement de timeline HubSpot « Inbox test completed » : faisabilité
 
@@ -107,7 +110,9 @@ d'un compte développeur : non vérifié, à confirmer dans le portail et la doc
 
 ## T-073 [NORMAL][config] Défauts des quotas dans le code (50/100) différents des valeurs réelles (10/20)
 
-`config/mailsoar.php` et 6 replis dans `app/` restituent 50 tests par adresse et 100 par IP, alors que
+`config/mailsoar.php` (défauts des variables d'environnement) et 3 replis dans `app/` (compté le
+2026-12-14 après 2c0b6c6 : `VerificationRateLimit::limitFor`, `TestController::myTestsAuthenticated`)
+restituent 50 tests par adresse et 100 par IP, alors que
 le dev et la production tournent à 10 et 20 (`.env`, vérifié le 2026-12-10). Un serveur sans ces
 variables a des quotas 5 fois plus lâches.
 - Verifier : `grep -rnE "(rate_limit_per_(email|ip)'|RATE_LIMIT_PER_(EMAIL|IP)'), (50|100)" app config | wc -l` (plus de 0 = ouvert ; 5 le 2026-12-14 après 2c0b6c6)
@@ -140,7 +145,7 @@ Une adresse inventée sur un webmail (exempté) ou sur un domaine sans MX (accep
 l'alerte. Rapporté par laravel-security-reviewer le 2026-12-14, code vérifié ; BLOQUANT par la règle 0
 (faille possible aujourd'hui, et reCAPTCHA est éteint en production, T-069). Piste : ne créer une fiche HubSpot que
 pour une adresse vérifiée par code ; à décider.
-- Verifier : manuel : décision écrite sur la création de fiches pour les adresses non vérifiées
+- Verifier : manuel : décision écrite sur la création de fiches pour les adresses non vérifiées, PUIS appliquée (un test Feature nommé ici prouve qu'une adresse non vérifiée ne crée plus de fiche, ou la décision contraire de l'utilisateur est datée ici)
 
 ## T-077 [NORMAL][perf] Public Suffix List absente en dev, absence non mémorisée
 
@@ -173,4 +178,25 @@ des noms de méthodes : `ui-consistency-reviewer.md` (lignes de `setLocale`), `f
 (`default_test_size`), `laravel-security-reviewer.md` (`verifyRecaptcha`), `laravel-best-practices.md`
 (taille de `TestController`). La liste des journaux de `gdpr-compliance-reviewer.md` omet le journal
 `[TEST_CREATE]` de `store()` (corrigé avec T-067 commit 2, qui modifie ce fichier).
-- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert)
+- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert) ; manuel : les numéros de ligne cités dans les quatre fichiers d'agents sont remplacés par des noms de méthodes
+
+## T-080 [BLOQUANT][rgpd] Une erreur SQL peut écrire l'adresse et l'IP d'un testeur dans le journal
+
+Rapporté par gdpr-compliance-reviewer le 2026-12-14 (revue de 3538289), vérifié dans le code : le catch
+de `TrustedDevice::create` dans `TestController::verifyCode` journalise `$e->getMessage()` et la trace ;
+le message d'une `QueryException` reprend toutes les valeurs liées (adresse, navigateur, IP). Ailleurs,
+`app/Exceptions/Handler.php` laisse le rapport par défaut écrire ces mêmes valeurs pour toute requête non
+interceptée (`VerificationRateLimit::codeRequestRefusal`, `recordCodeRequest`, `resetsAt`…). Journal
+gardé 7 jours et affiché dans l'admin. À faire : un rapporteur unique qui réduit une `QueryException` à
+son SQLSTATE et sa classe, et le catch du trusted device aligné.
+- Verifier : `grep -c "QueryException" app/Exceptions/Handler.php` (0 = ouvert)
+
+## T-081 [NORMAL][crm] Propriétaire HubSpot des nouveaux leads FR : prévenir les commerciaux avant le déploiement
+
+Depuis 2c0b6c6, `tests.language` suit la langue de la page du test ; avant, tous les tests étaient en
+« en » (303 sur 303 en production, mesuré le 2026-12-14 en lecture seule). `HubSpotLeadService::ownerFor`
+attribue donc une nouvelle fiche née d'une page française au propriétaire FR (`HUBSPOT_LEAD_OWNER_FR`),
+où toutes allaient au propriétaire EN ; une fiche existante garde le sien (attribué seulement s'il est
+vide). Rapporté par business-rules-scope-reviewer le 2026-12-14, vérifié dans le code. Règle écrite
+dans le code, jamais appliquée jusqu'ici : à confirmer par l'utilisateur et à annoncer aux commerciaux.
+- Verifier : manuel : commerciaux prévenus (date, personne) et règle confirmée par l'utilisateur
