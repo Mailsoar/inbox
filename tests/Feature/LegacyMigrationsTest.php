@@ -52,6 +52,8 @@ class LegacyMigrationsTest extends TestCase
         // Webmails absents de leur ligne : sans eux, hotmail.fr partageait un quota de domaine (T-067)
         $outlook = EmailProvider::create(['name' => 'outlook', 'display_name' => 'Outlook', 'provider_type' => 'b2c',
             'domains' => ['outlook.com', 'hotmail.com']]);
+        $free = EmailProvider::create(['name' => 'free', 'display_name' => 'Free', 'provider_type' => 'b2c', 'domains' => ['free.fr']]);
+        $sfr = EmailProvider::create(['name' => 'sfr', 'display_name' => 'SFR', 'provider_type' => 'b2c', 'domains' => ['sfr.fr']]);
         $migration = $this->migration('2026_12_14_090000_add_free_mail_domains_to_email_providers');
 
         $migration->up();
@@ -60,9 +62,15 @@ class LegacyMigrationsTest extends TestCase
         $this->assertContains('hotmail.fr', $domains);
         $this->assertSame(['outlook.com', 'hotmail.com'], array_slice($domains, 0, 2));
         $this->assertSame($domains, array_values(array_unique($domains)));
+        $this->assertSame(['free.fr', 'aliceadsl.fr'], $free->fresh()->domains);
+        $this->assertSame(['sfr.fr', 'club-internet.fr', 'numericable.fr'], $sfr->fresh()->domains);
+        // Lignes absentes (yahoo, orange, zoho) : ignorées, jamais créées
+        $this->assertSame(3, EmailProvider::count());
 
         $migration->down();
         $this->assertSame(['outlook.com', 'hotmail.com'], $outlook->fresh()->domains);
+        $this->assertSame(['free.fr'], $free->fresh()->domains);
+        $this->assertSame(['sfr.fr'], $sfr->fresh()->domains);
     }
 
     public function test_the_rate_limit_type_widens_for_domain_counters_and_narrows_back(): void

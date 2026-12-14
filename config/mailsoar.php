@@ -31,6 +31,9 @@ return [
         'sbcglobal.net', 'bellsouth.net', 'cox.net', 'btinternet.com', 'sky.com', 'virginmedia.com',
         'ntlworld.com', 't-online.de', 'freenet.de', 'libero.it', 'virgilio.it', 'tiscali.it', 'alice.it',
         'seznam.cz', 'bbox.fr', 'arcor.de', 'ziggo.nl', 'kpnmail.nl', 'yahoo.co.jp',
+        // Aussi dans les lignes free et sfr (migration 2026_12_14_090000) : doublon voulu, l'exemption
+        // ne dépend ni du passage de la migration ni de l'existence de ces lignes
+        'aliceadsl.fr', 'numericable.fr',
         'telefonica.net', 'rambler.ru', 'ukr.net', 'wp.pl', 'o2.pl', 'interia.pl', 'onet.pl', 'telenet.be', 'skynet.be', 'bluewin.ch',
         'bigpond.com', 'shaw.ca', 'rogers.com', 'sympatico.ca', 'uol.com.br', 'bol.com.br', 'terra.com.br',
         'onmicrosoft.com',

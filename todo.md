@@ -162,7 +162,7 @@ net, gov, ac ou edu : juste pour co.uk, com.au, org.uk, co.jp, com.br…), faux 
 à plusieurs libellés (gouv.fr, asso.fr, ltd.uk, ne.jp) : depuis T-067, tous les `*.gouv.fr` y partagent
 un seul quota quotidien par domaine (précisé par business-rules-scope-reviewer et architecture-steward,
 revue de dfec56b).
-- Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent en dev) ; `grep -rlc "public_suffix_list" docs README.md app/Console | wc -l` (0 = mise en place non documentée, ouvert) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()`
+- Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent en dev) ; `grep -rlE "publicsuffix.org" docs README.md app/Console | wc -l` (0 = aucune doc ni commande ne dit où prendre la liste, ouvert ; nommer le fichier sans dire comment le poser ne compte pas) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()`
 
 ## T-078 [NORMAL][ui] Langue résolue à huit endroits, deux replis navigateur qui divergent
 
@@ -213,33 +213,39 @@ vide). Rapporté par business-rules-scope-reviewer le 2026-12-14, vérifié dans
 dans le code, jamais appliquée jusqu'ici : à confirmer par l'utilisateur et à annoncer aux commerciaux.
 - Verifier : manuel : commerciaux prévenus (date, personne) et règle confirmée par l'utilisateur
 
-## T-082 [NORMAL][boites] Une boîte du panel reconnue par sa liste de domaines n'a pas son antispam rattaché à la création
+## T-082 [NORMAL][boites] Antispam jamais rattaché à la création d'une boîte OAuth, ni d'une boîte d'un domaine listé
 
-`MxDetectionService::getProviderAntispamSystems` (l. 187) teste `$provider->type === 'antispam'`,
-colonne qu'`email_providers` n'a pas (seulement `provider_type`, dont la contrainte CHECK n'admet pas
-`antispam`) : la branche « domaine connu » d'`analyzeEmail` rend toujours `detected_systems = []`, et
-seule la branche MX rattache un antispam (microsoft, yahoo, gmail, filtres B2B). Défaut antérieur à
-T-067 (outlook.com, hotmail.com, gmail.com, yahoo.com y sont toujours passés). Rapporté par
-mailbox-integration-reviewer le 2026-12-14 (revues de dfec56b et dd0a36f), vérifié dans le code : la
-boîte #13 (hotmail.fr, passée par le MX) a « microsoft », la #24 (outlook.com, domaine connu) rien ; un
-opérateur peut rattacher l'antispam à la main (configure-antispam : la #9, gmail.com, a « gmail »). Les
-domaines ajoutés par T-067 (hotmail.fr, live.fr…) passeront par la branche domaine une fois la migration
-2026_12_14_090000 jouée. Sans rattachement, `HeaderAnalyzer` (l. 21-24) essaie tous les systèmes actifs
+Deux chemins de création ne rattachent pas l'antispam de la boîte ; seuls `EmailAccountController::store`
+(l. 184, branche MX) et `saveAntispamConfig` (l. 728, à la main) écrivent ce lien.
+- **Boîtes OAuth (Gmail, Microsoft)** : `Admin\OAuthController` (l. 101 et 249, `firstOrCreate`)
+  n'appelle jamais `MxDetectionService` ; le formulaire `store` ne poste que `provider=yahoo` ou
+  `provider=imap` (`create.blade.php` l. 118 et 203). La boîte #24 (outlook.com, OAuth du 2026-12-03)
+  n'a donc rien ; la #13 (hotmail.fr, OAuth) et la #9 (gmail.com) ont été rattachées à la main
+  (configure-antispam), vraisemblablement.
+- **Domaine listé d'une ligne** (`store`, branche « domaine connu » d'`analyzeEmail`) :
+  `getProviderAntispamSystems` (l. 186, test l. 191) lit `$provider->type === 'antispam'`, colonne
+  qu'`email_providers` n'a pas (seulement `provider_type`, dont la contrainte CHECK n'admet pas
+  `antispam`) : `detected_systems = []`, alors que la branche MX rattache microsoft, yahoo, gmail ou un
+  filtre B2B. Concerne par exemple yahoo.fr ; et, depuis la migration 2026_12_14_090000 (jouée sur le
+  dev le 2026-12-14), hotmail.fr, live.fr, yahoo.co.uk…
+Défaut antérieur à T-067. Sans rattachement, `HeaderAnalyzer` (l. 21-24) essaie tous les systèmes actifs
 (`spam_filters_detected` peut être plus large) et le décompte par antispam du tableau de bord oublie ces
-boîtes. Second lecteur de la même colonne absente : `getBlockedReason` (l. 170) rend « Provider non
-valide » au lieu de la raison temporary / blacklisted / discontinued.
-- Verifier : manuel : un test Feature crée par `EmailAccountController::store` une boîte sur un domaine listé d'une ligne (outlook.com) et constate le rattachement de son antispam ; le nommer ici
+boîtes. Autres lecteurs de la colonne absente : `getBlockedReason` (l. 169, `switch` l. 171) rend
+« Provider non valide » au lieu de la raison temporary / blacklisted / discontinued ;
+`EmailProvider::scopeValid` (l. 223) et `scopeBlocked` (l. 233), sans appelant, lèveraient une erreur
+PostgreSQL. Rapporté par mailbox-integration-reviewer et business-rules-scope-reviewer le 2026-12-14
+(revues de dfec56b, dd0a36f et 063f8d6), vérifié dans le code.
+- Verifier : `grep -cE 'provider->type([^_a-zA-Z]|$)' app/Services/MxDetectionService.php` (0 = fermé ; 2 le 2026-12-14) ; `grep -c "whereNotIn('type'\|orWhereIn('type'" app/Models/EmailProvider.php` (0 = fermé ; 2 le 2026-12-14) ; manuel : deux tests Feature nommés ici, avec `EmailProviderSeeder` et `AntispamSystemSeeder` (noms réels : la ligne outlook va au système microsoft) — `store` d'une boîte yahoo.fr (`provider=yahoo`) rattache yahoo, et le rappel OAuth Microsoft rattache microsoft (ou ce chemin sorti dans son propre item)
 
 ## T-083 [NORMAL][architecture] Quatre lecteurs de `email_providers.domains`, quatre normalisations
 
-`EmailHelper::detectProvider` (comparaison exacte), `EmailProvider::findByDomain` (seule la valeur
-cherchée en minuscules), `EmailHelper::webmailDomains` (minuscules, espaces retirés) et
-`EmailAccount::getProviderDisplayName` (l. 243-257, `json_decode` brut puis `in_array` sensible à la
-casse) lisent la même colonne chacun à sa façon : un domaine saisi « Hotmail.FR » dans l'admin exempte
+`EmailHelper::detectProvider` (comparaison exacte), `EmailProvider::findByDomain` (`whereJsonContains`,
+seule la valeur cherchée en minuscules), `EmailHelper::webmailDomains` (minuscules, espaces retirés) et
+`EmailAccount::getRealProvider` (l. 243-257, `json_decode` brut puis `in_array` sensible à la casse) lisent la même colonne chacun à sa façon : un domaine saisi « Hotmail.FR » dans l'admin exempte
 du quota par domaine sans faire reconnaître le fournisseur. Rapporté par architecture-steward le
 2026-12-14 (revue de dfec56b), quatrième lecteur ajouté par business-rules-scope-reviewer (revue de
 dd0a36f), vérifié dans le code. À faire : un accesseur unique du modèle, qui normalise une fois.
-- Verifier : `grep -rnE 'json_decode\(\$[a-zA-Z>-]*domains' app | wc -l` (0 = fermé ; 3 le 2026-12-14)
+- Verifier : `grep -rnE 'json_decode\(\$[a-zA-Z>-]*domains' app | wc -l` (3 le 2026-12-14) et `grep -c "whereJsonContains('domains'" app/Models/EmailProvider.php` (1 le 2026-12-14) : 0 et 0 = fermé ; manuel : un test Feature nommé ici enregistre « Hotmail.FR » dans une ligne et constate que les quatre lecteurs le reconnaissent
 
 ## T-084 [NORMAL][metier] Quotas de test contrôlés puis comptés séparément : des créations parallèles les dépassent
 
@@ -251,12 +257,17 @@ limites du README en attendant. À faire : réserver atomiquement (incrément co
 création échoue) ou verrouiller par domaine autour du contrôle, de la création et du comptage.
 - Verifier : manuel : un test Feature nommé ici prouve que deux créations entrelacées à la limite moins un n'en laissent passer qu'une
 
-## T-085 [NORMAL][securite] La demande de code de « mes tests » accepte une adresse sur IP littérale
+## T-085 [NORMAL][securite] La demande de code de « mes tests » accepte une IP littérale et une adresse trop longue
 
-`TestController` (demande de code de « mes tests », l. 478-480) valide l'adresse par `required|email`,
-qui accepte `x@[203.0.113.5]` ; le refus du domaine littéral ajouté à `ValidEmailProvider` (dd0a36f) ne
-couvre que POST /test. Un courriel de code part alors vers une IP choisie par l'appelant, par le relais
-SMTP (livraison non vérifiée) ; aucun test ne peut plus être lié à une telle adresse, rien n'est exposé.
-Rapporté par laravel-security-reviewer le 2026-12-14 (revue de dd0a36f), vérifié dans le code. À faire :
-partager le contrôle (`EmailHelper::isDomainLiteral()`) entre `ValidEmailProvider` et cette demande.
-- Verifier : `grep -c "isDomainLiteral" app/Http/Controllers/TestController.php` (0 = ouvert)
+`TestController::requestAccess` (l. 478-480) valide l'adresse par `required|email`, qui accepte
+`x@[203.0.113.5]`, `x@[127.0.0.1]` et `x@[IPv6:::1]` ; le refus du domaine littéral ajouté à
+`ValidEmailProvider` (dd0a36f, contrôle en ligne) ne couvre que POST /test. Un courriel de code (le code
+seul) part alors vers une IP choisie par l'appelant, boucle locale comprise, par le relais SMTP
+(livraison non vérifiée) ; aucun test ne peut plus être lié à une telle adresse, rien n'est exposé. Pas
+de `max:255` non plus, alors que `email_verifications.email` est en `varchar(255)` : une adresse de 300
+caractères passerait la règle et ferait vraisemblablement une erreur 500, dont l'exception SQL porte
+l'adresse, le code et l'IP dans le journal (non essayé). Rapporté par laravel-security-reviewer le
+2026-12-14 (revues de dd0a36f et 063f8d6), vérifié dans le code. À faire : un contrôle partagé, à créer
+(`EmailHelper::isDomainLiteral()` par exemple), entre `ValidEmailProvider` et cette demande, plus
+`max:255` ; `businessDomain()` pourrait aussi rendre null pour un littéral (il rend `113.5]`).
+- Verifier : manuel : un test Feature nommé ici poste `x@[203.0.113.5]`, `x@[IPv6:::1]` et une adresse de 300 caractères à POST /my-tests et constate une erreur de validation, aucune ligne `email_verifications` et aucun courriel

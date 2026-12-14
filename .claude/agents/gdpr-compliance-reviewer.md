@@ -243,7 +243,8 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 - `tests:clean --force` daily 02:00 (`CleanOldTestsCommand`): deletes tests with
   `created_at < now - config('mailsoar.test_retention_days', 7)`, their `test_results` and
   `test_email_accounts` rows (deleted by batch; the `test_id` foreign key cascades for any other deletion), then purges
-  expired personal data (`purgePersonalData`: codes, devices, quota rows, orphan preferences); calls
+  expired personal data (`purgePersonalData`: codes, devices, quota rows, orphan preferences, expired
+  consents via `purgeExpiredConsents`); calls
   `metrics:archive` first. It does NOT use
   `tests.expires_at`, although that column is set on creation (`TestService::createTest`).
 - `metrics:archive` daily 23:55 (`ArchiveTestMetricsCommand`): aggregates into
@@ -254,9 +255,10 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
 - `config('mailsoar.email_retention_days')` (`config/mailsoar.php`) is read nowhere in `app/`:
   a change that "relies on the 30-day email retention" relies on nothing.
 - `tests:clean` (nightly) also purges `email_verifications` (> 1 day), expired `trusted_devices`,
-  finished `verification_rate_limits` and `user_preferences` with no test or device left. NOT purged:
-  `rate_limits`, `jobs`/`failed_jobs` payloads (the withdrawal job carries an address),
-  and the log files. `marketing_consents` are purged 3 years after their last activity, withdrawn
+  finished `verification_rate_limits` and `user_preferences` with no test or device left.
+  `failed_jobs` are pruned after 7 days (`queue:prune-failed --hours=168`, daily 03:30; the withdrawal
+  job carries an address). NOT purged: `rate_limits`, pending `jobs` payloads until processed, and the
+  log files. `marketing_consents` are purged 3 years after their last activity, withdrawn
   ones included (`CleanOldTestsCommand::purgeExpiredConsents`, `MarketingConsent::RETENTION_YEARS`).
 - Erasure on request: `php artisan gdpr:erase {email}` (tests with results by cascade, codes, devices,
   preferences, quota rows, consent) prints the HubSpot contact to erase by hand; Slack by hand. A

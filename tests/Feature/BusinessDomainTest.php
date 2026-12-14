@@ -52,6 +52,16 @@ class BusinessDomainTest extends TestCase
         }
     }
 
+    public function test_webmails_moved_to_a_provider_row_stay_exempt_without_that_row(): void
+    {
+        // Liste réelle de la config : l'exemption ne dépend pas des lignes free et sfr (revue de 063f8d6)
+        config(['mailsoar.free_email_domains' => (require config_path('mailsoar.php'))['free_email_domains']]);
+
+        $this->assertNull(EmailHelper::businessDomain('a@aliceadsl.fr'));
+        $this->assertNull(EmailHelper::businessDomain('b@numericable.fr'));
+        $this->assertNull(EmailHelper::businessDomain('c@yahoo.co.jp'));
+    }
+
     public function test_a_public_suffix_falls_back_to_the_raw_domain(): void
     {
         // La PSL ne donne aucun domaine enregistrable pour co.uk : jamais d'échec silencieux

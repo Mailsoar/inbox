@@ -269,13 +269,17 @@ routes/
   acceptées : une adresse inventée sur un webmail ou sur un domaine sans MX n'est freinée que par les
   quotas par adresse et par IP et par reCAPTCHA (T-069, T-076) ; un sous-domaine de la section privée
   de la Public Suffix List (x.github.io) compte comme un domaine ; n'importe qui peut épuiser le quota
-  d'un domaine jusqu'à minuit (risque accepté). La page « mes tests » affiche le quota le plus serré :
-  quand c'est celui du domaine ou de l'IP, le visiteur voit combien de tests ont été lancés ce jour-là
-  depuis ce domaine ou cette connexion : un nombre, visiteur compris, sans identité affichée ; quand le
-  domaine ou la connexion n'a qu'un autre utilisateur, c'est l'activité de cette personne (choix du plan
-  T-067). La ligne du domaine n'apparaît que lorsque les autres ont dépassé le quota par adresse. Sans Public Suffix List (`storage/app/psl`), le domaine est approché par ses derniers
-  libellés : `gouv.fr` regroupe alors tous les ministères (T-077). Le quota est contrôlé avant la
-  création et compté après, sans réservation : des créations parallèles peuvent le dépasser (T-084).
+  d'un domaine jusqu'à minuit (risque accepté). La page « mes tests » affiche le quota restant le plus
+  serré (restant / limite) et son périmètre (adresse, connexion ou domaine) ; quand c'est celui du
+  domaine ou de l'IP, il reflète les tests du jour de toutes les adresses qui le partagent, visiteur
+  compris, sans identité affichée, mais quand le domaine ou la connexion n'a qu'un autre utilisateur,
+  il trahit l'activité de cette personne (choix du plan T-067). Le domaine devient le plus serré quand
+  ses tests restants passent sous ceux de l'adresse et de l'IP : avec 10/20/20 (adresse, IP, domaine),
+  quand les autres adresses du domaine en ont lancé plus de 10 ; avec une limite de domaine sous celle
+  de l'adresse (défauts du code, 50/100/20), dès le premier test. Sans Public Suffix List
+  (`storage/app/psl`), le domaine est approché par ses derniers libellés : `gouv.fr` regroupe alors
+  tous les ministères (T-077). Le quota est contrôlé avant la création et compté après, sans
+  réservation : des créations parallèles peuvent le dépasser (T-084).
 - Admin : connexion Google OAuth seule, compte Google Workspace d'un domaine autorisé
   (`GOOGLE_ALLOWED_DOMAINS`) à l'adresse vérifiée ; un compte désactivé reste refusé ; une
   première connexion donne le rôle `viewer`. Permissions par rôle, rôle super-admin réservé aux
