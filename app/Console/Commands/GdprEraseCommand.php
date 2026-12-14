@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\Log;
  * Droit à l'effacement : tout ce que l'application garde pour une adresse (T-032).
  * La fiche HubSpot n'est pas supprimée ici : c'est la base commerciale, partagée avec l'équipe ; la
  * commande donne son lien pour un effacement à la main dans HubSpot. Les alertes Slack déjà postées
- * sont à effacer dans Slack.
+ * sont à effacer dans Slack : la commande donne à y chercher les identifiants MS-… des tests et l'adresse
+ * masquée qu'elles montrent (seule trace des tests déjà purgés) ; une alerte en cours d'envoi peut
+ * arriver jusqu'à SpamAlertService::SLACK_TIMEOUT_SECONDS après la fin de la commande. Un comptage ou
+ * détachement des tests de collègues en échec est affiché « inconnu ».
  *
  * Fiche de domaine (tests.hubspot_domain_contact_id, T-067) : celle d'un autre testeur du même
  * domaine professionnel, où l'alerte de cette adresse n'a écrit que les chiffres du test (taux,
@@ -98,8 +101,8 @@ class GdprEraseCommand extends Command
         $hubspotIds = (clone $tests)->whereNotNull('hubspot_contact_id')->distinct()->pluck('hubspot_contact_id');
         $domainContactIds = (clone $tests)->whereNull('hubspot_contact_id')->whereNotNull('hubspot_domain_contact_id')
             ->distinct()->pluck('hubspot_domain_contact_id');
-        // Les alertes Slack ne montrent qu'une adresse masquée (a***@gmail.com) : l'identifiant du test est
-        // le seul moyen de les retrouver, et il part avec le test (revue de 487d67c)
+        // Les alertes Slack montrent l'adresse masquée (a***@gmail.com, partagée par d'autres testeurs) et
+        // l'identifiant du test, qui part avec lui : le donner avant l'effacement (revue de 487d67c)
         $testIds = (clone $tests)->orderBy('id')->pluck('unique_id');
 
         $queries = [
@@ -169,9 +172,14 @@ class GdprEraseCommand extends Command
                 .' les chiffres de ses alertes (valeur courante si la sienne est la plus récente) : vider une'
                 .' propriété n\'efface pas son historique ; si le domaine d\'envoi désigne la personne, voir docs/HUBSPOT.md.');
         }
-        $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam). '
-            .($testIds->isEmpty() ? 'Aucun test de cette adresse.' : 'Y chercher chaque test : '.$testIds->implode(', ').'.')
-            .' Une alerte en cours d\'envoi peut arriver jusqu\'à 10 s après cette ligne : chercher de nouveau une minute plus tard.');
+        // Les tests purgés par la rétention laissent leurs alertes : la forme masquée est leur seule trace
+        // (revue de c53b7af)
+        $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam). Y chercher'
+            .($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
+            .' l\'adresse masquée '.SpamAlertService::mask($email).' (alertes de tests déjà purgés, et d\'autres'
+            .' testeurs de même initiale : vérifier le domaine d\'envoi). Une alerte en cours d\'envoi peut arriver'
+            .' jusqu\'à '.SpamAlertService::SLACK_TIMEOUT_SECONDS.' s après cette ligne : chercher de nouveau une'
+            .' minute plus tard.');
 
         Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
             'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached,

@@ -34,6 +34,12 @@ class SpamAlertService
     /** Attente du verrou avant de rendre la main au job, qui retentera (ou à l'opérateur de gdpr:erase). */
     public const HUBSPOT_LOCK_WAIT = 3;
 
+    /**
+     * Durée maximale de l'envoi d'un message Slack. gdpr:erase la donne comme délai après lequel une
+     * alerte en cours d'envoi a pu arriver.
+     */
+    public const SLACK_TIMEOUT_SECONDS = 10;
+
     public function __construct(
         private ComplianceScoreService $compliance,
         private HubSpotLeadService $hubspot,
@@ -173,11 +179,13 @@ class SpamAlertService
 
     /**
      * Crée ou met à jour le lead HubSpot, une seule fois par test même si l'envoi Slack est retenté :
-     * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec HubSpot
-     * ou de la base avant la synchro n'empêche pas l'alerte : il est signalé dans le message pour une
-     * saisie manuelle, sans nouvel essai (après une synchro réussie, un essai de plus compterait deux
-     * fois l'alerte dans mailsoar_test_alert_count). La fiche écrite mais son lien local en échec :
-     * la fiche est annoncée (une saisie manuelle la doublerait), l'échec journalisé.
+     * une fiche par domaine professionnel, une par adresse pour un webmail (T-067). Un échec dans la
+     * synchro sous verrou (HubSpot ou la base) n'empêche pas l'alerte : il est signalé dans le message
+     * pour une saisie manuelle, sans nouvel essai (HubSpot a pu appliquer une écriture dont la réponse
+     * s'est perdue : un essai de plus compterait deux fois l'alerte dans mailsoar_test_alert_count).
+     * La fiche écrite mais son lien local en échec : la fiche est annoncée (une saisie manuelle la
+     * doublerait), l'échec journalisé ; sans id enregistré, un nouvel essai du job (Slack en échec)
+     * resynchronise et compte l'alerte une seconde fois (double panne, T-097).
      *
      * Domaine professionnel : sous un verrou par domaine (deux collègues alertés ensemble ne créent
      * pas deux fiches), la fiche du testeur, sinon celle du domaine (Test::hubspotContactIdForDomain),
@@ -279,8 +287,11 @@ class SpamAlertService
             'domain' => $contact['domain'] ? $groupBy : null];
     }
 
-    /** a***@example.com : assez pour reconnaître un prospect, pas pour copier son adresse. */
-    private function mask(string $email): string
+    /**
+     * a***@example.com : assez pour reconnaître un prospect, pas pour copier son adresse. Forme que
+     * gdpr:erase donne à chercher dans Slack, seule trace des alertes de tests déjà purgés.
+     */
+    public static function mask(string $email): string
     {
         [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
 
@@ -343,7 +354,7 @@ class SpamAlertService
     private function post(array $message, ?string $threadTs): string
     {
         $response = Http::withToken(config('services.slack_feedback.bot_token'))
-            ->timeout(10)
+            ->timeout(self::SLACK_TIMEOUT_SECONDS)
             ->post('https://slack.com/api/chat.postMessage', array_filter([
                 'channel' => config('services.slack_feedback.channel_id'),
                 'thread_ts' => $threadTs,
@@ -443,7 +454,7 @@ class SpamAlertService
                 ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => mb_substr($title, 0, 150)]],
                 ['type' => 'section', 'fields' => [
                     // Adresse masquée : la fiche HubSpot (bouton) porte l'adresse complète (T-033)
-                    ['type' => 'mrkdwn', 'text' => "*Email*\n".$this->escape($this->mask($test->visitor_email))],
+                    ['type' => 'mrkdwn', 'text' => "*Email*\n".$this->escape(self::mask($test->visitor_email))],
                     ['type' => 'mrkdwn', 'text' => "*Sending domain*\n".$this->escape($test->sending_domain ?: '—')],
                     ['type' => 'mrkdwn', 'text' => "*Placement*\n{$placement}"],
                     ['type' => 'mrkdwn', 'text' => "*Score*\n{$score}"],

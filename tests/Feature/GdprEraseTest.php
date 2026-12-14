@@ -227,14 +227,27 @@ class GdprEraseTest extends TestCase
             }
         });
 
-        $this->assertSame(1, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com', '--dry-run' => true]));
+        // $this->artisan() et non Artisan::output(), vide au premier test d'un processus (T-095)
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com', '--dry-run' => true])
+            ->expectsOutputToContain('Simulation')
+            // Le comptage a échoué : un nombre affiché serait faux (revue de 487d67c)
+            ->expectsOutputToContain('à détacher de cette fiche : inconnu')
+            ->doesntExpectOutputToContain('Effacement validé')
+            ->assertExitCode(1);
 
-        $output = Artisan::output();
-        $this->assertStringNotContainsString('Effacement validé', $output);
-        $this->assertStringContainsString('Simulation', $output);
-        // Le comptage a échoué : un nombre affiché serait faux (revue de 487d67c)
-        $this->assertStringContainsString('à détacher de cette fiche : inconnu', $output);
         $this->assertSame(1, Test::where('visitor_email', 'alice@acme.com')->count());
+    }
+
+    public function test_alerts_of_purged_tests_are_searched_by_the_masked_address(): void
+    {
+        // Les tests partent au bout de la rétention, leurs alertes Slack restent : sans identifiant, la
+        // forme masquée qu'elles montrent est la seule piste (revue de c53b7af)
+        MarketingConsent::record('alice@acme.com', 'fr', '203.0.113.1');
+
+        $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
+            ->expectsOutputToContain('a***@acme.com')
+            ->doesntExpectOutputToContain('Aucun test de cette adresse')
+            ->assertSuccessful();
     }
 
     public function test_a_dry_run_detaches_no_colleague(): void

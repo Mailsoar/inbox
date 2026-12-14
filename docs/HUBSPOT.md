@@ -10,17 +10,25 @@ Uniquement quand un test terminé déclenche l'alerte spam (taux de spam au-dess
 n'écrit rien dans HubSpot. La base légale est l'intérêt légitime ; le consentement marketing, lu dans
 `marketing_consents`, n'est transmis que pour la fiche du testeur lui-même. La synchro a lieu une
 seule fois par test : l'id de la fiche est gardé sur le test (`hubspot_contact_id` ou
-`hubspot_domain_contact_id`), et un nouvel essai du job ne rappelle pas HubSpot.
+`hubspot_domain_contact_id`), et un nouvel essai du job ne rappelle pas HubSpot (sauf si cet id n'a
+pas pu être écrit, ci-dessous).
 
-Un échec HubSpot n'empêche jamais l'alerte Slack : elle part avec « HubSpot sync failed: add the lead
-manually », sans nouvel essai du job (seul un verrou occupé en déclenche un, ci-dessous) ; il en va de
-même d'une erreur de base de données avant la synchro. Après une synchro réussie, un essai de plus
-compterait deux fois l'alerte dans `mailsoar_test_alert_count`. Si seule l'écriture de l'id sur le
-test échoue, la fiche est quand même annoncée (une saisie manuelle la doublerait) et l'échec
-journalisé (`[SpamAlert] Fiche HubSpot synchronisée, lien local non écrit`, avec l'id de la fiche) :
-sans ce lien, ni un collègue ni `gdpr:erase` ne la retrouvent par la base. Le journal de l'échec (`[SpamAlert] Synchronisation HubSpot en échec`) ne garde que la
-classe de l'exception et le statut HTTP, jamais son message : celui d'un échec de connexion finit par
-l'URL de la recherche, donc par l'adresse du testeur.
+Un échec HubSpot n'empêche jamais l'alerte Slack. Un échec dans la synchro sous verrou (HubSpot, ou
+la base de données) fait partir l'alerte avec « HubSpot sync failed: add the lead manually », sans
+nouvel essai du job : HubSpot a pu appliquer une écriture dont la réponse s'est perdue, et un essai de
+plus compterait alors deux fois l'alerte dans `mailsoar_test_alert_count`. Seul un verrou occupé
+fait retenter (ci-dessous) ; une erreur de base avant le verrou (liste des webmails) aussi, sans
+risque, rien n'étant encore écrit. Le journal de l'échec (`[SpamAlert] Synchronisation HubSpot en
+échec`) ne garde que la classe de l'exception et le statut HTTP, jamais son message : celui d'un
+échec de connexion finit par l'URL de la recherche, donc par l'adresse du testeur.
+
+Si seule l'écriture de l'id sur le test échoue, la fiche est quand même annoncée (une saisie
+manuelle la doublerait) et l'échec journalisé (`[SpamAlert] Fiche HubSpot synchronisée, lien local
+non écrit`, avec le test, l'id de la fiche et la colonne). Sans ce lien, un nouvel essai du job
+(message Slack en échec) resynchronise et compte l'alerte une seconde fois, le collègue suivant du
+domaine crée une seconde fiche, et `gdpr:erase` ne liste pas une fiche de domaine ainsi rattachée.
+Réparation : écrire l'id journalisé dans la colonne du test. Cas de double panne (base puis Slack),
+suivi en T-097.
 
 ## Quelle fiche (T-067)
 
@@ -53,9 +61,11 @@ Slack : effacé entre-temps par `gdpr:erase`, il s'arrête sans rien écrire de 
 poster dans Slack (issue `erased`) ; une synchro faite avant l'effacement est listée par la commande.
 Un effacement validé après ce dernier contrôle (sa transaction encore ouverte, ou le message en cours
 d'envoi) laisse partir le message, jusqu'à 10 s après la fin de la commande : l'étape « Alertes Slack
-éventuelles », affichée à la fin de `gdpr:erase` (effacement validé ou simulation), donne les
-identifiants `MS-…` des tests de l'adresse à chercher dans le canal (les alertes n'en montrent
-qu'une adresse masquée), et dit de chercher de nouveau une minute plus tard.
+éventuelles », affichée à la fin de `gdpr:erase` (effacement validé ou simulation), donne à
+chercher dans le canal les identifiants `MS-…` des tests de l'adresse et l'adresse masquée que
+montrent les alertes (`a***@domaine`, seule trace des alertes de tests déjà purgés, partagée par
+d'autres testeurs de même initiale : vérifier le domaine d'envoi), et dit de chercher de nouveau une
+minute plus tard.
 
 **Limite : une adresse non vérifiée peut devenir la fiche du domaine.** `POST /test` ne vérifie pas
 que le visiteur possède l'adresse saisie. La fiche, créée ou déjà existante dans HubSpot, d'une adresse
@@ -131,7 +141,11 @@ relancer deux minutes plus tard (le verrou dure au plus 90 s). Une erreur de bas
 rapportée que par son code SQLSTATE (le message porterait l'adresse) : avant la validation, rien
 n'est effacé (transaction annulée) ; après, seul le détachement des collègues d'une fiche trouvée
 par HubSpot a pu échouer, la fiche de domaine est listée quand même, et la commande dit de relancer
-(sans risque). Une fiche que
+(sans risque). Après un comptage ou un détachement en échec, le nombre de tests de collègues est
+affiché « inconnu ». Une fiche de domaine dont le lien n'a pas pu être écrit sur le test (journal
+`lien local non écrit`, colonne `hubspot_domain_contact_id`) n'est pas listée : chercher les `MS-…`
+affichés dans les journaux, et traiter la fiche nommée comme une fiche de domaine listée (ne pas la
+supprimer ; T-091 pour son historique). Une fiche que
 seul HubSpot connaît (tests déjà purgés) ne se trouve que si HubSpot répond : sinon, relancer la
 commande plus tard, sans risque. Ensuite, la prochaine alerte d'un collègue sans fiche crée une
 nouvelle fiche (nouveau lead, workflow de création), à moins qu'un autre test du domaine en référence

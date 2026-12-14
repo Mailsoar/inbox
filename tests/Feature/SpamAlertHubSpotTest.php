@@ -346,6 +346,7 @@ class SpamAlertHubSpotTest extends TestCase
         $this->assertNull($alice->hubspot_contact_id);
         $this->assertNotNull($alice->spam_alert_sent_at);
         $this->assertStringNotContainsString('HubSpot sync failed', $this->lastSlackText());
+        $this->assertStringContainsString('HubSpot: new lead assigned', $this->lastSlackText());
     }
 
     public function test_a_held_domain_lock_hands_the_alert_back_for_a_retry(): void

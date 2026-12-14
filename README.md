@@ -181,7 +181,8 @@ php artisan tests:clean [--dry-run] [--force]
 # Effacer toutes les données d'une adresse (droit à l'effacement) ; donne le lien HubSpot à effacer,
 # et liste à part, à ne pas supprimer, la fiche d'un collègue du domaine (docs/HUBSPOT.md) ; prend le
 # verrou HubSpot des alertes de l'adresse ou de son domaine (échoue sans rien effacer si une alerte
-# l'occupe : relancer)
+# l'occupe : relancer) ; termine par l'étape Slack : identifiants MS-… des tests et adresse masquée
+# à chercher dans le canal des alertes, une alerte en cours pouvant arriver jusqu'à 10 s après
 php artisan gdpr:erase personne@example.com [--dry-run]
 
 # Archiver les métriques

@@ -293,8 +293,8 @@ Scheduled in `App\Console\Kernel::schedule` (Europe/Paris):
   and just before the Slack post, and stops (`erased`) if it was erased (an erasure that commits
   after that last check, its transaction still open or the post in flight, lets the message go, up to
   10 s after the command ends; the command's « Alertes Slack éventuelles » step, printed at its end,
-  covers it: it lists the erased tests' `MS-…` ids, the only way to find alerts that show a masked
-  address, and says to search again a minute later); a database error is printed as its SQLSTATE only (a
+  covers it: it lists the erased tests' `MS-…` ids and the masked address the alerts show, the only
+  trace of alerts whose tests were already purged, and says to search again a minute later); a database error is printed as its SQLSTATE only (a
   `QueryException` message carries the bindings), and after the erasure commits a failed second
   detach still lets the domain-contact notice print; Slack by hand. A
   change that spreads an email to a new table must add it there.
@@ -309,7 +309,8 @@ check the level before judging what a retained file holds. After the 2026-12-04 
 logs, at their own level:
 the IP on code verification attempts (`TestController::verifyCode`), the email domain at the start
 of `TestController::store` and the business domain on a domain-quota refusal, the business domain
-and HubSpot contact id of a spam alert synced to a domain contact or waiting for its lock
+and HubSpot contact id of a spam alert synced to a domain contact or waiting for its lock, and the
+test id, contact id and column of a sync whose link write failed (error level)
 (`SpamAlertService::syncHubSpot`, `[SpamAlert]` lines), the email domain on refused
 Google logins and the admin's email when a role is assigned (`GoogleAuthController`), the expected
 and returned addresses on an OAuth re-authentication mismatch (`Admin\OAuthController`). Flag a new

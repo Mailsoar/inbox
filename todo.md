@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-097
+> Prochain ID : T-100
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -426,25 +426,28 @@ Sous `/home/forge` (755), tout compte local lit :
   comprises ; les fichiers quotidiens de Monolog et leurs `.gz` (664, messages d'exception, T-090) ;
 - les journaux Supervisor des démons (`/home/forge/.forge`, 755, à `forge` ;
   `daemon-1274993.log`, root, 644, et ses rotations), qui reçoivent les messages d'exception des
-  cycles (`WatchEmailsCommand`).
+  cycles (`WatchEmailsCommand`) ;
+- `~/.claude` (775) : `jobs/`, `shell-snapshots/`, `skills/`, `reviews/`, `settings.local.json`
+  (contenu non inspecté ; `projects/` est en 700).
 
 Bloquant : la règle 0 classe « faille possible » en BLOQUANT. Seuls `root` et `postgres` ont un shell
 en plus de `forge`, mais un compte de service sans shell lit aussi, et le rôle PostgreSQL de
 l'application, superutilisateur, lit les fichiers lisibles par tous (`pg_read_file`)
 (gdpr-compliance-reviewer, business-rules-scope-reviewer et laravel-security-reviewer, revues de
-4b25564, e723177, 0b317b4 et 487d67c). Pistes, au choix de l'utilisateur :
-- tout d'un coup : `chmod 750 /home/forge` (nginx et php-fpm tournent sous `forge`, cloudflared et
-  supervisord sous root, le groupe `forge` n'a pas d'autre membre) ; vérifier d'abord qu'aucun
-  processus d'un autre compte ne lit sous `/home/forge` et que Forge ne remet pas le mode ;
-- sinon, un par un : supprimer `.env.bak-2026-12-04` si l'utilisateur confirme qu'il ne sert plus,
+4b25564, e723177, 0b317b4, 487d67c et c53b7af). Pas de `chmod 750 /home/forge` : le démon Forge
+1060130 (`dmarc-mx` d'AEDA) tourne sous le compte `aeda-mx` depuis
+`/home/forge/local.myaeda.com/current/dmarc-microservice/` et serait coupé ; lui ouvrir l'accès par
+ACL ou par le groupe `forge` lui ouvrirait aussi le `.env` (775 : groupe en écriture). Pistes, au
+choix de l'utilisateur, un par un :
+- supprimer `.env.bak-2026-12-04` si l'utilisateur confirme qu'il ne sert plus,
   sinon `chmod 640` ; `chmod 640` du `.env` ; supprimer les trois anciennes releases (ou leur
   `bootstrap/cache/*.php`) ; `chmod 750` de `storage/logs`, `storage/framework/sessions` et
   `/home/forge/.forge` (fermer le répertoire suffit, quel que soit le mode des fichiers créés
-  ensuite, rotations comprises ; `.forge` est à `forge`, sans root) ;
+  ensuite, rotations comprises ; `.forge` est à `forge`, sans root) ; `chmod 700 ~/.claude` ;
 - en plus : `'permission' => 0640` sur les canaux `daily`, `single` et `email_processing`.
 
 Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
-- Verifier : `stat -c %a /home/forge | grep -q '0$' && echo 0 || { find /home/forge/inbox-dev.myaeda.com/.env /home/forge/inbox-dev.myaeda.com/storage/logs /home/forge/inbox-dev.myaeda.com/storage/framework/sessions /home/forge/.forge -maxdepth 0 -perm /o=rx 2>&1; find /home/forge/inbox-dev.myaeda.com -maxdepth 1 -name '.env?*' -perm /o=r; find /home/forge/inbox-dev.myaeda.com/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r; } | wc -l` (plus de 0 = ouvert ; 8 le 2026-12-14 ; un chemin du premier `find` absent compte comme ouvert)
+- Verifier : `{ find /home/forge/inbox-dev.myaeda.com/.env /home/forge/inbox-dev.myaeda.com/storage/logs /home/forge/inbox-dev.myaeda.com/storage/framework/sessions /home/forge/.forge /home/forge/.claude -maxdepth 0 -perm /o=rx 2>&1; find /home/forge/inbox-dev.myaeda.com -maxdepth 1 -name '.env?*' -perm /o=r; find /home/forge/inbox-dev.myaeda.com/releases -maxdepth 4 -path '*/bootstrap/cache/config.php' -perm /o=r; getent group forge | awk -F: '$4 != ""'; } | wc -l` (plus de 0 = ouvert ; 9 le 2026-12-14 ; un chemin du premier `find` absent compte comme ouvert, un membre du groupe `forge` aussi ; les ACL nommées n'y sont pas vues : `getfacl -cp` de ces chemins ne doit montrer aucune entrée `user:` ou `group:` nommée)
 
 ## T-095 [NORMAL][tests] `Artisan::output()` vide dans le premier test d'un processus
 
@@ -453,10 +456,11 @@ Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
 reste pour tout ce test. Un test qui lit `Artisan::output()` voit alors une chaîne vide quand il
 tourne seul (`--filter`) : une assertion « ne contient pas » passe à tort, une preuve du rouge peut
 échouer pour une autre raison que celle visée (constaté le 2026-12-14 sur les tests de `gdpr:erase`
-de la revue de 0b317b4). Piste : dans `Tests\TestCase::setUp()`, retirer cette liaison après
-`parent::setUp()` (`$this->app->offsetUnset(OutputStyle::class)`), en gardant `$this->artisan()`
-pour les tests qui l'utilisent.
-- Verifier : `test ! -e bootstrap/cache/config.php && timeout 200 php artisan test tests/Feature/GdprEraseTest.php --filter=test_a_failed_count_in_a_dry_run_never_claims_an_erasure 2>&1 | grep -c '1 passed'` (0 = ouvert ; aucune sortie = config en cache, rien de mesuré : `php artisan config:clear`)
+de la revue de 0b317b4 ; ces tests lisent depuis la sortie par `$this->artisan()`). Piste : dans
+`Tests\TestCase::setUp()`, retirer cette liaison après `parent::setUp()`
+(`$this->app->offsetUnset(OutputStyle::class)`), en gardant `$this->artisan()` pour les tests qui
+l'utilisent (laravel-best-practices, revue de 487d67c : sans effet sur `expectsOutput`).
+- Verifier : `grep -c 'offsetUnset(OutputStyle::class)' tests/TestCase.php` (0 = ouvert)
 
 ## T-096 [BLOQUANT][securite] Identifiants GitHub dans l'URL du remote, lisibles par tous les comptes
 
@@ -470,4 +474,38 @@ vérifiée. Pistes, par l'utilisateur :
 - le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en 600 ;
   attention, le `git push` de ce checkout passe aujourd'hui par cette URL ;
 - `chmod 750 /home/forge` (T-094) ferme aussi la lecture, sans remplacer la révocation.
-- Verifier : `for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get remote.origin.url; done | grep -c '://[^/]*@'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte)
+- Verifier : `{ for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" config --get-regexp '^remote\..*\.(url|pushurl)$' || echo ERR; done; git config --global --get-regexp '^url\.'; find /home/forge -maxdepth 1 -name .git-credentials ! -perm 600; } | grep -cE '://[^/@ ]*@|ERR|git-credentials'` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` compte comme ouverte)
+- Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
+
+## T-097 [NORMAL][metier] Lien HubSpot non écrit sur le test : nouvel essai, seconde fiche, note muette
+
+Quand la synchro HubSpot réussit mais que l'écriture de l'id sur le test échoue (erreur de base,
+`SpamAlertService::syncHubSpot`), la fiche est annoncée et l'échec journalisé (c53b7af). Restent :
+un nouvel essai du job (message Slack en échec) resynchronise, faute d'id, et compte l'alerte deux
+fois dans `mailsoar_test_alert_count` (une fiche créée y est dite « existing contact ») ; le
+collègue suivant du domaine ne trouve pas la fiche (`Test::hubspotContactIdForDomain`) et en crée
+une seconde (nouveau lead, workflow) ; la note Slack ne dit pas que le lien manque ; `gdpr:erase`
+ne liste pas une fiche de domaine ainsi rattachée (business-rules-scope-reviewer,
+gdpr-compliance-reviewer, laravel-best-practices, revue de c53b7af). Double panne (base puis Slack, ou
+base puis collègue). Pistes : porter l'id dans la mise à jour qui rend la réservation et dans celle
+de `spam_alert_slack_ts` ; suffixer la note (« not linked to the test: see log »).
+- Verifier : `grep -c 'test_a_retry_after_a_failed_link_write_does_not_sync_again' tests/Feature/SpamAlertHubSpotTest.php` (0 = ouvert)
+
+## T-098 [NORMAL][alertes] Réservation d'alerte jamais rendue si la base tombe pendant l'envoi
+
+`SpamAlertService::handle` réserve l'alerte (`spam_alert_sent_at`), et la rend dans son `catch` si
+l'envoi échoue ; si la base est injoignable, cette remise échoue aussi (son exception remplace
+l'originale) et le nouvel essai trouve la réservation : `already_sent`, alerte jamais postée, et
+HubSpot a pu être écrit. Antérieur à T-067 (business-rules-scope-reviewer, revue de c53b7af). Piste :
+garder la remise (try/catch journalisé) et faire reprendre par une passe planifiée les tests réservés
+sans `spam_alert_slack_ts` au-delà d'un délai.
+- Verifier : manuel : `SELECT count(*) FROM tests WHERE spam_alert_sent_at < now() - interval '10 minutes' AND spam_alert_slack_ts IS NULL` sur la base vivante, et lecture du code de la remise (0 et remise gardée = fermé)
+
+## T-099 [NORMAL][rgpd] Retrouver une alerte Slack par l'identifiant du test : à vérifier
+
+`gdpr:erase` donne à chercher dans le canal des alertes les identifiants `MS-…` des tests et
+l'adresse masquée. L'identifiant n'est que dans un bloc de contexte et l'URL d'un bouton
+(`SpamAlertService`), le `text` du message n'a que le taux et le domaine d'envoi : la recherche Slack
+le trouve-t-elle, réponses de fil comprises ? (gdpr-compliance-reviewer, revue de c53b7af). Sinon :
+mettre l'identifiant dans le `text`.
+- Verifier : manuel : chercher dans le canal l'identifiant d'une alerte existante ; trouvé = fermé (note datée ici), sinon corriger le `text`
