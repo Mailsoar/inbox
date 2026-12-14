@@ -6,7 +6,17 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
+/**
+ * Les deux limites de la table, chacune sur ses propres lignes (revue de 456bbc6), dans une seule
+ * classe (T-016) :
+ * - quota de création de tests, types `test_email`/`test_ip`, remis à zéro à minuit, seuils
+ *   `mailsoar.rate_limit_per_email`/`_per_ip` : testQuotaRefusal() avant la création,
+ *   recordTest() après (et getRemaining, resetsAt pour l'affichage) ;
+ * - envoi des codes « mes tests », types `email`/`ip`, 3 et 5 sur 24 h glissantes
+ *   (codeRequestRefusal, recordCodeRequest).
+ */
 class VerificationRateLimit extends Model
 {
     use HasFactory;
@@ -23,15 +33,6 @@ class VerificationRateLimit extends Model
         'attempts' => 'integer',
     ];
 
-    /**
-     * Les deux limites de la table, chacune sur ses propres lignes (revue de 456bbc6), dans une seule
-     * classe (T-016) :
-     * - quota de création de tests, types `test_email`/`test_ip`, remis à zéro à minuit, seuils
-     *   `mailsoar.rate_limit_per_email`/`_per_ip` : testQuotaRefusal() avant la création,
-     *   recordTest() après (et getRemaining, resetsAt pour l'affichage) ;
-     * - envoi des codes « mes tests », types `email`/`ip`, 3 et 5 sur 24 h glissantes
-     *   (codeRequestRefusal, recordCodeRequest).
-     */
     private const TYPES = ['email' => 'test_email', 'ip' => 'test_ip'];
 
     private const CODE_LIMITS = ['email' => 3, 'ip' => 5];
@@ -64,14 +65,15 @@ class VerificationRateLimit extends Model
      * Compte une création réussie. La ligne de la veille est remise à zéro au lieu d'en créer une
      * seconde : l'index unique (identifier, type) faisait échouer la création dès le deuxième jour,
      * en silence, et plus rien n'était compté (revue de 456bbc6). Le contrôle se fait avant, par
-     * getRemaining(), qui refuse en cas d'erreur (T-035).
+     * testQuotaRefusal(), qui s'appuie sur getRemaining() : 0 en cas d'erreur, donc refus (T-035).
      */
     public static function record(string $type, string $identifier): void
     {
         try {
             static::bump(self::TYPES[$type], $identifier, now()->endOfDay());
         } catch (\Throwable $e) {
-            \Log::warning('Rate limit not recorded', ['type' => $type, 'error' => $e->getMessage()]);
+            // Pas le message : une erreur SQL cite les valeurs liées, donc l'adresse ou l'IP comptée
+            Log::warning('[QUOTA] Rate limit not recorded', ['type' => $type, 'exception' => get_class($e), 'code' => $e->getCode()]);
         }
     }
 
@@ -87,6 +89,10 @@ class VerificationRateLimit extends Model
 
             return max(0, static::limitFor($type) - $used);
         } catch (\Throwable $e) {
+            // Refus, mais visible : un type sans seuil ou une base injoignable refusait tout le monde
+            // en silence. Ni message ni identifiant : une erreur SQL cite l'adresse liée (revue de 2c0b6c6)
+            Log::error('[QUOTA] Test quota counter unreadable, refusing', ['type' => $type, 'exception' => get_class($e)]);
+
             return 0;
         }
     }

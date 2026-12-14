@@ -1,6 +1,6 @@
 # TODO — chantiers ouverts
 
-> Prochain ID : T-078
+> Prochain ID : T-080
 
 Fichier unique des items ouverts qui survivent à une session. Règles reprises d'AEDA le 2026-12-04.
 
@@ -51,47 +51,52 @@ offline_access) et renseigner `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, 
 ## T-067 [BLOQUANT][metier] Rotation d'adresses : quota par domaine du testeur, une fiche HubSpot par domaine professionnel
 
 Mesuré en production le 2026-12-14 (lecture seule) : euploading.com a créé 80 tests avec 71 adresses du
-9 au 11/12 (1 à 2 IP par jour, 20 tests par IP), soit 71 fiches HubSpot sur les 79 premières synchros de
-la période ; bitgate.com, 34 adresses les 29 et 30/11. Le quota par adresse ne voit rien, il n'existe
-aucun quota par domaine, et chaque nouvelle adresse crée une fiche HubSpot (le workflow commercial
-s'inscrit à la création). À faire : 20 tests par jour par domaine enregistrable (webmails exemptés), et
+2026-12-09 au 2026-12-11 (1 à 2 IP par jour, 20 tests par IP), soit 71 fiches HubSpot sur les 79
+premières synchros de la période ; bitgate.com, 34 adresses les 2026-11-29 et 2026-11-30. Le quota par
+adresse ne voit rien, il n'existe aucun quota par domaine, et chaque nouvelle adresse dont le test
+déclenche l'alerte spam crée une fiche HubSpot (le workflow commercial s'inscrit à la création). À faire : 20 tests par jour par domaine enregistrable (webmails exemptés), et
 une seule fiche HubSpot par domaine professionnel.
 → plans/T-067-rotation-adresses-domaine.md
-- Verifier : `grep -c "test_domain" app/Models/VerificationRateLimit.php` (0 = ouvert)
+- Verifier : `grep -c "test_domain" app/Models/VerificationRateLimit.php` (0 = quota ouvert) ; `grep -c "hubspot_domain_contact_id" app/Services/SpamAlertService.php` (0 = fiche par domaine ouverte)
 
 ## T-068 [BLOQUANT][rgpd] Consentement non vérifié envoyé à HubSpot comme « Freely given consent »
 
 Un premier consentement est enregistré sans vérifier à qui appartient l'adresse
 (`MarketingConsent.php:58-61`), puis poussé à HubSpot avec `hs_legal_basis = Freely given consent`
 (`HubSpotLeadService.php:144-158`). Rapporté par feature-challenger et gdpr-compliance-reviewer le
-2026-12-14, confirmé dans le code : euploading.com a ainsi fait passer 70 consentements scriptés (9-11/12).
+2026-12-14, confirmé dans le code : euploading.com a ainsi fait passer 70 consentements scriptés du 2026-12-09 au
+2026-12-11 (mesuré en production le 2026-12-14, lecture seule).
 Comprend le nettoyage de ces consentements dans HubSpot et dans `marketing_consents` (décision de
 l'utilisateur : retrait ou suppression).
-- Verifier : `grep -c "verified_owner" app/Services/HubSpotLeadService.php` (0 = ouvert) ; manuel : nettoyage des consentements euploading.com fait
+- Verifier : manuel : un test Feature prouve qu'un consentement donné par une adresse non vérifiée n'est
+  plus envoyé à HubSpot avec `hs_legal_basis`, et le nettoyage des consentements euploading.com est fait
 
 ## T-069 [BLOQUANT][securite] Clés reCAPTCHA absentes en production, sans aucun signal
 
 Vérifié le 2026-12-10 dans la config en cache de production : ni clé de site ni secret, donc
 `recaptchaRequired()` renvoie false et le formulaire public n'a aucun contrôle anti-robot, sans le
-moindre journal (`TestController.php:891-902`). À faire avant le déploiement de T-067 : poser les clés
+moindre journal (`TestController::recaptchaRequired`). À faire avant le déploiement de T-067 : poser les clés
 (puis `config:cache` en production) et rendre leur absence visible en production (journal d'erreur ou
-contrôle de santé).
-- Verifier : manuel : en production, `php artisan tinker --execute 'var_dump((bool) config("services.recaptcha.secret"));'` affiche false (= ouvert)
+contrôle de santé). Clés absentes aussi sur inbox-dev (vérifié le 2026-12-14).
+- Verifier : manuel : en production, `php artisan tinker --execute 'var_dump((bool) config("services.recaptcha.secret"));'` affiche false (= clés ouvertes) ; `sed -n '/function recaptchaRequired/,/^    }/p' app/Http/Controllers/TestController.php | grep -c "Log::"` (1 = absence muette, ouvert)
 
 ## T-070 [NORMAL][alertes] Fils Slack groupés sur un domaine d'envoi partagé par un routeur
 
-`openThreadFor` regroupe les alertes sur `sending_domain` pendant 7 jours (`SpamAlertService.php:187-197`).
-Mesuré en production le 2026-12-14 : 34 tests bitgate.com ont `pm.mtasv.net` (Return-Path partagé de
-Postmark) pour domaine d'envoi ; deux clients sans rapport de ce routeur partagent un même fil.
-- Verifier : `grep -c "where('sending_domain', \$domain)" app/Services/SpamAlertService.php` (1 = ouvert tant que les domaines partagés ne sont pas écartés)
+`openThreadFor` regroupe les alertes sur `sending_domain` pendant 7 jours (`SpamAlertService::openThreadFor`).
+Mesuré en production le 2026-12-14 : 34 tests d'un seul client (bitgate.com) ont `pm.mtasv.net`
+(Return-Path partagé de Postmark) pour domaine d'envoi. Que deux clients sans rapport de ce routeur
+partagent un même fil est déduit du code, non mesuré.
+- Verifier : `grep -c "mtasv.net" config/mailsoar.php app/Services/SpamAlertService.php` (0 partout = ouvert)
 
 ## T-071 [NORMAL][ui] Refus de création de test en anglais en dur
 
-13 messages `'message' => '…'` en anglais en dur dans `TestController` (compté le 2026-12-14), affichés
-tels quels par `welcome.blade.php` (zone d'erreur), plus les replis JS « Error » et « Network error ».
+Compté le 2026-12-14 après 2c0b6c6 : dans `TestController`, 8 refus de création en anglais en dur
+(dont les deux refus de quota, déplacés dans `VerificationRateLimit::TEST_LIMIT_MESSAGES`), 1 message de
+succès et 4 messages de l'annulation ; 2 `withErrors` en français en dur (IP refusée, domaine refusé,
+formulaire « mes tests ») ; les replis JS « Error » et « Network error » de `welcome.blade.php`.
 Rapporté par ui-consistency-reviewer et business-rules-scope-reviewer. Les remplacer par des clés
 `lang/fr` et `lang/en` ; aucun texte ne doit suggérer d'utiliser une autre adresse.
-- Verifier : `grep -cE "'message' => '[A-Z]" app/Http/Controllers/TestController.php app/Models/VerificationRateLimit.php` (un total supérieur à 0 = ouvert)
+- Verifier : `grep -cE "'message' => '[A-Z]|withErrors\(\['[a-z_]+' => '" app/Http/Controllers/TestController.php; grep -c "'Daily limit" app/Models/VerificationRateLimit.php` (un total supérieur à 0 = ouvert)
 
 ## T-072 [NORMAL][crm] Événement de timeline HubSpot « Inbox test completed » : faisabilité
 
@@ -105,7 +110,7 @@ d'un compte développeur : non vérifié, à confirmer dans le portail et la doc
 `config/mailsoar.php` et 6 replis dans `app/` restituent 50 tests par adresse et 100 par IP, alors que
 le dev et la production tournent à 10 et 20 (`.env`, vérifié le 2026-12-10). Un serveur sans ces
 variables a des quotas 5 fois plus lâches.
-- Verifier : `grep -rnE "rate_limit_per_(email|ip)', (50|100)" app | wc -l` (plus de 0 = ouvert)
+- Verifier : `grep -rnE "(rate_limit_per_(email|ip)'|RATE_LIMIT_PER_(EMAIL|IP)'), (50|100)" app config | wc -l` (plus de 0 = ouvert ; 5 le 2026-12-14 après 2c0b6c6)
 
 ## T-074 [NORMAL][outillage] plan_files garde une virgule finale après un chemin
 
@@ -119,18 +124,21 @@ printf '%s\n' '## Fichiers prévus' '' '- `a.php`, `b.php`' > /tmp/pf.md
 bash -c 'source .claude/hooks/lib/common.sh; source .claude/hooks/plan-lib.sh; plan_files "$(cat /tmp/pf.md)"' | grep -c ','
 ```
 
-## T-075 [NORMAL][doc] Commentaire du seuil d'alerte : « emails reçus » au lieu de « toutes les boîtes »
+## T-075 [NORMAL][doc] Commentaire du seuil d'alerte : « emails reçus » au lieu des boîtes joignables du test
 
 Les commentaires de `config/mailsoar.php` (bloc `spam_alert`) parlent d'une part des emails reçus, alors
-que le dénominateur est l'ensemble des boîtes du test (`SpamAlertService.php`, `placementCounts`).
-Rapporté par business-rules-scope-reviewer le 2026-12-14, confirmé.
+que le dénominateur est le nombre de boîtes du test moins les boîtes injoignables
+(`ComplianceScoreService::placementCounts`, `unavailableCount`). Le commentaire de `SpamAlertService`
+(« toutes les boîtes ») est imprécis lui aussi. Rapporté par business-rules-scope-reviewer le 2026-12-14,
+confirmé dans le code.
 - Verifier : `grep -c "emails reçus" config/mailsoar.php` (plus de 0 = ouvert)
 
-## T-076 [NORMAL][securite] Adresses non vérifiées : quota de domaine contourné, une fiche HubSpot par adresse
+## T-076 [BLOQUANT][securite] Adresses non vérifiées : quota de domaine contourné, une fiche HubSpot par adresse
 
 Une adresse inventée sur un webmail (exempté) ou sur un domaine sans MX (accepté par
-`MxDetectionService.php:46-53`) échappe au quota par domaine de T-067 et crée sa propre fiche HubSpot à
-l'alerte. Rapporté par laravel-security-reviewer le 2026-12-14. Piste : ne créer une fiche HubSpot que
+`MxDetectionService::analyzeEmail`, branche « Aucun enregistrement MX ») échappe au quota par domaine de T-067 et crée sa propre fiche HubSpot à
+l'alerte. Rapporté par laravel-security-reviewer le 2026-12-14, code vérifié ; BLOQUANT par la règle 0
+(faille possible aujourd'hui, et reCAPTCHA est éteint en production, T-069). Piste : ne créer une fiche HubSpot que
 pour une adresse vérifiée par code ; à décider.
 - Verifier : manuel : décision écrite sur la création de fiches pour les adresses non vérifiées
 
@@ -139,5 +147,30 @@ pour une adresse vérifiée par code ; à décider.
 `storage/app/psl/public_suffix_list.dat` manque sur inbox-dev (présent en production) : le domaine
 organisationnel y passe par le repli à deux libellés, et `DmarcAnalyzer::rules()` ne retient pas
 l'absence, d'où un avertissement à chaque appel. Rapporté par architecture-steward et
-laravel-security-reviewer le 2026-12-14, vérifié.
-- Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = ouvert)
+laravel-security-reviewer le 2026-12-14, vérifié dans le code (aucun journal du dev à cette date : il n'a
+aucun test). Aucune commande ni doc ne pose ce fichier (vérifié le 2026-12-14) : un nouveau serveur
+retombe en silence sur le repli, faux pour co.uk et les autres suffixes à plusieurs libellés.
+- Verifier : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent en dev) ; `grep -rlc "public_suffix_list" docs README.md app/Console | wc -l` (0 = mise en place non documentée, ouvert) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()`
+
+## T-078 [NORMAL][ui] Langue résolue à huit endroits, deux replis navigateur qui divergent
+
+Rapporté par architecture-steward le 2026-12-14 (revue de 2c0b6c6), vérifié dans le code :
+`HomeController` (index, standalone), `TestController` (create, instructions, track, trackStandalone,
+store, `getLanguage`), `MarketingConsentController` et la route de connexion admin résolvent chacun la
+langue. `detectLanguage` est copié dans deux contrôleurs et contredit le repli de
+`TestController::getLanguage` : sans langue en session, `Accept-Language: de-DE,de;q=0.9,en;q=0.8` donne
+l'anglais sur l'accueil et le suivi, le français sur « mes tests » (et l'inverse pour
+`en-US,en;q=0.9,fr;q=0.5`) ; un visiteur de l'iframe, qui n'écrit jamais la session, y est exposé.
+À faire : un seul résolveur (valeur explicite, enregistrement en session ou non, politique de repli).
+- Verifier : `grep -c "function detectLanguage" app/Http/Controllers/HomeController.php app/Http/Controllers/TestController.php` (1 chacun = ouvert)
+
+## T-079 [NORMAL][outillage] Fichiers d'agents : un fait périmé et des numéros de ligne qui ont dérivé
+
+Rapporté par claude-docs-auditor le 2026-12-14 (revue de 2c0b6c6), vérifié pour le premier point :
+`.claude/agents/laravel-security-reviewer.md` dit que reCAPTCHA n'est vérifié que si le champ est
+présent, faux depuis T-009 (exigé dès qu'il est configuré). Numéros de ligne périmés, à remplacer par
+des noms de méthodes : `ui-consistency-reviewer.md` (lignes de `setLocale`), `feature-challenger.md`
+(`default_test_size`), `laravel-security-reviewer.md` (`verifyRecaptcha`), `laravel-best-practices.md`
+(taille de `TestController`). La liste des journaux de `gdpr-compliance-reviewer.md` omet le journal
+`[TEST_CREATE]` de `store()` (corrigé avec T-067 commit 2, qui modifie ce fichier).
+- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert)

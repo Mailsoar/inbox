@@ -88,12 +88,57 @@ class PublicTestCreationTest extends TestCase
             $this->createTest(['g-recaptcha-response' => 'token', 'lang' => 'de'])->json('message'));
     }
 
+    public function test_a_session_language_outside_fr_and_en_is_ignored(): void
+    {
+        // Les écrivains de la session comparaient en mode lâche : un JSON {"lang": true} y laissait
+        // true, que store() passait tel quel à setLocale (revue de 2c0b6c6)
+        config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => 'site']);
+        Http::fake(['www.google.com/*' => Http::response(['success' => false])]);
+
+        $this->withSession(['language' => true])->withHeader('Accept-Language', 'fr-FR');
+
+        $this->assertSame(__('messages.verification.recaptcha_failed', [], 'fr'),
+            $this->createTest(['g-recaptcha-response' => 'token'])->json('message'));
+    }
+
+    public function test_the_page_language_becomes_the_test_language(): void
+    {
+        // TestService enregistre app()->getLocale() : la langue du test, donc le propriétaire HubSpot
+        // du lead et la langue du consentement, suit désormais la page ; avant 2c0b6c6 tout était « en »
+        EmailAccount::create(['email' => 'seed@example.com', 'provider' => 'imap', 'is_active' => true]);
+        $locales = [];
+        $this->mock(TestService::class, function ($mock) use (&$locales) {
+            $mock->shouldReceive('createTest')->andReturnUsing(function (array $data) use (&$locales) {
+                $locales[] = app()->getLocale();
+
+                return Test::create(['unique_id' => 'MS-'.strtoupper(substr(md5((string) microtime(true)), 0, 6)),
+                    'visitor_email' => $data['visitor_email'], 'visitor_ip' => $data['visitor_ip'],
+                    'timeout_at' => now()->addMinutes(30), 'expires_at' => now()->addDays(7)]);
+            });
+        });
+
+        $this->createTest(['lang' => 'fr'])->assertJson(['success' => true]);
+        $this->createTest(['visitor_email' => 'bob@example.com', 'lang' => 'en'])->assertJson(['success' => true]);
+
+        $this->assertSame(['fr', 'en'], $locales);
+    }
+
+    public function test_an_unreadable_quota_counter_refuses_and_is_logged(): void
+    {
+        // Un compteur illisible refuse (T-035), mais plus en silence (revue de 2c0b6c6)
+        Log::spy();
+        $this->assertSame(0, VerificationRateLimit::getRemaining('domain', 'acme.com'));
+        Log::shouldHaveReceived('error')->withArgs(fn ($message, $context) => str_contains($message, 'quota')
+            && $context['type'] === 'domain' && ! str_contains(json_encode($context), 'acme.com'))->once();
+    }
+
     public function test_the_check_limits_endpoint_is_gone(): void
     {
         // Public, sans throttle et sans appelant : il révélait le quota restant de n'importe quelle
         // adresse, donc si une personne nommée avait testé aujourd'hui (revue du plan T-067)
         $this->assertFalse(Route::has('test.check-limits'));
-        $this->assertContains($this->post('/test/check-limits', ['email' => 'alice@example.com'])->status(), [404, 405]);
+        // 405 : seule une route GET (/test/{unique_id}) correspond encore à ce chemin, aucune en POST
+        $this->post('/test/check-limits', ['email' => 'alice@example.com'])->assertMethodNotAllowed();
     }
 
     public function test_an_unknown_quota_type_has_no_limit(): void

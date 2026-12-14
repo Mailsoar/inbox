@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Console\Concerns\PostsMailboxAlerts;
+use App\Helpers\EmailHelper;
 use App\Models\MarketingConsent;
 use App\Services\HubSpotLeadService;
 use App\Services\LoggerService;
@@ -51,7 +52,7 @@ class WithdrawMarketingConsentJob implements ShouldQueue
     public function failed(?\Throwable $e): void
     {
         $this->logger = new LoggerService('marketing-consent');
-        $domain = substr((string) strrchr($this->email, '@'), 1) ?: 'unknown';
+        $domain = EmailHelper::domainOf($this->email) ?: 'unknown';
         $this->logger->error('HubSpot consent withdrawal failed after all retries', ['domain' => $domain]);
         $this->notifySlack(":rotating_light: A marketing consent withdrawal could not reach HubSpot after {$this->tries} tries (address @{$domain}). "
             ."Retry the failed job from the admin « File d'attente » page within 7 days, or withdraw the consent by hand in HubSpot."

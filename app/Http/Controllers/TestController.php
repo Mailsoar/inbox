@@ -54,7 +54,7 @@ class TestController extends Controller
     {
         // Gérer le changement de langue
         if ($request->has('lang')) {
-            $language = in_array($request->lang, ['fr', 'en']) ? $request->lang : 'fr';
+            $language = in_array($request->lang, ['fr', 'en'], true) ? $request->lang : 'fr';
             session(['language' => $language]);
             app()->setLocale($language);
         } else {
@@ -74,10 +74,12 @@ class TestController extends Controller
     public function store(Request $request)
     {
         if ($request->ajax()) {
-            // Langue des messages renvoyés : celle que le formulaire envoie (l'iframe n'a pas de session
-            // utilisable), sinon la session, sinon le navigateur ; jamais celle du processus (T-067)
-            $lang = $request->input('lang');
-            app()->setLocale(in_array($lang, ['fr', 'en'], true) ? $lang : session('language', $this->detectLanguage($request)));
+            // Langue des messages renvoyés et du test créé : celle que le formulaire envoie (l'iframe n'a
+            // pas de session utilisable), sinon la session, sinon le navigateur ; jamais celle du
+            // processus (T-067). Chaque valeur est vérifiée : la session a pu garder autre chose.
+            $lang = collect([$request->input('lang'), session('language')])
+                ->first(fn ($value) => in_array($value, ['fr', 'en'], true)) ?? $this->detectLanguage($request);
+            app()->setLocale($lang);
 
             // Ni adresse ni IP : le domaine suffit à suivre l'activité (T-033)
             Log::info('[TEST_CREATE] Store method started', [
@@ -259,7 +261,7 @@ class TestController extends Controller
     {
         // Gérer le changement de langue
         if ($request->has('lang')) {
-            $language = in_array($request->lang, ['fr', 'en']) ? $request->lang : 'fr';
+            $language = in_array($request->lang, ['fr', 'en'], true) ? $request->lang : 'fr';
             session(['language' => $language]);
             app()->setLocale($language);
         } else {
@@ -285,7 +287,7 @@ class TestController extends Controller
     public function track(Request $request, $trackingId)
     {
         if ($request->has('lang')) {
-            $language = in_array($request->lang, ['fr', 'en']) ? $request->lang : 'fr';
+            $language = in_array($request->lang, ['fr', 'en'], true) ? $request->lang : 'fr';
             session(['language' => $language]);
             app()->setLocale($language);
         } else {

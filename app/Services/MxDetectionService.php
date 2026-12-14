@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Helpers\EmailHelper;
 use App\Models\AntispamSystem;
 use App\Models\EmailProvider;
 use Illuminate\Support\Facades\Cache;
@@ -13,7 +14,7 @@ class MxDetectionService
      */
     public function analyzeEmail(string $email): array
     {
-        $domain = strtolower(substr($email, strpos($email, '@') + 1));
+        $domain = EmailHelper::domainOf($email);
 
         // 1. Vérifier d'abord dans la base de providers
         $provider = EmailProvider::findByDomain($domain);

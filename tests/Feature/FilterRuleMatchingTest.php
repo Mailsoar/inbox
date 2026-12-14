@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\EmailHelper;
 use App\Http\Controllers\Admin\FilterRuleController;
+use App\Models\EmailProvider;
 use App\Models\FilterRule;
 use App\Services\MxDetectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -92,6 +93,28 @@ class FilterRuleMatchingTest extends TestCase
 
         $this->assertTrue($valid->invoke(null, '10.*.*.*'));
         $this->assertFalse($valid->invoke(null, '999.*.*.*'));
+    }
+
+    public function test_the_provider_check_reads_the_domain_after_the_last_at(): void
+    {
+        // Le validateur du formulaire lisait le domaine après le PREMIER @ : un fournisseur bloqué
+        // passait derrière une partie locale entre guillemets (revue de 2c0b6c6)
+        EmailProvider::create(['name' => 'tempmail', 'display_name' => 'TempMail', 'provider_type' => 'temporary',
+            'is_valid' => true, 'detection_priority' => 100, 'domains' => ['tempmail.example']]);
+
+        $this->assertFalse((new MxDetectionService)->analyzeEmail('"a@b"@TempMail.example')['valid']);
+    }
+
+    public function test_the_admin_tester_reads_the_domain_after_the_last_at(): void
+    {
+        $this->rule('domain', 'yopmail.com');
+
+        $result = app(FilterRuleController::class)->test(Request::create('/', 'POST', [
+            'test_value' => '"a@b"@YopMail.com', 'test_type' => 'email',
+        ]))->getData(true);
+
+        $this->assertTrue($result['domain_blocked']);
+        $this->assertTrue($result['blocked']);
     }
 
     public function test_an_mx_rule_blocks_a_domain_hosted_by_that_mail_server(): void

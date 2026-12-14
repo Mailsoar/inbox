@@ -10,7 +10,7 @@ class HomeController extends Controller
     public function index(Request $request, PublicTestPreview $preview)
     {
         if ($request->has('lang')) {
-            $language = in_array($request->lang, ['fr', 'en']) ? $request->lang : 'fr';
+            $language = in_array($request->lang, ['fr', 'en'], true) ? $request->lang : 'fr';
             session(['language' => $language]);
             app()->setLocale($language);
         } else {
