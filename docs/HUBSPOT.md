@@ -81,9 +81,8 @@ initiale. Ne sont à effacer que :
   figé tant que Slack garde des alertes qui le portent ; à un nouvel essai, elle suit la colonne
   `hubspot_domain_contact_id` et nomme le domaine de rattachement, ou, si l'adresse n'est plus sur
   un domaine professionnel, le domaine enregistrable de l'adresse ; « its domain » si la Public
-  Suffix List manque à ce moment) : un collègue du domaine
-  rattaché à cette fiche a le même bouton, la même adresse masquée s'il a la même initiale, et
-  souvent le même domaine d'envoi.
+  Suffix List manque à ce moment) : un collègue du domaine rattaché à cette fiche a le même bouton,
+  la même adresse masquée s'il a la même initiale, et souvent le même domaine d'envoi.
 
 Les autres ne se départagent pas sûrement : le domaine d'envoi (la commande liste ceux des tests
 encore présents, sans caractères de contrôle ni de mise en forme) n'est qu'un indice, qui ne sépare

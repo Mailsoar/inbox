@@ -27,11 +27,13 @@
   texte que dans le même message font échouer la seconde. Des positives à texte distinctif, chacune
   sur son propre message ; une négative sur un message qu'aucune positive ne prend, ou dans son
   propre appel : un test à part sur le même état, ou, dans le même test, un PREMIER appel en
-  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes, avec des
-  doubles sans compte d'appels ni séquence : le `--dry-run` de `gdpr:erase` interroge HubSpot) — un
-  second appel ordinaire relance la commande sur ce que le premier a laissé. Chaque appel chaîné
-  jusqu'au bout, sans variable : un `PendingCommand` gardé dans une variable ne tourne qu'à sa
-  destruction, après l'appel suivant, et ses attentes vont au test, donc au mock de cet appel.
+  `--dry-run` (si la commande en a un, pour un message identique dans les deux modes ; les doubles
+  voient aussi ses appels — le `--dry-run` de `gdpr:erase` interroge HubSpot — : ni compte d'appels,
+  ni séquence, ni assertion d'appel comme `shouldHaveReceived` ou `Http::assertSent`/`assertNotSent`
+  qui ne distingue pas les deux appels) — un second appel ordinaire relance la commande sur ce que
+  le premier a laissé. Chaque appel chaîné jusqu'au bout, sans variable : un `PendingCommand` ne
+  tourne qu'à sa destruction (ou à un `->run()`) et range ses attentes de sortie dans le test ; le
+  premier appel qui tourne prend celles de tous les appels en attente, les autres tournent sans.
 - La suite est verte depuis f2b7254 (T-001 fermé) : un échec est une régression. Le pre-push la
   refuse rouge à partir de `SUITE_ENFORCE_FROM`.
 - **Tests de l'outillage** : `bash scripts/test-hooks.sh` (bac à sable sous /tmp, jamais ce checkout).

@@ -84,7 +84,9 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   compris). Le domaine d'envoi est échappé dans le texte de notification Slack. À la reprise d'une
   alerte déjà synchronisée sur la fiche du testeur, la note Slack dit « contact already synced on a
   previous attempt » au lieu de « existing contact updated » ; sur la fiche d'un collègue rattaché,
-  elle redit la note de rattachement, même si le domaine est devenu un webmail entre-temps.
+  elle redit la note de rattachement, même si le domaine est devenu un webmail entre-temps, en
+  nommant le domaine de rattachement (ou, si l'adresse n'est plus sur un domaine professionnel, son
+  domaine enregistrable ; « its domain » sans Public Suffix List).
 - Démon `emails:watch` : limite de chaque worker portée de 180 à 300 s (120 s de file, le plus long
   job, une lecture IMAP bloquée de 30 s et une marge) ; à 180 s, un worker pouvait être tué en plein
   job.

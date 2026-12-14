@@ -356,11 +356,12 @@ distinguer d'une alerte jamais envoyée (marque écrite avant l'envoi, ou recher
 `spam_alert_slack_ts`) : elle vient d'un worker tué pendant `post()` (jusqu'à
 `SpamAlertService::SLACK_TIMEOUT_SECONDS`, Slack a pu accepter le message ou non), d'une alerte
 postée dont le ts n'a pas été écrit, ou d'un échec Slack suivi d'une base injoignable (le `catch`
-ne peut rien écrire), le cas du titre. « Au plus une fois » (garder la ligne) laisse donc perdue
-l'alerte du titre ; « au moins une fois » (la renvoyer) reposte les alertes déjà postées (doublon
-Slack et, sans id HubSpot, double compte, T-097), sauf si la passe cherche d'abord l'alerte dans le
-canal (revues de a896e9c, c7a61e0 et 0e598ef).
-- Verifier : manuel : un test Feature nommé ici couvre, par état de ligne : une réservation plus vieille que la durée du job (`SendSpamAlertJob::$timeout`) sans marque ni `spam_alert_slack_ts` (renvoyée) ; une réservation avec marque sans `spam_alert_slack_ts`, l'alerte trouvée dans le canal (ts repris, pas de nouvel envoi) et absente (renvoyée) — ou, sans recherche dans le canal, le doublon accepté par l'utilisateur, écrit ici et daté ; une réservation avec `spam_alert_slack_ts` (jamais renvoyée) ; et la garantie retenue est écrite dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
+ne peut rien écrire) ; le worker tué avant que Slack accepte et l'échec suivi de la panne sont les
+cas du titre. « Au plus une fois » (garder la ligne) laisse donc perdue l'alerte du titre ; « au
+moins une fois » (la renvoyer) reposte les alertes déjà postées (doublon Slack et, sans id HubSpot,
+double compte, T-097), sauf si la passe cherche d'abord l'alerte dans le canal, et dans le fil du
+parent pour une suite de fil (revues de a896e9c à 5fd9625).
+- Verifier : manuel : avec une marque écrite avant l'envoi, un test Feature nommé ici couvre, par état de ligne : une réservation plus vieille que la durée du job (`SendSpamAlertJob::$timeout`) sans marque ni `spam_alert_slack_ts` (renvoyée) ; une réservation avec marque sans `spam_alert_slack_ts`, l'alerte trouvée dans le canal (ts repris, pas de nouvel envoi), postée en fil et trouvée dans le fil du parent (`conversations.replies`, ts du parent repris, pas de nouvel envoi) et absente (renvoyée) — ou, sans recherche dans le canal, renvoyée et le doublon accepté par l'utilisateur, écrit ici et daté ; une réservation avec `spam_alert_slack_ts` (jamais renvoyée) ; une autre conception (recherche sans marque) écrit ici sa propre liste d'états avant le code ; et la garantie retenue est écrite dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -497,7 +498,7 @@ vérifiée. Pistes, par l'utilisateur :
 - un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
   `credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
   d'identifiants lisible par d'autres.
-- Verifier : `{ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_CONFIG_NOSYSTEM; for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" rev-parse --git-dir >/dev/null 2>&1 || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; une erreur de `git` et une release que `git` refuse de lire (propriétaire du dossier ou de `.git` différent) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
+- Verifier : `{ unset $(env | grep -o '^GIT_[A-Za-z0-9_]*') XDG_CONFIG_HOME; export HOME=/home/forge; for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" rev-parse --git-dir >/dev/null 2>&1 || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; les variables `GIT_*` héritées sont retirées, `HOME` fixé ; une erreur de `git` et une release que `git` refuse de lire (propriétaire du dossier ou de `.git` différent) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
 ## T-097 [BLOQUANT][crm] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
@@ -546,13 +547,20 @@ gardée après une demande d'effacement). Trois voies, à choisir par l'utilisat
   même domaine d'adresse (des collègues, ou n'importe qui pour un webmail) ; celles qui portent la
   note ont leurs chiffres dans l'historique d'une fiche HubSpot, les autres (synchro en échec,
   forcées, sans HubSpot) n'ont aucune copie et disparaissent ;
-- les faire expirer avec leur test : `tests:clean` ne touche pas à Slack aujourd'hui. Une rétention
-  du canal alignée sur `test_retention_days` les atteint toutes, existantes comprises. Supprimer ou
-  caviarder l'alerte depuis `tests:clean` (`chat.delete`, `chat.update`) demande une nouvelle
-  colonne : `spam_alert_slack_ts` garde l'horodatage du message d'origine pour une suite de fil
-  (l'utiliser effacerait l'alerte d'un autre test) et rien pour une alerte forcée ; les alertes
-  déjà dans le canal resteraient (gdpr-compliance-reviewer, revues de a896e9c, c7a61e0 et 0e598ef ;
-  non vérifié : la rétention de l'espace Slack, la fréquence des fusions de fiches).
+- les faire expirer avec leur test : `tests:clean` ne touche pas à Slack aujourd'hui. Trois
+  variantes. Une rétention du canal alignée sur `test_retention_days` les atteint toutes,
+  existantes comprises, mais le canal est celui du suivi des leads (`#internal-leads-inbox`,
+  `config/services.php`) : elle efface aussi les réponses de l'équipe dans les fils et tout autre
+  message plus vieux (7 jours par défaut, 90 en production), sauf à déplacer les alertes dans un
+  canal à elles. Un balayage par âge des seuls messages du bot (`conversations.history`, puis
+  `conversations.replies` pour les fils, puis `chat.delete`) atteint aussi les alertes existantes
+  et forcées sans toucher aux messages humains, s'il a la portée `channels:history` (ou
+  `groups:history`), non vérifiée sur le jeton. Supprimer l'alerte de chaque test purgé demande une
+  nouvelle colonne : `spam_alert_slack_ts` garde l'horodatage du message d'origine pour une suite
+  de fil (l'utiliser effacerait l'alerte d'un autre test) et rien pour une alerte forcée ; les
+  alertes déjà dans le canal resteraient (gdpr-compliance-reviewer et business-rules-scope-reviewer,
+  revues de a896e9c à 5fd9625 ; non vérifié : la rétention de l'espace Slack, la fréquence des
+  fusions de fiches).
 - Verifier : manuel : la décision de l'utilisateur est notée ici, datée ; la consigne de `GdprEraseCommand` (« Les autres ne se départagent pas sûrement ») dit ce qu'il faut faire de ces alertes ; `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la doc écrite
 
 ## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte

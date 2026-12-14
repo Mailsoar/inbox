@@ -227,12 +227,12 @@ class SpamAlertService
             // rattachement n'est pas gardé : recalculé avec la liste seulement, le repli à libellés
             // nommerait gouv.fr pour dgfip.gouv.fr (revue de 0e598ef)
             $domain = EmailHelper::domainOf($test->visitor_email);
-            $domain = DmarcAnalyzer::hasPublicSuffixList()
+            $named = DmarcAnalyzer::hasPublicSuffixList()
                 ? ($businessDomain ?? (DmarcAnalyzer::organizationalDomain($domain) ?: $domain))
                 : null;
 
             return ['id' => $test->hubspot_domain_contact_id, 'owner' => null, 'created' => null,
-                'domain' => $domain ?: 'its domain'];
+                'domain' => $named ?: 'its domain'];
         }
 
         if (! $this->hubspot->isConfigured()) {
