@@ -341,27 +341,32 @@ saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
 
 `SpamAlertService::handle` réserve l'alerte (`spam_alert_sent_at`) avant l'envoi et ne la rend que
 dans son `catch` : un worker tué en plein job (limite du démon, mémoire, redémarrage) laisse la
-réservation prise, et le nouvel essai du job répond `already_sent` sans rien envoyer. Rapporté par
-mailbox-integration-reviewer le 2026-12-14 (revue de 56684a5), vérifié dans le code ; la limite du
-démon, portée de 180 à 300 s, ne tue plus un worker en plein job ordinaire, les autres causes
-restent. Même perte quand la base tombe pendant l'envoi : la remise de la réservation, dans le
-`catch`, échoue aussi (son exception remplace l'originale), et un `try/catch` autour ne suffit pas
-(la base est toujours injoignable) ; seule une passe qui reprend les réservations sans
-`spam_alert_slack_ts` au-delà d'un délai couvre les deux cas (business-rules-scope-reviewer, revues de
-c53b7af et e8c6f7b). Réserve : `spam_alert_slack_ts` est écrit par une mise à jour à part, après
-`post()` : la base tombée juste après un envoi réussi laisse une alerte postée sans lui, que cette
-passe reposterait (doublon Slack et, sans id HubSpot, double compte, T-097) ; la passe doit la
-distinguer d'une alerte jamais envoyée (marque écrite avant l'envoi, ou recherche dans le canal)
-(revue de be82838). Une marque en base ne tranche pas la ligne (réservation, marque, sans
-`spam_alert_slack_ts`) : elle vient d'un worker tué pendant `post()` (jusqu'à
-`SpamAlertService::SLACK_TIMEOUT_SECONDS`, Slack a pu accepter le message ou non), d'une alerte
-postée dont le ts n'a pas été écrit, ou d'un échec Slack suivi d'une base injoignable (le `catch`
-ne peut rien écrire) ; le worker tué avant que Slack accepte et l'échec suivi de la panne sont les
-cas du titre. « Au plus une fois » (garder la ligne) laisse donc perdue l'alerte du titre ; « au
-moins une fois » (la renvoyer) reposte les alertes déjà postées (doublon Slack et, sans id HubSpot,
-double compte, T-097), sauf si la passe cherche d'abord l'alerte dans le canal, et dans le fil du
-parent pour une suite de fil (revues de a896e9c à 5fd9625).
-- Verifier : manuel : avec une marque écrite avant l'envoi, un test Feature nommé ici couvre, par état de ligne : une réservation plus vieille que la durée du job (`SendSpamAlertJob::$timeout`) sans marque ni `spam_alert_slack_ts` (renvoyée) ; une réservation avec marque sans `spam_alert_slack_ts`, l'alerte trouvée dans le canal (ts repris, pas de nouvel envoi), postée en fil et trouvée dans le fil du parent (`conversations.replies`, ts du parent repris, pas de nouvel envoi) et absente (renvoyée) — ou, sans recherche dans le canal, renvoyée et le doublon accepté par l'utilisateur, écrit ici et daté ; une réservation avec `spam_alert_slack_ts` (jamais renvoyée) ; une autre conception (recherche sans marque) écrit ici sa propre liste d'états avant le code ; et la garantie retenue est écrite dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
+réservation prise, et le nouvel essai du job répond `already_sent` sans rien envoyer. Même perte
+quand la base tombe pendant l'envoi : la remise de la réservation, dans le `catch`, échoue aussi
+(son exception remplace l'originale). Seule une reprise des réservations sans `spam_alert_slack_ts`
+couvre ces cas, et elle doit distinguer une alerte jamais envoyée d'une alerte postée dont le ts
+n'a pas été écrit (mise à jour à part, après `post()`), sous peine de doublon Slack et, sans id
+HubSpot, de double compte (T-097). Ni une marque en base écrite avant l'envoi ni l'âge ne tranchent
+un worker tué pendant `post()` (jusqu'à `SpamAlertService::SLACK_TIMEOUT_SECONDS`) : seule une
+recherche dans le canal le fait ; sans elle, l'utilisateur choisit « au plus une fois » (perte) ou
+« au moins une fois » (doublon). Le doublon existe déjà sur un chemin ordinaire : Slack qui accepte
+mais répond après le délai fait rendre la réservation par le `catch`, et le nouvel essai reposte.
+(mailbox-integration-reviewer et business-rules-scope-reviewer, revues de 56684a5 à 98d2af7.)
+
+États à couvrir, chacun par un test (une conception sans marque les reprend tous) :
+1. réservation plus jeune que `SendSpamAlertJob::$timeout`, marquée ou non : pas touchée (un worker
+   peut être dans `post()`) ;
+2. réservation plus vieille, sans marque ni ts : renvoyée ;
+3. réservation plus vieille, marquée, sans ts : alerte trouvée dans le canal (ts repris, pas de
+   nouvel envoi), suite de fil trouvée dans le fil du parent (`conversations.replies`, avec le
+   `thread_ts` réellement utilisé, gardé par la marque : `openThreadFor` recalculé peut ne plus le
+   rendre), absente (renvoyée) ; ou, sans recherche, renvoyée et doublon accepté par l'utilisateur ;
+4. réservation rendue par le `catch`, marquée, sans ts (Slack lent) : le nouvel essai du job cherche
+   avant d'envoyer, ou doublon accepté ;
+5. réservation sans ts antérieure au déploiement de la reprise : jamais renvoyée à l'aveugle
+   (recherche, ou liste soumise à l'utilisateur), avec un âge plafond ;
+6. réservation avec `spam_alert_slack_ts` : jamais renvoyée.
+- Verifier : manuel : chaque état de la liste ci-dessus est couvert par un test Feature nommé ici ; un état découvert en revue s'ajoute à la liste avant la fermeture ; tout doublon accepté et la garantie retenue (« au plus » ou « au moins une fois ») sont décidés par l'utilisateur, notés ici et datés, puis écrits dans le docblock de `SpamAlertService::handle` et dans `docs/HUBSPOT.md`
 
 ## T-089 [NORMAL][config] Laravel 10 sous PHP 8.5 : dépréciation à chaque sortie d'une commande appelée par Artisan::call
 
@@ -548,19 +553,26 @@ gardée après une demande d'effacement). Trois voies, à choisir par l'utilisat
   note ont leurs chiffres dans l'historique d'une fiche HubSpot, les autres (synchro en échec,
   forcées, sans HubSpot) n'ont aucune copie et disparaissent ;
 - les faire expirer avec leur test : `tests:clean` ne touche pas à Slack aujourd'hui. Trois
-  variantes. Une rétention du canal alignée sur `test_retention_days` les atteint toutes,
-  existantes comprises, mais le canal est celui du suivi des leads (`#internal-leads-inbox`,
+  variantes. Une rétention du canal alignée sur `test_retention_days` les atteint toutes, existantes
+  comprises, mais le canal est celui du suivi des leads (`#internal-leads-inbox`,
   `config/services.php`) : elle efface aussi les réponses de l'équipe dans les fils et tout autre
-  message plus vieux (7 jours par défaut, 90 en production), sauf à déplacer les alertes dans un
-  canal à elles. Un balayage par âge des seuls messages du bot (`conversations.history`, puis
-  `conversations.replies` pour les fils, puis `chat.delete`) atteint aussi les alertes existantes
-  et forcées sans toucher aux messages humains, s'il a la portée `channels:history` (ou
-  `groups:history`), non vérifiée sur le jeton. Supprimer l'alerte de chaque test purgé demande une
-  nouvelle colonne : `spam_alert_slack_ts` garde l'horodatage du message d'origine pour une suite
-  de fil (l'utiliser effacerait l'alerte d'un autre test) et rien pour une alerte forcée ; les
-  alertes déjà dans le canal resteraient (gdpr-compliance-reviewer et business-rules-scope-reviewer,
-  revues de a896e9c à 5fd9625 ; non vérifié : la rétention de l'espace Slack, la fréquence des
-  fusions de fiches).
+  message plus vieux (7 jours par défaut ; 90 relevés en production le 2026-12-10, dans la config en
+  cache, à revérifier). Un canal à elles n'épargnerait que les autres messages du canal des leads,
+  pas les réponses de l'équipe dans les fils des alertes (un fil vit dans le canal de son parent),
+  et les alertes déjà postées resteraient dans le canal des leads (à balayer, ou à garder). Un
+  balayage par âge des seuls messages du bot (`conversations.history`, puis `conversations.replies`
+  pour les fils, puis `chat.delete`) atteint aussi les alertes existantes et forcées sans toucher
+  aux messages humains, s'il a la portée `channels:history` (ou `groups:history`), non vérifiée sur
+  le jeton. Supprimer l'alerte de chaque test purgé demande une nouvelle colonne :
+  `spam_alert_slack_ts` garde l'horodatage du message d'origine pour une suite de fil (l'utiliser
+  effacerait l'alerte d'un autre test) et rien pour une alerte forcée ; les alertes déjà dans le
+  canal resteraient. Pour toutes : supprimer une alerte parente ne coupe pas le fil, `openThreadFor`
+  rend son ts tant qu'une suite de moins de `thread_days` le porte (un domaine qui reteste chaque
+  semaine garde la même racine indéfiniment) ; les alertes suivantes du domaine iraient sous un
+  message supprimé, ou seraient perdues si Slack refuse ce `thread_ts`, sauf si `openThreadFor`
+  ignore une racine plus vieille que la rétention (gdpr-compliance-reviewer et
+  business-rules-scope-reviewer, revues de a896e9c à 98d2af7 ; non vérifié : la rétention de
+  l'espace Slack, la fréquence des fusions de fiches, ce que Slack fait d'un `thread_ts` supprimé).
 - Verifier : manuel : la décision de l'utilisateur est notée ici, datée ; la consigne de `GdprEraseCommand` (« Les autres ne se départagent pas sûrement ») dit ce qu'il faut faire de ces alertes ; `grep -c 'T-100' docs/HUBSPOT.md` rend 0 une fois la doc écrite
 
 ## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte
