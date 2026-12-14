@@ -77,6 +77,33 @@ class GdprEraseTest extends TestCase
         $this->assertMatchesRegularExpression('/autre testeur du domaine : contact 777 .*ne pas la supprimer/u', $output);
     }
 
+    public function test_erasing_the_owner_of_a_domain_contact_detaches_the_colleagues(): void
+    {
+        // Sinon le regroupement continuerait d'écrire sur la fiche de la personne effacée (T-067)
+        $this->seedFor('alice@acme.com', '7777');
+        Test::create(['unique_id' => 'MS-ERDOM2', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDOM2')->update(['hubspot_domain_contact_id' => '97777']);
+
+        $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com']));
+
+        $this->assertNull(Test::where('unique_id', 'MS-ERDOM2')->value('hubspot_domain_contact_id'));
+        $this->assertStringContainsString('Tests de collègues détachés de cette fiche : 1', Artisan::output());
+    }
+
+    public function test_a_dry_run_detaches_no_colleague(): void
+    {
+        $this->seedFor('alice@acme.com', '7777');
+        Test::create(['unique_id' => 'MS-ERDOM3', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
+            'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
+        Test::where('unique_id', 'MS-ERDOM3')->update(['hubspot_domain_contact_id' => '97777']);
+
+        $this->assertSame(0, Artisan::call('gdpr:erase', ['email' => 'alice@acme.com', '--dry-run' => true]));
+
+        $this->assertSame('97777', Test::where('unique_id', 'MS-ERDOM3')->value('hubspot_domain_contact_id'));
+        $this->assertStringContainsString('Tests de collègues à détacher de cette fiche : 1', Artisan::output());
+    }
+
     public function test_dry_run_erases_nothing(): void
     {
         $this->seedFor('alice@example.com', '1111');

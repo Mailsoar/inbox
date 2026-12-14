@@ -49,13 +49,19 @@ Détail par item dans l'historique git (trailers `Todo: T-NNN`) ; items restants
   du domaine en a une, met à jour la fiche de ce collègue avec les seuls chiffres du test (taux,
   score, domaine d'envoi, date, compteur d'alertes rattachées) et n'en crée plus de nouvelle, donc ne
   relance aucun workflow de création ; jamais ses liens, sa langue, son consentement, son adresse.
-  Webmails : une fiche par adresse, comme avant. Sous verrou par domaine ; sans Public Suffix List,
-  aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine> ». La fiche
-  n'est retrouvée que tant qu'un test du domaine reste en base (rétention). Détail : `docs/HUBSPOT.md`.
+  Webmails : une fiche par adresse, comme avant. Sous verrou par domaine (90 s) ; sans Public Suffix
+  List, aucun regroupement. Note Slack « HubSpot: added to the existing contact for <domaine>, owned by
+  <propriétaire> ». La fiche n'est retrouvée que tant qu'un test du domaine reste en base (rétention).
+  Détail : `docs/HUBSPOT.md`.
 - `gdpr:erase` liste à part la fiche de domaine d'un collègue, avec la consigne de ne pas la
-  supprimer.
-- Alerte spam : délai du job porté à 90 s ; au dernier essai, une fiche de domaine encore verrouillée
-  ne retient plus l'alerte (note de saisie manuelle).
+  supprimer ; quand l'adresse effacée a sa propre fiche, les tests des collègues qui y sont rattachés
+  en sont détachés.
+- Alerte spam : durée maximale du job portée à 90 s ; au dernier essai, ou lancée à la main par
+  `alerts:spam`, une fiche de domaine encore verrouillée ne retient plus l'alerte (note de saisie
+  manuelle). L'échec de synchro HubSpot est journalisé sans le message de l'exception (classe et
+  statut HTTP seuls) : celui d'un échec de connexion portait l'adresse du testeur.
+- Démon `emails:watch` : limite de chaque worker portée de 180 à 270 s (120 s de file, puis le plus
+  long job et une marge) ; à 180 s, un worker pouvait être tué en plein job.
 - Migrations : `verification_rate_limits.type` en `varchar(20)` ; domaines de webmails ajoutés aux
   lignes de leur fournisseur (hotmail.fr, yahoo.co.uk…) ; colonne `tests.hubspot_domain_contact_id`.
 

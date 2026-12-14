@@ -202,7 +202,7 @@ You only check that what is written matches what the code does.
   and what happens at the boundary (`>=` vs `>`). Example of the expected level:
   `config/mailsoar.php` comments `spam_alert.threshold` as "l'alerte part à partir de ce seuil".
 - Array shapes on public methods returning arrays: `@return array{id:string, owner:?string,
-  created:bool}` (`HubSpotLeadService::syncSpamLead`) is the model. Do not demand `@param` lines that
+  created:bool, domain:bool}` (`HubSpotLeadService::syncSpamLead`) is the model. Do not demand `@param` lines that
   only restate a native type hint.
 - A docblock contradicting the code it sits on (wrong unit, removed parameter, "returns null" when
   it throws) is `MEDIUM`: it actively misleads. Known example: `app/Helpers/helpers.php` documents

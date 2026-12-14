@@ -18,7 +18,8 @@ class DmarcAnalyzer
 {
     private const VALID_POLICIES = ['none', 'quarantine', 'reject'];
 
-    private static ?Rules $rules = null;
+    /** Liste chargée ; false : absente, imposée par un test (useRules). */
+    private static Rules|false|null $rules = null;
 
     public function __construct(private DnsResolver $dns) {}
 
@@ -213,14 +214,21 @@ class DmarcAnalyzer
         return self::rules() !== null;
     }
 
-    /** Liste imposée par un test (null : retour au fichier de storage/app/psl). */
-    public static function useRules(?Rules $rules): void
+    /**
+     * Liste imposée par un test : une liste ; false, liste absente quel que soit le disque ; null,
+     * retour au fichier de storage/app/psl.
+     */
+    public static function useRules(Rules|false|null $rules): void
     {
         self::$rules = $rules;
     }
 
     private static function rules(): ?Rules
     {
+        if (self::$rules === false) {
+            return null;
+        }
+
         if (self::$rules !== null) {
             return self::$rules;
         }

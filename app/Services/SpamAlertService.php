@@ -7,6 +7,7 @@ use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -19,8 +20,11 @@ use Throwable;
  */
 class SpamAlertService
 {
-    /** Durée de vie du verrou de la fiche d'un domaine : au-delà des appels HubSpot (10 s chacun). */
-    private const HUBSPOT_LOCK_SECONDS = 60;
+    /**
+     * Durée de vie du verrou de la fiche d'un domaine : celle du job (SendSpamAlertJob::$timeout), au-delà
+     * des six appels HubSpot de 10 s du pire chemin (404 sur la fiche du domaine, puis 409 à la création).
+     */
+    private const HUBSPOT_LOCK_SECONDS = 90;
 
     /** Attente du verrou avant de rendre la main au job, qui retentera. */
     private const HUBSPOT_LOCK_WAIT = 3;
@@ -132,9 +136,10 @@ class SpamAlertService
      * Public Suffix List, aucun regroupement : le repli à libellés réunirait des organisations sans
      * rapport (tous les *.gouv.fr).
      *
+     * Fiche synchronisée (domain : domaine de la fiche rattachée, null pour la fiche du testeur),
+     * false en cas d'échec, null si HubSpot n'est pas configuré.
+     *
      * @return array{id:string, owner:?string, created:?bool, domain:?string}|false|null
-     *                                                                                   Fiche synchronisée (domain : domaine de la fiche
-     *                                                                                   rattachée, null pour la fiche du testeur), false en cas d'échec, null si HubSpot n'est pas configuré
      */
     private function syncHubSpot(Test $test, float $rate, array $analysis, bool $lastAttempt = false): array|false|null
     {
@@ -181,7 +186,10 @@ class SpamAlertService
         } catch (Throwable $e) {
             Log::error('[SpamAlert] Synchronisation HubSpot en échec', [
                 'test_id' => $test->unique_id,
-                'error' => $e->getMessage(),
+                // Classe et statut, jamais le message : celui d'un échec de connexion finit par l'URL
+                // de la recherche, donc par l'adresse du testeur
+                'error' => $e::class,
+                'status' => $e instanceof RequestException ? $e->response->status() : null,
             ]);
 
             return false;
@@ -339,7 +347,8 @@ class SpamAlertService
             $crm === false => '⚠️ HubSpot sync failed: add the lead manually',
             ! is_array($crm) => null,
             // Fiche d'un collègue : son domaine, jamais son adresse
-            ($crm['domain'] ?? null) !== null => 'HubSpot: added to the existing contact for '.$this->escape($crm['domain']),
+            ($crm['domain'] ?? null) !== null => 'HubSpot: added to the existing contact for '.$this->escape($crm['domain'])
+                .($crm['owner'] !== null ? ", owned by {$crm['owner']}" : ''),
             $crm['created'] === true => 'HubSpot: new lead assigned to '.($crm['owner'] ?? 'its owner'),
             $crm['owner'] !== null => "HubSpot: existing contact, owned by {$crm['owner']}",
             default => 'HubSpot: existing contact updated',

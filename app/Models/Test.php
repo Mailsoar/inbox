@@ -144,6 +144,9 @@ class Test extends Model
      *
      * Préfiltre SQL sur la fin de l'adresse, contrôle exact en PHP : un domaine en x.acme.com ou
      * notacme.com passe le LIKE sans avoir le même domaine professionnel.
+     *
+     * Sans Public Suffix List, ne pas appeler (DmarcAnalyzer::hasPublicSuffixList, vérifié par
+     * SpamAlertService::syncHubSpot) : le repli à libellés réunirait tous les *.gouv.fr.
      */
     public static function hubspotContactIdForDomain(string $domain): ?string
     {

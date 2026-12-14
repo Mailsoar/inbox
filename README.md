@@ -144,6 +144,10 @@ La liste complète des clés lues (HubSpot, Slack, Microsoft, révélation des r
 `SLACK_ALERTS_CHANNEL_ID`, `HUBSPOT_PORTAL_ID` et `HUBSPOT_LEAD_OWNER_FR`/`_EN` : leurs défauts en dur
 visent la production. Une clé présente mais vide remplace le défaut par une chaîne vide.
 
+Synchro HubSpot (quand, sur quelle fiche, quelles propriétés) : `docs/HUBSPOT.md`. Le regroupement
+d'une fiche par domaine professionnel suppose la Public Suffix List dans
+`storage/app/psl/public_suffix_list.dat` ; sans elle, chaque adresse garde sa fiche.
+
 Un admin désactivé dans le panel ne peut plus se reconnecter et perd sa session en cours ; seul un
 super-admin de `GOOGLE_ALLOWED_EMAILS` est réactivé à la connexion.
 
@@ -201,6 +205,8 @@ Le scheduler gère automatiquement :
 - **Toutes les 20 min** : vérification des connexions (production seulement)
 - **Toutes les 30 min** : rafraîchissement des jetons OAuth (production seulement)
 - **Toutes les heures** : réparation des comptes Microsoft (production seulement)
+- **9h30 (heure de Paris)** : retest des boîtes désactivées par la vérification
+  (`email:retest-disabled`, production seulement)
 - **2h00** : suppression des tests expirés et purge des données personnelles expirées, dont les
   consentements marketing sans activité depuis 3 ans
 - **3h00** : nettoyage des métriques
@@ -208,7 +214,7 @@ Le scheduler gère automatiquement :
 - **4h00** : purge des entrées expirées du cache fichier (`cache:prune-files`)
 - **23h55** : archivage des métriques du jour
 
-Les trois tâches « production seulement » se connectent aux boîtes du panel ; le dev
+Les quatre tâches « production seulement » se connectent aux boîtes du panel ; le dev
 (`APP_ENV=local`) relie les mêmes boîtes et ne les lance pas (`->environments(['production'])`),
 pour ne pas doubler les connexions comptées par les fournisseurs. Voir `docs/CRON_SETUP.md`.
 

@@ -76,16 +76,26 @@ class GdprEraseCommand extends Command
         foreach ($hubspotIds as $contactId) {
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}"));
         }
+        // Les tests des collègues rattachés à cette fiche en sont détachés : sinon le regroupement par
+        // domaine continuerait d'y écrire, et d'en recopier l'id, jusqu'à son effacement dans HubSpot
+        $detached = 0;
+        if ($hubspotIds->isNotEmpty()) {
+            $attached = Test::whereIn('hubspot_domain_contact_id', $hubspotIds->map(fn ($id) => (string) $id)->all());
+            $detached = $dryRun ? $attached->count() : $attached->update(['hubspot_domain_contact_id' => null]);
+            $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')." : {$detached}");
+        }
         // La fiche propre de l'adresse l'emporte : une fiche à effacer n'est jamais présentée comme à garder
         $domainContactIds = $domainContactIds->diff($hubspotIds)->values();
         foreach ($domainContactIds as $contactId) {
             $this->line('Fiche HubSpot d\'un autre testeur du domaine : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
-                .' — aucune donnée nominative de cette adresse (seuls les chiffres de ses tests en alerte), ne pas la supprimer.');
+                .' — ne pas la supprimer : de cette adresse, elle ne porte que les chiffres de sa dernière alerte, et'
+                .' seulement si c\'est la plus récente de la fiche (mailsoar_test_*) ; les vider à la main si le domaine'
+                .' d\'envoi désigne la personne.');
         }
         $this->line('Alertes Slack éventuelles : à effacer dans Slack (canal des alertes spam).');
 
         \Log::info('GDPR erase', ['dry_run' => $dryRun, 'hubspot_contacts' => $hubspotIds->count(),
-            'hubspot_domain_contacts' => $domainContactIds->count()]);
+            'hubspot_domain_contacts' => $domainContactIds->count(), 'colleague_tests_detached' => $detached]);
 
         return self::SUCCESS;
     }

@@ -24,7 +24,9 @@ class SendSpamAlertCommand extends Command
             return self::FAILURE;
         }
 
-        $this->info('Issue : '.$alerts->handle($test, (bool) $this->option('force')));
+        // Pas d'essai suivant pour un lancement à la main : fiche du domaine occupée, l'alerte part
+        // avec la note de saisie manuelle, comme au dernier essai du job (T-067)
+        $this->info('Issue : '.$alerts->handle($test, (bool) $this->option('force'), lastAttempt: true));
 
         return self::SUCCESS;
     }

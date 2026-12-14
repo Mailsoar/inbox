@@ -7,6 +7,7 @@ use App\Models\MarketingConsent;
 use App\Models\Test;
 use App\Services\DomainAuthentication\DmarcAnalyzer;
 use App\Services\SpamAlertService;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -35,6 +36,9 @@ class SpamAlertHubSpotTest extends TestCase
     private int $hubspotCalls = 0;
 
     private int $uid = 0;
+
+    /** HubSpot injoignable : chaque appel échoue comme un délai de cURL dépassé. */
+    private bool $hubspotDown = false;
 
     protected function setUp(): void
     {
@@ -76,6 +80,10 @@ class SpamAlertHubSpotTest extends TestCase
         }
 
         $this->hubspotCalls++;
+        if ($this->hubspotDown) {
+            // Le message de cURL finit par l'URL, qui porte l'adresse cherchée
+            throw new ConnectException('cURL error 28: Operation timed out after 10001 milliseconds for '.$request->url(), $request->toPsrRequest());
+        }
         $path = (string) parse_url($request->url(), PHP_URL_PATH);
         $key = rawurldecode(trim(substr($path, strlen('/crm/v3/objects/contacts')), '/'));
         parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
@@ -199,8 +207,9 @@ class SpamAlertHubSpotTest extends TestCase
 
     public function test_without_the_public_suffix_list_colleagues_keep_one_contact_each(): void
     {
-        // Le repli à libellés regrouperait tous les *.gouv.fr : sans la liste, une fiche par adresse
-        DmarcAnalyzer::useRules(null);
+        // Le repli à libellés regrouperait tous les *.gouv.fr : sans la liste, une fiche par adresse.
+        // false et non null : null relirait le fichier de storage/app/psl, s'il est posé
+        DmarcAnalyzer::useRules(false);
 
         $this->alert('alice@acme.com');
         $this->alert('bob@acme.com');
@@ -264,6 +273,50 @@ class SpamAlertHubSpotTest extends TestCase
 
         $this->assertNotNull($bob->spam_alert_sent_at);
         $this->assertNull($bob->hubspot_domain_contact_id);
+        $this->assertStringContainsString('HubSpot sync failed: add the lead manually', $this->lastSlackText());
+        $lock->release();
+    }
+
+    public function test_a_colleague_note_names_the_owner_of_the_domain_contact(): void
+    {
+        config(['services.hubspot.lead_owners' => [
+            'en' => ['id' => '34698354', 'name' => 'Larry'], 'fr' => ['id' => '189883892', 'name' => 'Pierre'],
+        ]]);
+        $this->alert('alice@acme.com');   // test en français (défaut de la colonne) : fiche à Pierre
+
+        $this->alert('bob@acme.com');
+
+        $this->assertStringContainsString('HubSpot: added to the existing contact for acme.com, owned by Pierre', $this->lastSlackText());
+    }
+
+    public function test_a_hubspot_connection_failure_logs_no_address(): void
+    {
+        // Le message d'un échec de connexion porte l'URL de la recherche, donc l'adresse encodée
+        $logged = [];
+        Log::listen(function (MessageLogged $message) use (&$logged) {
+            $logged[] = $message->message.' '.json_encode($message->context);
+        });
+        $this->hubspotDown = true;
+
+        $alice = $this->alert('alice@acme.com');
+
+        $this->assertNotNull($alice->spam_alert_sent_at);
+        $this->assertStringContainsString('HubSpot sync failed: add the lead manually', $this->lastSlackText());
+        $this->assertSame([], array_values(array_filter($logged, fn ($line) => str_contains($line, 'alice'))));
+        $this->assertNotEmpty(array_filter($logged, fn ($line) => str_contains($line, 'ConnectionException')));
+    }
+
+    public function test_a_manual_run_on_a_held_domain_lock_sends_the_alert_with_the_manual_note(): void
+    {
+        // alerts:spam n'a pas d'essai suivant : comme le dernier essai du job, l'alerte part
+        $this->alert('alice@acme.com');
+        $lock = Cache::lock(SpamAlertService::hubspotLockKey('acme.com'), 60);
+        $this->assertTrue($lock->get());
+        $bob = $this->scenario(['spam'], 'MS-HSMAN', 'brand.example', 'bob@acme.com');
+
+        $this->artisan('alerts:spam', ['unique_id' => 'MS-HSMAN'])->assertSuccessful();
+
+        $this->assertNotNull($bob->fresh()->spam_alert_sent_at);
         $this->assertStringContainsString('HubSpot sync failed: add the lead manually', $this->lastSlackText());
         $lock->release();
     }

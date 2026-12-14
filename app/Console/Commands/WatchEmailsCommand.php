@@ -53,7 +53,8 @@ class WatchEmailsCommand extends Command
 
     /**
      * Ordre du planificateur de secours : alertes d'abord. Par lots de 10 jobs, elles passeraient sinon
-     * après tout le relevé ; courtes (30 s au plus), elles coûtent peu (revue r14).
+     * après tout le relevé ; quelques secondes d'ordinaire (90 s au plus quand HubSpot traîne, T-067),
+     * et peu nombreuses à la fois, elles coûtent peu (revue r14).
      */
     public const FALLBACK_QUEUES = ['alerts', 'email-addresses', 'domain-analysis'];
 
@@ -215,8 +216,11 @@ class WatchEmailsCommand extends Command
 
         $pool = Process::pool(function (Pool $pool) use ($workers) {
             for ($i = 0; $i < $workers; $i++) {
+                // --max-time n'arrête le worker qu'entre deux jobs : la limite couvre 120 s de file, puis le
+                // plus long job (ProcessEmailAddressJob, 120 s ; alertes, 90 s) et une marge. Plus courte, elle
+                // tuait le worker en plein job, et ses voisins avec (revue de 56684a5)
                 $pool->path(base_path())
-                    ->timeout(180)
+                    ->timeout(270)
                     ->command([
                         PHP_BINARY, 'artisan', 'queue:work',
                         '--queue='.implode(',', self::QUEUES),

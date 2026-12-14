@@ -18,9 +18,10 @@ use Illuminate\Support\Facades\Http;
  *   du testeur. Aucune fiche n'est créée, donc aucun workflow HubSpot n'est relancé.
  * - Sinon, une fiche est créée pour le testeur.
  *
- * Les propriétés du groupe « MailSoar Inbox Test » reflètent toujours le dernier test en alerte. Le
- * reste de la fiche n'est rempli que s'il est vide, pour ne jamais défaire ce que l'équipe commerciale
- * a déjà qualifié. Détail et libellés : docs/HUBSPOT.md.
+ * Les chiffres du groupe « MailSoar Inbox Test » reflètent le dernier test en alerte rattaché à la
+ * fiche ; sur une fiche de domaine, ses liens (rapport, admin) et sa langue restent ceux du dernier
+ * test de la personne de la fiche. Le reste de la fiche n'est rempli que s'il est vide, pour ne jamais
+ * défaire ce que l'équipe commerciale a déjà qualifié. Détail et libellés : docs/HUBSPOT.md.
  */
 class HubSpotLeadService
 {
