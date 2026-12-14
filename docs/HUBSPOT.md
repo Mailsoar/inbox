@@ -149,7 +149,7 @@ d'alerte dont la synchro HubSpot avait déjà abouti, « HubSpot: contact alread
 attempt ».
 
 Le propriétaire d'une fiche créée suit la langue du test (`services.hubspot.lead_owners` : `fr` ou
-`en`) ; depuis 2c0b6c6 cette langue est celle de la page du formulaire.
+`en`) ; depuis 9db698a cette langue est celle de la page du formulaire.
 
 ## Effacement (`gdpr:erase`)
 

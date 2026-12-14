@@ -219,7 +219,7 @@ class WatchEmailsCommand extends Command
                 // --max-time n'arrête le worker qu'entre deux jobs : la limite couvre 120 s de file, puis le
                 // plus long job (ProcessEmailAddressJob, 120 s ; alertes, 90 s), puis une lecture IMAP bloquée
                 // (30 s chez webklex : PHP ne traite l'alarme du job qu'à son retour), et 30 s de marge. Plus
-                // courte, elle tuait le worker en plein job, et ses voisins avec (revues de 56684a5, 29fcf9a)
+                // courte, elle tuait le worker en plein job, et ses voisins avec (revues de 672ddc8, a861948)
                 $pool->path(base_path())
                     ->timeout(300)
                     ->command([

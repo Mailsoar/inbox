@@ -255,9 +255,9 @@ class HubSpotLeadService
      * Lecture d'une fiche par adresse (ou par id), à jour immédiatement contrairement à l'API search.
      * Un échec de transport est relancé sans le message de cURL ni l'exception d'origine : ce message
      * finit par l'URL, donc par l'adresse, et le worker journalise le message d'un job en échec avec ses
-     * exceptions chaînées (revue de 29fcf9a). Guzzle ne lève de ConnectException (donc Laravel de
+     * exceptions chaînées (revue de a861948). Guzzle ne lève de ConnectException (donc Laravel de
      * ConnectionException) que pour 5 erreurs cURL (28, 6, 7, 35, 52) : les autres (56 connexion coupée,
-     * 60 certificat…) arrivent en RequestException de Guzzle (revue de 595b172). Seul le numéro de
+     * 60 certificat…) arrivent en RequestException de Guzzle (revue de 523c0cd). Seul le numéro de
      * l'erreur cURL est gardé. Sans ->throw(), get() ne lève rien sur une réponse 4xx/5xx.
      */
     private function find(string $key, bool $byEmail = true): ?array

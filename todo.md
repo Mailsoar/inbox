@@ -55,14 +55,14 @@ Un premier consentement est enregistré sans vérifier à qui appartient l'adres
 2026-12-14, confirmé dans le code : euploading.com a ainsi fait passer 70 consentements scriptés du 2026-12-09 au
 2026-12-11 (mesuré en production le 2026-12-14, lecture seule).
 Comprend le nettoyage de ces consentements dans HubSpot et dans `marketing_consents` (décision de
-l'utilisateur : retrait ou suppression). Écrire aussi la date de déploiement en production de 2c0b6c6
+l'utilisateur : retrait ou suppression). Écrire aussi la date de déploiement en production de 9db698a
 dans `CHANGELOG.md` (ligne « Langue du test » de la section T-067), qui survit à cet item : avant elle,
 chaque preuve de consentement porte `language = en` et le texte anglais, même quand la case était
 affichée en français (rapporté par gdpr-compliance-reviewer le 2026-12-14 ; les deux textes disent la
 même chose, le consentement reste valable).
 - Verifier : manuel : un test Feature prouve qu'un consentement donné par une adresse non vérifiée n'est
   plus envoyé à HubSpot avec `hs_legal_basis`, le nettoyage des consentements euploading.com est fait, et
-  `CHANGELOG.md` porte la date de déploiement de 2c0b6c6 (revue de 2d838ea)
+  `CHANGELOG.md` porte la date de déploiement de 9db698a (revue de 0180cb8)
 
 ## T-069 [BLOQUANT][securite] Clés reCAPTCHA absentes en production, sans aucun signal
 
@@ -83,8 +83,8 @@ partagent un même fil est déduit du code, non mesuré.
 
 ## T-071 [NORMAL][ui] Refus de création de test en anglais en dur
 
-Compté le 2026-12-14 après dfec56b : 5 refus de création en anglais en dur dans `TestController` (les
-refus de quota sont traduits depuis dfec56b), 1 message de succès et 4 messages
+Compté le 2026-12-14 après 9e22197 : 5 refus de création en anglais en dur dans `TestController` (les
+refus de quota sont traduits depuis 9e22197), 1 message de succès et 4 messages
 de l'annulation dans `TestController` ; 2 `withErrors` en français en dur sur le formulaire « mes
 tests » (IP refusée, domaine refusé) ; les replis JS « Error » et « Network error » de `welcome.blade.php`.
 Rapporté par ui-consistency-reviewer et business-rules-scope-reviewer. Les remplacer par des clés
@@ -135,11 +135,11 @@ Une adresse inventée sur un webmail (exempté), ou sur un domaine inventé pour
 sans MX est accepté par `MxDetectionService::analyzeEmail`, branche « Aucun enregistrement MX »),
 échappe au quota par domaine de T-067 et crée sa propre fiche HubSpot à l'alerte ; des adresses
 inventées sur UN même domaine sont, elles, comptées et regroupées (`EmailHelper::businessDomain` ne
-lit pas les MX ; précisé par business-rules-scope-reviewer, revue de 56684a5). Depuis 56684a5, une
+lit pas les MX ; précisé par business-rules-scope-reviewer, revue de 672ddc8). Depuis 672ddc8, une
 adresse non vérifiée peut aussi devenir la fiche HubSpot de tout son domaine : sa fiche, créée ou déjà
 existante (celle d'un tiers), devient celle du domaine dès que son test est le plus récent à en
 référencer une, et l'adresse la reprend à chacune de ses alertes (laravel-security-reviewer, revues de
-56684a5 et 29fcf9a ; limite écrite dans `docs/HUBSPOT.md`). Rapporté
+672ddc8 et a861948 ; limite écrite dans `docs/HUBSPOT.md`). Rapporté
 par laravel-security-reviewer le 2026-12-14, code vérifié ; BLOQUANT par la règle 0 (faille possible
 aujourd'hui, et reCAPTCHA est éteint en production, T-069). Piste : ne retenir une fiche comme celle
 du domaine, et ne créer de fiche, que pour une adresse vérifiée par code (limiter les seules créations
@@ -157,13 +157,13 @@ retombe en silence sur le repli (trois libellés sous un ccTLD quand le deuxièm
 net, gov, ac ou edu : juste pour co.uk, com.au, org.uk, co.jp, com.br…), faux pour les autres suffixes
 à plusieurs libellés (gouv.fr, asso.fr, ltd.uk, ne.jp) : depuis T-067, tous les `*.gouv.fr` y partagent
 un seul quota quotidien par domaine (précisé par business-rules-scope-reviewer et architecture-steward,
-revue de dfec56b). Les tests imposent l'absence par `DmarcAnalyzer::useRules(false)` : mémoriser
-l'absence ne doit pas casser ce point d'appui (architecture-steward, revue de 56684a5).
+revue de 9e22197). Les tests imposent l'absence par `DmarcAnalyzer::useRules(false)` : mémoriser
+l'absence ne doit pas casser ce point d'appui (architecture-steward, revue de 672ddc8).
 - Verifier : `git grep -lE "publicsuffix(\.org|/list)" -- docs README.md app config | wc -l` (0 = aucune doc, commande ni config ne dit où prendre la liste, ouvert ; 0 le 2026-12-14 ; un lien seul, sans dire comment poser le fichier, ne compte pas) ; manuel : l'absence est mémorisée dans `DmarcAnalyzer::rules()` ; informatif : `test -f storage/app/psl/public_suffix_list.dat; echo $?` (1 = fichier absent, sur le dev le 2026-12-14)
 
 ## T-078 [NORMAL][ui] Langue résolue à huit endroits, deux replis navigateur qui divergent
 
-Rapporté par architecture-steward le 2026-12-14 (revue de 2c0b6c6), vérifié dans le code :
+Rapporté par architecture-steward le 2026-12-14 (revue de 9db698a), vérifié dans le code :
 `HomeController` (index, standalone), `TestController` (create, instructions, track, trackStandalone,
 store, `getLanguage`), `MarketingConsentController` et la route de connexion admin résolvent chacun la
 langue. `detectLanguage` est copié dans deux contrôleurs et contredit le repli de
@@ -175,18 +175,18 @@ l'anglais sur l'accueil et le suivi, le français sur « mes tests » (et l'inve
 
 ## T-079 [NORMAL][outillage] Fichiers d'agents : un fait périmé et des numéros de ligne qui ont dérivé
 
-Rapporté par claude-docs-auditor le 2026-12-14 (revue de 2c0b6c6), vérifié pour le premier point :
+Rapporté par claude-docs-auditor le 2026-12-14 (revue de 9db698a), vérifié pour le premier point :
 `.claude/agents/laravel-security-reviewer.md` dit que reCAPTCHA n'est vérifié que si le champ est
 présent, faux depuis T-009 (exigé dès qu'il est configuré). Numéros de ligne périmés, à remplacer par
 des noms de méthodes : `ui-consistency-reviewer.md` (lignes de `setLocale`), `feature-challenger.md`
 (`default_test_size`), `laravel-security-reviewer.md` (`verifyRecaptcha`), `laravel-best-practices.md`
 (taille de `TestController`). La liste des journaux de `gdpr-compliance-reviewer.md` omet le journal
 `[TEST_CREATE]` de `store()` (corrigé avec T-067 commit 2, qui modifie ce fichier).
-- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert) ; `grep -lE "\.php:[0-9]+" .claude/agents/*.md | wc -l` (plus de 0 = ouvert ; 9 fichiers le 2026-12-14 : la dérive touche aussi `business-rules-scope-reviewer.md`, revue de 2d838ea)
+- Verifier : `grep -c "only verified when the field is present" .claude/agents/laravel-security-reviewer.md` (1 = ouvert) ; `grep -lE "\.php:[0-9]+" .claude/agents/*.md | wc -l` (plus de 0 = ouvert ; 9 fichiers le 2026-12-14 : la dérive touche aussi `business-rules-scope-reviewer.md`, revue de 0180cb8)
 
 ## T-080 [BLOQUANT][rgpd] Une erreur SQL peut écrire l'adresse et l'IP d'un testeur dans le journal
 
-Rapporté par gdpr-compliance-reviewer le 2026-12-14 (revue de 3538289), vérifié dans le code : le catch
+Rapporté par gdpr-compliance-reviewer le 2026-12-14 (revue de 4303e48), vérifié dans le code : le catch
 de `TrustedDevice::create` dans `TestController::verifyCode` journalise `$e->getMessage()` et la trace ;
 le message d'une `QueryException` reprend toutes les valeurs liées (adresse, navigateur, IP). Ailleurs,
 `app/Exceptions/Handler.php` laisse le rapport par défaut écrire ces mêmes valeurs pour toute requête non
@@ -196,13 +196,13 @@ gardé 7 jours et affiché dans l'admin (rôles `view_logs`). À faire : un rapp
 `TestController::store` (SQLSTATE, première ligne, valeurs et adresses masquées), et le catch du
 trusted device aligné, comme celui de `ProcessEmailAddressJob::processFoundEmails`, qui journalise le
 message d'un `TestResult::updateOrCreate` (adresse d'envoi, sujet, en-têtes bruts). Précisions des revues
-de 2d838ea : le jeton du trusted device figure aussi dans les valeurs liées, sans être utilisable
+de 0180cb8 : le jeton du trusted device figure aussi dans les valeurs liées, sans être utilisable
 (l'insertion a échoué) ; le second catch est de business-rules-scope-reviewer, vérifié.
 - Verifier : `sed -n '/function verifyCode/,/^    }/p' app/Http/Controllers/TestController.php | grep -c 'getMessage()'` et `sed -n '/function processFoundEmails/,/^    }/p' app/Jobs/ProcessEmailAddressJob.php | grep -c 'getMessage()'` (1 chacun le 2026-12-14, plus de 0 = ouvert) ; manuel : `app/Exceptions/Handler.php` réduit toute `QueryException` (un test Feature nommé ici le prouve)
 
 ## T-081 [NORMAL][crm] Propriétaire HubSpot des nouveaux leads FR : prévenir les commerciaux avant le déploiement
 
-Depuis 2c0b6c6, `tests.language` suit la langue de la page du test ; avant, tous les tests étaient en
+Depuis 9db698a, `tests.language` suit la langue de la page du test ; avant, tous les tests étaient en
 « en » (303 sur 303 en production, mesuré le 2026-12-14 en lecture seule). `HubSpotLeadService::ownerFor`
 attribue donc une nouvelle fiche née d'une page française au propriétaire FR (`HUBSPOT_LEAD_OWNER_FR`),
 où toutes allaient au propriétaire EN ; une fiche existante garde le sien (attribué seulement s'il est
@@ -231,7 +231,7 @@ boîtes. Autres lecteurs de la colonne absente : `getBlockedReason` (l. 169, `sw
 « Provider non valide » au lieu de la raison temporary / blacklisted / discontinued ;
 `EmailProvider::scopeValid` (l. 223) et `scopeBlocked` (l. 232), sans appelant, lèveraient une erreur
 PostgreSQL. Rapporté par mailbox-integration-reviewer et business-rules-scope-reviewer le 2026-12-14
-(revues de dfec56b, dd0a36f et 063f8d6), vérifié dans le code.
+(revues de 9e22197, 1a8c8c9 et 03c1d82), vérifié dans le code.
 - Verifier : manuel (fait foi) : des tests Feature nommés ici, avec `EmailProviderSeeder` et `AntispamSystemSeeder` (noms réels : la ligne outlook va au système microsoft), rouges sur le code du 2026-12-14 — `store` d'une boîte yahoo.fr (`provider=yahoo`) rattache yahoo ; `MxDetectionService::analyzeEmail('x@hotmail.fr')['detected_systems']` contient microsoft ; le rappel OAuth Gmail rattache gmail et le rappel OAuth Microsoft rattache microsoft (si les rappels OAuth sortent dans leur propre item, il nomme les deux) ; en plus, `grep -cE 'provider->type([^_a-zA-Z]|$)' app/Services/MxDetectionService.php` et `grep -c "whereNotIn('type'\|orWhereIn('type'" app/Models/EmailProvider.php` (2 et 2 le 2026-12-14) lisent 0, sans suffire seuls (un renommage les met à 0 sans rien corriger)
 
 ## T-083 [NORMAL][architecture] Quatre lecteurs de `email_providers.domains`, quatre normalisations
@@ -240,8 +240,8 @@ PostgreSQL. Rapporté par mailbox-integration-reviewer et business-rules-scope-r
 seule la valeur cherchée en minuscules), `EmailHelper::webmailDomains` (minuscules, espaces retirés) et
 `EmailAccount::getRealProvider` (l. 243-257, `json_decode` brut puis `in_array` sensible à la casse) lisent la même colonne chacun à sa façon : un domaine saisi « Hotmail.FR » dans l'admin exempte
 du quota par domaine sans faire reconnaître le fournisseur. Rapporté par architecture-steward le
-2026-12-14 (revue de dfec56b), quatrième lecteur ajouté par business-rules-scope-reviewer (revue de
-dd0a36f), vérifié dans le code. À faire : un accesseur unique du modèle, qui normalise une fois.
+2026-12-14 (revue de 9e22197), quatrième lecteur ajouté par business-rules-scope-reviewer (revue de
+1a8c8c9), vérifié dans le code. À faire : un accesseur unique du modèle, qui normalise une fois.
 - Verifier : manuel (fait foi) : un test Feature nommé ici enregistre « Hotmail.FR » dans une ligne et constate que les quatre lecteurs le reconnaissent ; en plus, `grep -rnE 'json_decode\(\$[a-zA-Z>-]*domains' app | wc -l` (3 le 2026-12-14) lit 0 ; `whereJsonContains('domains'` reste admis si les valeurs sont normalisées à l'écriture
 
 ## T-084 [NORMAL][metier] Quotas de test contrôlés puis comptés séparément : des créations parallèles les dépassent
@@ -249,7 +249,7 @@ dd0a36f), vérifié dans le code. À faire : un accesseur unique du modèle, qui
 `TestController::store` contrôle (`VerificationRateLimit::testQuotaRefusal`) avant `createTest` et
 compte (`recordTest`) après, sans verrou ni réservation : N requêtes parallèles d'un domaine à 19 tests
 passent toutes, et le domaine finit à 19 + N. Vrai aussi des quotas par adresse et par IP. Rapporté par
-business-rules-scope-reviewer le 2026-12-14 (revue de dfec56b), vérifié dans le code ; écrit dans les
+business-rules-scope-reviewer le 2026-12-14 (revue de 9e22197), vérifié dans le code ; écrit dans les
 limites du README en attendant. À faire : réserver atomiquement (incrément conditionnel, rendu si la
 création échoue) ou verrouiller par domaine autour du contrôle, de la création et du comptage.
 - Verifier : manuel : un test Feature nommé ici prouve que deux créations entrelacées à la limite moins un n'en laissent passer qu'une
@@ -258,14 +258,14 @@ création échoue) ou verrouiller par domaine autour du contrôle, de la créati
 
 `TestController::requestAccess` (l. 478-480) valide l'adresse par `required|email`, qui accepte
 `x@[203.0.113.5]`, `x@[127.0.0.1]`, `x@[IPv6:::1]` et `x@127.0.0.1` (sans crochets) ; POST /test les
-refuse (`ValidEmailProvider` : `filter_var` l. 32, domaine littéral l. 40, dd0a36f). Un courriel de code (le code
+refuse (`ValidEmailProvider` : `filter_var` l. 32, domaine littéral l. 40, 1a8c8c9). Un courriel de code (le code
 seul) part alors vers une IP choisie par l'appelant, boucle locale comprise, par le relais SMTP
 (livraison non vérifiée) ; aucun test ne peut plus être lié à une telle adresse, rien n'est exposé. Pas
 de `max:255` non plus, alors que `email_verifications.email` est en `varchar(255)` : une adresse de 300
 caractères dont la longueur est dans la partie locale passe la règle (un domaine de plus de 253
 caractères est déjà refusé) et ferait vraisemblablement une erreur 500, dont l'exception SQL porte
 l'adresse, le code et l'IP dans le journal (non essayé). Rapporté par laravel-security-reviewer le
-2026-12-14 (revues de dd0a36f et 063f8d6), vérifié dans le code. À faire : partager avec cette demande la règle
+2026-12-14 (revues de 1a8c8c9 et 03c1d82), vérifié dans le code. À faire : partager avec cette demande la règle
 d'acceptation de POST /test (`filter_var` et refus des crochets, ou `email:rfc,filter` et refus des
 crochets), plus `max:255` ; `businessDomain()` pourrait aussi rendre null pour un littéral (il rend `113.5]`).
 - Verifier : manuel : un test Feature nommé ici, rouge prouvé sur le code actuel, poste à POST /my-tests `x@[203.0.113.5]`, `x@[IPv6:::1]`, `x@127.0.0.1` et `str_repeat('a', 288).'@example.com'` et constate pour chacune `assertSessionHasErrors('email')`, aucune ligne `email_verifications` et aucun courriel
@@ -278,18 +278,19 @@ Pour un fournisseur bloqué (`is_valid = false` ou `provider_type` temporary, bl
 `EmailAccountController::store` (l. 171) et `getMxRecommendation` (l. 376) pour une boîte d'un domaine
 bloqué. Aucune ligne bloquée sur le dev le 2026-12-14 (0 sur 18), donc inatteignable aujourd'hui ; le
 texte de `getBlockedReason` n'est montré que par `ValidEmailProvider` (l. 46). Rapporté par
-mailbox-integration-reviewer le 2026-12-14 (revue de fc6d19b), vérifié dans le code.
+mailbox-integration-reviewer le 2026-12-14 (revue de 13cb891), vérifié dans le code.
 - Verifier : manuel : un test Feature nommé ici crée une ligne `provider_type = 'blacklisted'` et appelle `getRecommendation` sur l'un de ses domaines sans erreur
 
 ## T-087 [BLOQUANT][metier] Préconditions du déploiement de T-067 en production
 
 Le code de T-067 est prêt sur le dev ; en production, il ne fait ce qu'on attend qu'avec ces étapes,
 hors code, qui ne vivaient que dans le plan de T-067, supprimé à sa clôture
-(business-rules-scope-reviewer, revues de 56684a5 et 29fcf9a, 595b172, 4b25564, e723177) ; 1, 2, 3,
-5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi (migrations additives,
-sans effet sur l'ancien code ; sinon `recordTest` échoue sur `test_domain`, 11 caractères dans un
-varchar(10), et chaque alerte de domaine part en saisie manuelle) ; 10 aussitôt après l'activation ;
-9 après :
+(business-rules-scope-reviewer, revues de 672ddc8 et a861948, 523c0cd, b46015f, 7bfe2b5) ; 1, 2, 3,
+5, 6, 7 et 8 avant le déploiement ; 4 avant que le nouveau code soit servi (migrations sans effet
+sur l'ancien code : additives, sauf `2026_12_04_190000` qui remplace un index unique par un index
+sur `LOWER(email)`, sans effet parce que l'ancien code écrit déjà les adresses en minuscules ; sinon
+`recordTest` échoue sur `test_domain`, 11 caractères dans un varchar(10), et chaque alerte de
+domaine part en saisie manuelle) ; 10 aussitôt après l'activation ; 9 après :
 1. l'équipe coupe dans HubSpot la collecte de `#test-form` et du formulaire « mes tests » par le
    script chargé par GTM : tant qu'elle crée une fiche à chaque envoi, `find(email)` trouve la fiche
    du testeur et le regroupement par domaine ne joue jamais ;
@@ -343,7 +344,7 @@ un worker tué pendant `post()` (jusqu'à `SpamAlertService::SLACK_TIMEOUT_SECON
 recherche dans le canal le fait ; sans elle, l'utilisateur choisit « au plus une fois » (perte) ou
 « au moins une fois » (doublon). Le doublon existe déjà sur un chemin ordinaire : Slack qui accepte
 mais répond après le délai fait rendre la réservation par le `catch`, et le nouvel essai reposte.
-(mailbox-integration-reviewer et business-rules-scope-reviewer, revues de 56684a5 à 98d2af7.)
+(mailbox-integration-reviewer et business-rules-scope-reviewer, revues de 672ddc8 à 92ab2c2.)
 
 Sous-cas à couvrir, chacun par un test (une conception sans marque cherche dans le canal pour toute
 ligne de 2 et 3) :
@@ -433,7 +434,7 @@ journaux gardent, au-delà de la conservation annoncée, les messages d'exceptio
 `LOG_LEVEL=error` : ni les IP de vérification ni les adresses d'admin, journalisées en info et
 warning, n'y sont écrites), qui peuvent porter des adresses : 33 des 37 lignes `local.ERROR` de
 `laravel-2026-12-04.log.1.gz` contiennent `@` ou `%40` (gdpr-compliance-reviewer et
-claude-docs-auditor, revues de 595b172 et de 4b25564 ; fichier présent le 2026-12-14). Pistes : tâche
+claude-docs-auditor, revues de 523c0cd et de b46015f ; fichier présent le 2026-12-14). Pistes : tâche
 planifiée qui supprime les `storage/logs/*.gz` de plus de 7 jours, ou sortir les fichiers quotidiens
 du motif de Forge ; production non vérifiée (niveau compris). Au passage, corriger « 7 jours » dans
 le docblock d'`Admin\LogsController` et « Rotation hebdomadaire » dans `config/logging.php`
@@ -447,18 +448,18 @@ propriétés `mailsoar_test_spam_rate`, `_score`, `_sending_domain` et `_alerted
 des alertes de la personne effacée, et vider une valeur ne l'efface pas. Quand le domaine d'envoi
 désigne la personne (`jean-dupont.fr`), aucune méthode connue : l'API HubSpot ne semble pas effacer
 une valeur d'historique sans supprimer la fiche (non vérifié). Réponse à obtenir de l'équipe ou du
-support HubSpot, puis l'écrire dans `docs/HUBSPOT.md` (gdpr-compliance-reviewer, revue de 595b172).
+support HubSpot, puis l'écrire dans `docs/HUBSPOT.md` (gdpr-compliance-reviewer, revue de 523c0cd).
 - Verifier : `grep -c "reste à établir avec l'équipe (T-091)" docs/HUBSPOT.md` (plus de 0 = ouvert)
 
 ## T-092 [NORMAL][securite] Domaine d'envoi pris du `d=` DKIM sans contrôle de nom d'hôte
 
 Sans From lisible, `SendingDomainAnalyzer` garde le `d=` de la première signature DKIM tel quel
 (`[^;\s]+`), puis `AnalyzeSendingDomainJob` l'enregistre en `sending_domain`. Un testeur anonyme peut
-ainsi faire afficher n'importe quelle chaîne : échappée dans l'alerte Slack depuis la revue de 595b172, elle y
+ainsi faire afficher n'importe quelle chaîne : échappée dans l'alerte Slack depuis la revue de 523c0cd, elle y
 reste un lien cliquable si c'est une URL (`d=https://…`), et paraît ailleurs (page publique, admin,
 HubSpot `mailsoar_test_sending_domain`). Piste : le même contrôle `[A-Za-z0-9.-]+` que
 `SendingDomainAnalyzer::domainOf` (pas `EmailHelper::domainOf`, qui n'en a pas)
-(laravel-security-reviewer, revue de 595b172).
+(laravel-security-reviewer, revue de 523c0cd).
 - Verifier : `grep -rc "function test_a_dkim_d_tag_that_is_not_a_hostname_is_not_kept" tests/Feature | grep -vc ':0$'` (0 = ouvert : le test qui prouve qu'un `d=` hors nom d'hôte n'est pas gardé n'existe pas encore)
 
 
@@ -469,7 +470,7 @@ adresses de fixtures) vont dans le `storage/logs` du site servi, s'affichent sur
 l'admin et restent dans ses copies `.gz` (T-090) : 765 lignes dans `laravel-2026-12-04.log.1.gz`,
 158 des 171 entrées du fichier du 2026-12-14, et 249 lignes de `laravel.log` le même jour, écrites
 par `LoggerService` sur le canal `single` nommé en dur (claude-docs-auditor, gdpr-compliance-reviewer
-et business-rules-scope-reviewer, revues de 4b25564 et e723177). `LOG_CHANNEL` ne suffit donc pas.
+et business-rules-scope-reviewer, revues de b46015f et 7bfe2b5). `LOG_CHANNEL` ne suffit donc pas.
 Piste : `<env name="LOG_LEVEL" value="emergency"/>` dans `phpunit.xml` (tous les canaux de
 `config/logging.php` lisent ce niveau ; `MessageLogged` est émis quel que soit le niveau, à vérifier
 sur les tests qui l'écoutent).
@@ -483,7 +484,7 @@ Sous `/home/forge` (755), tout compte local lit :
   `forge`) ;
 - la config en cache des trois anciennes releases (`releases/84776137`, `84825733`, `84826976` :
   `bootstrap/cache/config.php`, 664), aux mêmes `APP_KEY` et `DB_PASSWORD` (comparés le 2026-12-14,
-  revue de sécurité de 487d67c) ;
+  revue de sécurité de b569fbe) ;
 - `storage/framework/sessions` (775 : les noms de fichiers sont les identifiants de session ; fichiers
   en 644 et 664) : jeton d'appareil de confiance en clair, adresse vérifiée, tests possédés ; avec
   l'`APP_KEY` lisible, un cookie de session valide se fabrique, sessions d'admin comprises, et les
@@ -501,7 +502,7 @@ Bloquant : la règle 0 classe « faille possible » en BLOQUANT. Seuls `root` et
 en plus de `forge`, mais un compte de service sans shell lit aussi, et le rôle PostgreSQL de
 l'application, superutilisateur, lit les fichiers lisibles par tous (`pg_read_file`)
 (gdpr-compliance-reviewer, business-rules-scope-reviewer et laravel-security-reviewer, revues de
-4b25564, e723177, 0b317b4, 487d67c et c53b7af). Pas de `chmod 750 /home/forge` : le démon Forge
+b46015f, 7bfe2b5, 1477927, b569fbe et a2e449c). Pas de `chmod 750 /home/forge` : le démon Forge
 1060130 (`dmarc-mx` d'AEDA) tourne sous le compte `aeda-mx` depuis
 `/home/forge/local.myaeda.com/current/dmarc-microservice/` et serait coupé ; lui ouvrir l'accès par
 ACL ou par le groupe `forge` lui ouvrirait aussi le `.env` (775 : groupe en écriture). Pistes, au
@@ -527,10 +528,10 @@ Le jeton GitHub des `.git/config` : T-096. Production non vérifiée.
 reste pour tout ce test. Un test qui lit `Artisan::output()` voit alors une chaîne vide quand il
 tourne seul (`--filter`) : une assertion « ne contient pas » passe à tort, une preuve du rouge peut
 échouer pour une autre raison que celle visée (constaté le 2026-12-14 sur les tests de `gdpr:erase`
-de la revue de 0b317b4 ; ces tests lisent depuis la sortie par `$this->artisan()`). Piste : dans
+de la revue de 1477927 ; ces tests lisent depuis la sortie par `$this->artisan()`). Piste : dans
 `Tests\TestCase::setUp()`, retirer cette liaison après `parent::setUp()`
 (`$this->app->offsetUnset(OutputStyle::class)`), en gardant `$this->artisan()` pour les tests qui
-l'utilisent (laravel-best-practices, revue de 487d67c : sans effet sur `expectsOutput`).
+l'utilisent (laravel-best-practices, revue de b569fbe : sans effet sur `expectsOutput`).
 - Verifier : `grep -c 'offsetUnset(OutputStyle::class)' tests/TestCase.php` (0 = ouvert)
 
 ## T-096 [BLOQUANT][securite] Identifiants GitHub dans l'URL du remote, lisibles par tous les comptes
@@ -539,34 +540,35 @@ l'utilisent (laravel-best-practices, revue de 487d67c : sans effet sur `expectsO
 et `84827353`, celle servie) porte un identifiant `https://<user:password>@github.com/…` ; leurs
 `.git/config` sont en 664 sous des répertoires traversables par tous (`/home/forge` 755) : tout
 compte local lit un jeton du dépôt source (portée non vérifiée : lecture, peut-être écriture).
-Constaté le 2026-12-14 sans afficher la valeur (laravel-security-reviewer, revue de 487d67c) ; le
-même jour, un `git remote -v` lancé par une revue (gdpr-compliance-reviewer, revue de 14937cf) l'a
+Constaté le 2026-12-14 sans afficher la valeur (laravel-security-reviewer, revue de b569fbe) ; le
+même jour, un `git remote -v` lancé par une revue (gdpr-compliance-reviewer, revue de 624b70e) l'a
 affiché dans sa sortie : raison de plus de le révoquer. Production non vérifiée. Pistes, par
-l'utilisateur : - révoquer le jeton sur GitHub et en émettre un nouveau (il a déjà été lisible) ; -
-le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en
-600 ; attention, le `git push` de ce checkout passe aujourd'hui par cette URL ; - `chmod 750
-/home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans remplacer
-la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ; - un
-nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
-`credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
-d'identifiants lisible par d'autres.
+l'utilisateur :
+- révoquer le jeton sur GitHub et en émettre un nouveau (il a déjà été lisible) ;
+- le sortir de l'URL : clé de déploiement SSH, ou assistant d'identifiants dont le fichier est en 600 ;
+  attention, le `git push` de ce checkout passe aujourd'hui par cette URL ;
+- `chmod 750 /home/forge/inbox-dev.myaeda.com` (T-094) ferme aussi la lecture des `.git/config`, sans
+  remplacer la révocation (jamais `chmod 750 /home/forge` : il couperait `dmarc-mx` d'AEDA, T-094) ;
+- un nouveau jeton ne va pas non plus dans `http.*.extraheader`, un `url.*.insteadOf`, un
+  `credential.helper` (git passe toute valeur au shell : `!f() { … }`, `/bin/sh -c …`) ou un fichier
+  d'identifiants lisible par d'autres.
 - Verifier : `{ unset $(env | grep -o '^GIT_[A-Za-z0-9_]*') XDG_CONFIG_HOME; export HOME=/home/forge; for r in /home/forge/inbox-dev.myaeda.com/releases/*/; do git -C "$r" rev-parse --git-dir >/dev/null 2>&1 || echo ERR; git -C "$r" config --get-regexp '^(remote\..*\.(url|pushurl)|url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; done; git config --global --get-regexp '^(url\..*|http\..*extraheader|credential\..*helper)$'; [ $? -le 1 ] || echo ERR; find /home/forge/.git-credentials /home/forge/.config/git/credentials ! -perm 600 2>/dev/null; } | grep -cE 'https?://[^/@ ]*@|ERR|extraheader|--file|credentials|helper '` (plus de 0 = ouvert ; 5 le 2026-12-14 ; n'affiche que le compte ; les variables `GIT_*` héritées sont retirées, `HOME` fixé ; une erreur de `git` et une release que `git` refuse de lire (propriétaire du dossier ou de `.git` différent) comptent comme ouvertes, une release sans remote non ; tout `credential.helper` compte : à examiner)
 - Verifier : manuel : révocation de l'ancien jeton sur GitHub confirmée ici par une note datée de l'utilisateur
 
 ## T-097 [BLOQUANT][crm] Synchro HubSpot sans id écrit sur le test : nouvel essai, seconde fiche, note muette
 
 Quand la synchro HubSpot réussit mais que l'écriture de l'id sur le test échoue (erreur de base,
-`SpamAlertService::syncHubSpot`), la fiche est annoncée et l'échec journalisé (c53b7af). Restent :
+`SpamAlertService::syncHubSpot`), la fiche est annoncée et l'échec journalisé (a2e449c). Restent :
 un nouvel essai du job (message Slack en échec) resynchronise, faute d'id, et compte l'alerte deux
 fois dans `mailsoar_test_alert_count` (une fiche créée y est dite « existing contact ») ; le
 collègue suivant du domaine ne trouve pas la fiche (`Test::hubspotContactIdForDomain`) et en crée
 une seconde (nouveau lead, workflow) ; la note Slack ne dit pas que le lien manque ; `gdpr:erase`
 ne liste pas une fiche de domaine ainsi rattachée (business-rules-scope-reviewer,
-gdpr-compliance-reviewer, laravel-best-practices, revue de c53b7af). Double panne (base puis Slack, ou
+gdpr-compliance-reviewer, laravel-best-practices, revue de a2e449c). Double panne (base puis Slack, ou
 base puis collègue). Même nouvel essai quand la synchro elle-même échoue (réponse HubSpot perdue après
 une écriture appliquée) puis que l'envoi Slack échoue : aucun id, donc nouvelle synchro et double
 compte, une fiche créée au premier essai annoncée « existing contact » (business-rules-scope-reviewer,
-revue de e8c6f7b). Pistes : porter l'id dans la mise à jour qui rend la réservation et dans celle de
+revue de e65a871). Pistes : porter l'id dans la mise à jour qui rend la réservation et dans celle de
 `spam_alert_slack_ts` ; marquer la tentative de synchro sous le verrou avant l'appel HubSpot, pour
 qu'un nouvel essai garde la note de saisie manuelle sans rappeler HubSpot ; suffixer la note (« not
 linked to the test: see log »).
@@ -579,7 +581,7 @@ l'adresse masquée. L'identifiant n'est que dans un bloc de contexte et l'URL d'
 masquée dans un champ de section (`SpamAlertService`), et le `text` du message n'a que le taux et le
 domaine d'envoi ; l'adresse masquée contient `*`, joker de la recherche Slack. La recherche les
 trouve-t-elle, réponses de fil comprises ? (gdpr-compliance-reviewer et business-rules-scope-reviewer,
-revues de c53b7af et e8c6f7b). Sinon : mettre les deux dans le `text`.
+revues de a2e449c et e65a871). Sinon : mettre les deux dans le `text`.
 - Verifier : manuel : chercher dans le canal une alerte mère et une réponse de fil, chacune par son `MS-…` et par son `a***@domaine` ; les quatre trouvées = fermé (note datée ici), sinon corriger le `text`
 
 ## T-101 [NORMAL][securite] Domaine d'envoi tiré du d= DKIM sans validation de nom d'hôte
@@ -587,8 +589,8 @@ revues de c53b7af et e8c6f7b). Sinon : mettre les deux dans le `text`.
 `SendingDomainAnalyzer` prend, faute de domaine lisible dans le From, le `d=` de la signature DKIM
 (`/\bd=([^;\s]+)/`), et `AnalyzeSendingDomainJob` l'enregistre tel quel dans `tests.sending_domain` :
 `<`, `>`, des caractères de contrôle (ESC, C1 comme U+009B) et de mise en forme (bidi, U+202E) y
-passent. `gdpr:erase` échappe sa ligne et retire ces caractères (revues de be82838, a896e9c et
-c7a61e0), mais la valeur s'affiche ailleurs (admin, Slack, HubSpot). Rapporté par laravel-security-reviewer (revue de a896e9c) ; non vérifié : qu'un message
+passent. `gdpr:erase` échappe sa ligne et retire ces caractères (revues de 6122921, 5f193e2 et
+91f7473), mais la valeur s'affiche ailleurs (admin, Slack, HubSpot). Rapporté par laravel-security-reviewer (revue de 5f193e2) ; non vérifié : qu'un message
 réel garde un ESC dans `raw_headers`. Piste : valider le repli comme `SendingDomainAnalyzer::domainOf` (pas `EmailHelper::domainOf`, qui ne valide rien).
 - Verifier : `grep -rc 'function test_a_dkim_domain_fallback_must_be_a_hostname' tests/ | grep -vc ':0$'` (0 = ouvert)
 
@@ -607,7 +609,7 @@ alertes vers un autre canal : aucun canal n'est gardé à côté du ts. `gdpr:er
 ts d'une racine dont le test est purgé : la correction vit côté alerte (par exemple, une racine
 refusée ou introuvable fait ouvrir un nouveau fil). Repris de T-100, fermé le 2026-12-14 sur la
 décision de garder les alertes non attribuables ; signalé par gdpr-compliance-reviewer (revue de
-a3438fb). Non vérifié : la réponse réelle de Slack à un `thread_ts` effacé.
+efbc238). Non vérifié : la réponse réelle de Slack à un `thread_ts` effacé.
 - Verifier : `n=0; for t in erased_by_hand_whose_test_is_purged of_another_channel; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_an_alert_does_not_thread_under_a_root_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert ; la racine effacée est celle d'un test déjà purgé)
 
 ## T-103 [NORMAL][tests] La suite lit les quotas du .env du dev
@@ -621,13 +623,13 @@ refus de quota rend le même `error_code` (`RATE_LIMIT_EXCEEDED`), et
 lequel (mesuré par laravel-security-reviewer avec `RATE_LIMIT_PER_IP=0` : il passe alors que le test
 du quota partagé entre alias échoue). Contournement en attendant : préfixer le lancement par
 `RATE_LIMIT_PER_DOMAIN=20` (et toute autre variable de quota modifiée dans le `.env`). Signalé par
-laravel-security-reviewer (revues de a3438fb et b12db92). Piste : les trois fixées aux défauts du
+laravel-security-reviewer (revues de efbc238 et 4a5a584). Piste : les trois fixées aux défauts du
 code dans `phpunit.xml` par `<server …/>`, une entrée par nom (`<env force>` n'écrit que `putenv` et
 `$_ENV`, et Laravel lit `$_SERVER` d'abord : une variable exportée dans le shell passerait encore ;
 `force` n'a pas d'effet sur `<server>`, où la dernière entrée d'un même nom l'emporte ; les `DB_*`
 n'y échappent que par le contrôle de `tests/TestCase.php`), ou ces trois valeurs contrôlées dans
 `TestCase`, et `'quota' => 'email'` vérifié dans ce test (mesures de laravel-security-reviewer,
-revue de 08c9ade).
+revue de 5c59040).
 - Verifier : `php -r '$d=new DOMDocument;$d->load($argv[1]);$x=new DOMXPath($d);$n=0;foreach(["DOMAIN"=>20,"EMAIL"=>50,"IP"=>100] as $k=>$v){$e=$x->query("//php/server[@name=\"RATE_LIMIT_PER_$k\"]");$n+=$e->length===1&&$e->item(0)->getAttribute("value")===(string)$v;}echo $n;' phpunit.xml` (moins de 3 = ouvert ; si le choix est le contrôle dans `TestCase`, remplacer par le nom de son test) ; `awk '/function test_the_daily_limit_applies_to_aliases_of_the_same_address/,/^    }/' tests/Feature/PublicTestCreationTest.php | grep -c "'quota' => 'email'"` (0 = ouvert)
 
 ## T-104 [NORMAL][rgpd] `gdpr:erase` laisse l'adresse dans les jobs et les journaux
@@ -649,7 +651,7 @@ chez le fournisseur d'envoi des codes de vérification (à vérifier en producti
 résultats (`from_email` / `from_name`, `raw_headers`, `subject`, `body_preview`) des tests d'autres
 visiteurs (la recherche ne porte que sur `tests.visitor_email`). Le docblock de la commande les
 nomme ; les messages reçus dans les boîtes du panel sont suivis à part (T-105). Signalé par
-gdpr-compliance-reviewer (revues de b12db92, 08c9ade, bda90f7 et 6ce330b). Piste : faire d'abord le
+gdpr-compliance-reviewer (revues de 4a5a584, 5c59040, b54b47f et 91dff0c). Piste : faire d'abord le
 retrait de consentement en attente (en synchrone, ou garder le job jusqu'à ce qu'il ait tourné : un
 job supprimé laisserait le consentement actif dans HubSpot), puis supprimer les lignes de `jobs` /
 `failed_jobs` dont la charge contient l'adresse, et dire dans la sortie ce qui part à sa propre
@@ -668,7 +670,7 @@ Microsoft 365), IMAP (laposte.net ; gmx.com et orange.fr inactifs) et Yahoo (ina
 non relevée ; à vérifier par fournisseur et type de compte, par la règle documentée du fournisseur,
 la stratégie de rétention du tenant ou la date du plus ancien message), au-delà de la rétention
 annoncée des tests, et un effacement demandé ne les atteint pas. Signalé par
-gdpr-compliance-reviewer (revue de 08c9ade). Piste : supprimer le message à la purge du test (ou
+gdpr-compliance-reviewer (revue de 5c59040). Piste : supprimer le message à la purge du test (ou
 après relevé), par l'API Gmail et IMAP, avec un plan qui passe par mailbox-integration-reviewer.
 - Verifier : `n=0; for t in a_purged_test_removes_its_messages_from_the_panel_mailboxes erasure_removes_the_messages_from_the_panel_mailboxes; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 2 = ouvert)
 
@@ -683,39 +685,28 @@ enregistrés telle que saisie. Une personne qui a testé avec `jean.dupont+promo
 formes, ainsi que la fiche HubSpot créée sous chacune (`HubSpotLeadService` cherche et crée la fiche
 sous l'adresse telle que saisie, une par adresse pour un webmail, sans limite de conservation) et
 les identifiants MS-… de leurs tests pour l'étape Slack ; la commande n'en dit rien. Signalé par
-gdpr-compliance-reviewer (revues de bda90f7 et 6ce330b, gdpr-compliance-reviewer et
+gdpr-compliance-reviewer (revues de b54b47f et 91dff0c, gdpr-compliance-reviewer et
 business-rules-scope-reviewer). Piste : lister (ou effacer, sur décision de l'utilisateur) les
 valeurs de `visitor_email` / `email` dont `normalize()` égale l'adresse normalisée, avec leurs
 fiches HubSpot et les identifiants MS-… de leurs tests ; une fois les tests d'un alias purgés, seuls
 un consentement, un appareil de confiance (30 jours après la vérification), les préférences qu'il
 garde, une vérification de `email_verifications` (purgée par la première passe de 02:00 où elle a
-plus d'un jour, jusqu'à 48 h), une charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8
-jours) le retrouvent encore en base ; au-delà, la commande dit alors de chercher les alias à la main
-dans HubSpot et dans le canal des alertes. Ce qui compte comme alias dépend des options de
-normalisation, qu'un admin peut changer (`FilterRule::getNormalizationOptions`) : des quotas
-enregistrés sous d'anciennes options ont une autre clé normalisée, que la commande manque
-aujourd'hui ; lister aussi chaque normalisation possible de l'adresse (avec et sans +étiquette, avec
-et sans les points Gmail, gmail.com et googlemail.com l'un pour l'autre, `normalize()` gardant le
-domaine saisi, et la liste `gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a
-pas toujours sa propre fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a
-créée, `gdpr:erase` de l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la
-présente comme « fiche d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte
-l'alias et les données de la personne ; dans l'autre ordre, les tests de l'alias sont détachés et
-comptés comme « tests de collègues » ; et l'étape Slack de la commande dit que la note « added to
-the existing contact for » marque un collègue, alors qu'elle marque aussi les alertes d'un alias de
-l'adresse ; la commande ne doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre
-testeur. Le test `reaches_the_aliases_of_the_address` couvre chacune des tables citées (tests,
-vérifications, appareils, préférences, consentements).
+plus d'un jour, jusqu'à 48 h, environ 72 h la nuit du passage à l'heure d'été, où la passe de 02:00
+n'a pas lieu), une charge de `jobs` (2,6 h d'essais) ou de `failed_jobs` (7 à 8 jours) le retrouvent
+encore en base ; au-delà, la commande dit alors de chercher les alias à la main dans HubSpot et dans
+le canal des alertes. Ce qui compte comme alias dépend des options de normalisation, qu'un admin
+peut changer (`FilterRule::getNormalizationOptions`) : des quotas enregistrés sous d'anciennes
+options ont une autre clé normalisée, que la commande manque aujourd'hui ; lister aussi chaque
+normalisation possible de l'adresse (avec et sans +étiquette, avec et sans les points Gmail,
+gmail.com et googlemail.com l'un pour l'autre, `normalize()` gardant le domaine saisi, et la liste
+`gmail_domains` modifiable). Pour un domaine professionnel, un alias n'a pas toujours sa propre
+fiche : il prend celle du domaine si elle existe ; si c'est l'alias qui l'a créée, `gdpr:erase` de
+l'adresse principale, rattachée à elle par `hubspot_domain_contact_id`, la présente comme « fiche
+d'un autre testeur du domaine », à ne pas supprimer, alors qu'elle porte l'alias et les données de
+la personne ; dans l'autre ordre, les tests de l'alias sont détachés et comptés comme « tests de
+collègues » ; et l'étape Slack de la commande dit que la note « added to the existing contact for »
+marque un collègue, alors qu'elle marque aussi les alertes d'un alias de l'adresse ; la commande ne
+doit marquer ni la fiche, ni les tests, ni ces alertes comme d'un autre testeur. Le test
+`reaches_the_aliases_of_the_address` couvre chacune des tables citées (tests, vérifications,
+appareils, préférences, consentements, charges de `jobs` et `failed_jobs`).
 - Verifier : `n=0; for t in reaches_the_aliases_of_the_address reaches_the_gmail_and_googlemail_forms_of_the_address does_not_count_alias_tests_as_colleague_tests lists_the_hubspot_contacts_of_the_aliases lists_the_test_ids_of_the_aliases_for_slack says_how_to_find_aliases_whose_tests_are_purged reaches_the_aliases_under_former_normalization_options does_not_label_an_alias_contact_as_another_tester does_not_present_alias_alerts_as_colleague_alerts_in_the_slack_step; do grep -rqE --include='*Test.php' "^[[:space:]]*(public[[:space:]]+)?function test_erasure_${t}\(" tests/ && n=$((n+1)); done; echo $n` (moins de 9 = ouvert)
-
-## T-107 [BLOQUANT][rgpd] Adresse d'un testeur réel dans l'historique non poussé
-
-Le plan de T-067, ajouté par 539d72c et supprimé par 14937cf, citait comme preuve l'adresse d'un
-testeur réel de la production et son activité. Elle n'est plus dans l'arbre, mais reste dans chaque
-commit non poussé depuis 539d72c (aucun dans `origin/main`) : le prochain push la copierait sur
-GitHub, hors de portée de `gdpr:erase` et de la rétention. Signalé par gdpr-compliance-reviewer
-(revue de 14937cf, HIGH), vérifié : absente des messages de commit, de l'arbre et de `origin/main`.
-Décision de l'utilisateur avant tout push : réécrire `origin/main..HEAD` pour retirer la ligne (les
-SHA changent : registre de revue et SHA cités à reporter), ou l'accepter. Leçon : un plan ou un item
-cite une preuve de production par le domaine et des comptes, jamais par l'adresse.
-- Verifier : `git log -S'scandiwebgroup' --oneline | wc -l` (plus de 0 = ouvert, sauf décision datée de l'utilisateur de l'accepter, notée ici)

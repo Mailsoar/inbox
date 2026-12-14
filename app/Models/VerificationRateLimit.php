@@ -87,7 +87,7 @@ class VerificationRateLimit extends Model
             return max(0, static::limitFor($type) - $used);
         } catch (\Throwable $e) {
             // Refus, mais visible : un type sans seuil ou une base injoignable refusait tout le monde
-            // en silence. Ni message ni identifiant : une erreur SQL cite l'adresse liée (revue de 2c0b6c6)
+            // en silence. Ni message ni identifiant : une erreur SQL cite l'adresse liée (revue de 9db698a)
             Log::error('[QUOTA] Test quota counter unreadable, refusing', ['type' => $type, 'exception' => get_class($e)]);
 
             return 0;
@@ -159,7 +159,7 @@ class VerificationRateLimit extends Model
             }
         }
 
-        // Remise à zéro lue pour le seul quota retenu (revue de dfec56b)
+        // Remise à zéro lue pour le seul quota retenu (revue de 9e22197)
         if ($status !== null) {
             $status['resets_at'] = static::resetsAt($status['type'], $status['identifier']);
             unset($status['identifier']);

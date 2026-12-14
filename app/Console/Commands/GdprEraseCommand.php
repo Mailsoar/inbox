@@ -83,8 +83,8 @@ class GdprEraseCommand extends Command
         $dryRun = (bool) $this->option('dry-run');
 
         // Le verrou HubSpot des alertes, tenu toute la commande : un job d'alerte en vol a pu lire la fiche
-        // du domaine, et la rattacherait à un collègue juste après le détachement (revue de 595b172) ; une
-        // alerte de l'adresse elle-même la recréerait (revue de 4b25564). Portée : le domaine regroupé,
+        // du domaine, et la rattacherait à un collègue juste après le détachement (revue de 523c0cd) ; une
+        // alerte de l'adresse elle-même la recréerait (revue de b46015f). Portée : le domaine regroupé,
         // sinon l'adresse
         $lock = $dryRun ? null : SpamAlertService::hubspotLock(SpamAlertService::hubspotLockScope($email));
         try {
@@ -101,7 +101,7 @@ class GdprEraseCommand extends Command
             return $this->erase($email, $dryRun, $hubspot);
         } catch (QueryException $e) {
             // Le message d'une QueryException porte les valeurs liées, donc l'adresse, et la console le
-            // journaliserait : le code SQLSTATE seul (revue de 4b25564)
+            // journaliserait : le code SQLSTATE seul (revue de b46015f)
             // Avant la validation de l'effacement : après elle, le seul accès à la base (le second
             // détachement) a son propre catch, dans erase()
             Log::error('[gdpr:erase] Erreur de base de données', ['sqlstate' => $e->getCode()]);
@@ -125,10 +125,10 @@ class GdprEraseCommand extends Command
             ->distinct()->pluck('hubspot_domain_contact_id');
         // Les alertes Slack montrent l'adresse masquée (a***@gmail.com, partagée par d'autres testeurs), le
         // domaine d'envoi et l'identifiant du test, qui partent avec lui : les relever avant l'effacement
-        // (revues de 487d67c et e8c6f7b)
+        // (revues de b569fbe et e65a871)
         $testIds = (clone $tests)->orderBy('id')->pluck('unique_id');
         // Sans caractères de contrôle (C0, C1) ni de mise en forme (bidi) : escape() les laisse
-        // passer jusqu'au terminal (revues de a896e9c et c7a61e0, T-101)
+        // passer jusqu'au terminal (revues de 5f193e2 et 91f7473, T-101)
         $sendingDomains = (clone $tests)->whereNotNull('sending_domain')->distinct()->orderBy('sending_domain')
             ->pluck('sending_domain')
             ->map(fn (string $domain) => preg_replace('/[\p{Cc}\p{Cf}]/u', '', $domain) ?? '?');
@@ -157,7 +157,7 @@ class GdprEraseCommand extends Command
         });
 
         // Les tests purgés emportent leur hubspot_contact_id : on cherche aussi la fiche par adresse.
-        // concat() et non push() : push() modifie la collection sur place, $ownIds avec (revue de 595b172)
+        // concat() et non push() : push() modifie la collection sur place, $ownIds avec (revue de 523c0cd)
         $ownIds = $hubspotIds;
         try {
             $hubspotIds = $ownIds->concat([$hubspot->contactIdFor($email)])->filter()->unique()->values();
@@ -172,7 +172,7 @@ class GdprEraseCommand extends Command
             // mailsoar_test_report_url porte l'identifiant MS-… et n'est écrit que pour
             // l'adresse elle-même (comme _admin_url et _language) ; spam_rate, score,
             // sending_domain, alerted_at et alert_count reçoivent aussi les alertes des collègues
-            // rattachés (revues de e8c6f7b, be82838 et a896e9c)
+            // rattachés (revues de e65a871, 6122921 et 5f193e2)
             $this->warn('Fiche HubSpot à effacer à la main : '.($hubspot->contactUrl((string) $contactId) ?? "contact {$contactId}")
                 .' — avant de l\'effacer, relever dans l\'historique de mailsoar_test_report_url les tests de'
                 .' ses alertes synchronisées sur cette fiche, purgés compris, à chercher dans Slack.');
@@ -193,7 +193,7 @@ class GdprEraseCommand extends Command
                     .' HubSpot a échoué (SQLSTATE '.$e->getCode().') : relancer la commande (sans risque).');
         }
         if ($hubspotIds->isNotEmpty()) {
-            // Après un échec, le nombre partiel serait faux (revue de 487d67c)
+            // Après un échec, le nombre partiel serait faux (revue de b569fbe)
             $this->line(($dryRun ? 'Tests de collègues à détacher de cette fiche' : 'Tests de collègues détachés de cette fiche')
                 .' : '.($detachFailed ? 'inconnu' : $detached));
         }
@@ -209,9 +209,9 @@ class GdprEraseCommand extends Command
         // Les tests purgés par la rétention laissent leurs alertes : l'adresse masquée les
         // retrouve, mais aussi celles d'autres testeurs de même initiale ; un collègue rattaché à
         // la fiche à effacer a le même bouton HubSpot, et souvent le même domaine d'envoi (revues
-        // de c53b7af, e8c6f7b et be82838). Celles qu'on ne peut pas attribuer restent dans Slack :
+        // de a2e449c, e65a871 et 6122921). Celles qu'on ne peut pas attribuer restent dans Slack :
         // décision de l'utilisateur du 2026-12-14. Ligne échappée : le domaine d'envoi peut
-        // venir du d= d'une signature DKIM (revue de be82838)
+        // venir du d= d'une signature DKIM (revue de 6122921)
         $this->line(OutputFormatter::escape('Alertes Slack éventuelles : à effacer dans Slack (canal des'
             .' alertes spam). Y chercher'.($testIds->isEmpty() ? '' : ' chaque test ('.$testIds->implode(', ').') et')
             .' l\'adresse masquée '.SpamAlertService::mask($email).' (casse ignorée), qui retrouve aussi les'

@@ -192,7 +192,7 @@ class MarketingConsentTest extends TestCase
     public function test_a_hubspot_connection_failure_carries_no_address_out_of_the_lookup(): void
     {
         // Le worker écrit dans le journal le message de l'exception du job, et ses exceptions chaînées :
-        // celui de cURL finit par l'URL de la recherche, donc l'adresse (revue de 29fcf9a)
+        // celui de cURL finit par l'URL de la recherche, donc l'adresse (revue de a861948)
         config(['services.hubspot.access_token' => 'token']);
         Http::fake(fn ($request) => throw new ConnectException(
             'cURL error 28: Operation timed out after 10001 milliseconds for '.$request->url(), $request->toPsrRequest(),
@@ -205,7 +205,7 @@ class MarketingConsentTest extends TestCase
             for ($chained = $e; $chained !== null; $chained = $chained->getPrevious()) {
                 $this->assertStringNotContainsString('alice', $chained->getMessage());
             }
-            // Le numéro d'erreur cURL survit, lu sur l'exception Guzzle d'origine (revue de 4b25564)
+            // Le numéro d'erreur cURL survit, lu sur l'exception Guzzle d'origine (revue de b46015f)
             $this->assertStringContainsString('(cURL error 28)', $e->getMessage());
         }
     }
@@ -213,7 +213,7 @@ class MarketingConsentTest extends TestCase
     public function test_a_hubspot_transfer_failure_carries_no_address_out_of_the_lookup(): void
     {
         // Hors des 5 erreurs de connexion, Guzzle lève sa RequestException, que Laravel ne convertit pas :
-        // son message finit aussi par l'URL (cURL 56, connexion coupée ; revue de 595b172)
+        // son message finit aussi par l'URL (cURL 56, connexion coupée ; revue de 523c0cd)
         config(['services.hubspot.access_token' => 'token']);
         Http::fake(fn ($request) => throw new RequestException(
             'cURL error 56: Recv failure: Connection reset by peer for '.$request->url(), $request->toPsrRequest(),

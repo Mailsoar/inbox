@@ -172,7 +172,7 @@ class SpamAlertService
     /**
      * Portée du verrou HubSpot d'une adresse : son domaine regroupé, sinon l'adresse elle-même (webmail,
      * ou pas de Public Suffix List). Les alertes et gdpr:erase la partagent : un effacement ne croise
-     * jamais la synchro d'une alerte de l'adresse ni d'un collègue (revue de 4b25564).
+     * jamais la synchro d'une alerte de l'adresse ni d'un collègue (revue de b46015f).
      */
     public static function hubspotLockScope(string $email): string
     {
@@ -223,9 +223,9 @@ class SpamAlertService
         }
         if ($test->hubspot_domain_contact_id) {
             // La note de rattachement suit la colonne, pas le domaine recalculé : un domaine passé
-            // en webmail entre deux essais la ferait perdre (revue de a896e9c). Le domaine de
+            // en webmail entre deux essais la ferait perdre (revue de 5f193e2). Le domaine de
             // rattachement n'est pas gardé : recalculé avec la liste seulement, le repli à libellés
-            // nommerait gouv.fr pour dgfip.gouv.fr (revue de 0e598ef)
+            // nommerait gouv.fr pour dgfip.gouv.fr (revue de 7410c38)
             $domain = EmailHelper::domainOf($test->visitor_email);
             $named = DmarcAnalyzer::hasPublicSuffixList()
                 ? ($businessDomain ?? (DmarcAnalyzer::organizationalDomain($domain) ?: $domain))
@@ -276,7 +276,7 @@ class SpamAlertService
                 $test->{$column} = $contact['id'];
             } catch (QueryException $e) {
                 // HubSpot est déjà écrit : la note de saisie manuelle ferait créer un doublon (revue de
-                // 487d67c). Sans le lien, ni un collègue ni gdpr:erase ne retrouvent cette fiche par la base
+                // b569fbe). Sans le lien, ni un collègue ni gdpr:erase ne retrouvent cette fiche par la base
                 Log::error('[SpamAlert] Fiche HubSpot synchronisée, lien local non écrit', [
                     'test_id' => $test->unique_id, 'contact_id' => $contact['id'], 'column' => $column,
                     'sqlstate' => $e->getCode(),
@@ -470,7 +470,7 @@ class SpamAlertService
         }
 
         return [
-            // Le texte de notification est du mrkdwn, et le domaine d'envoi peut venir du d= DKIM (revue de 595b172)
+            // Le texte de notification est du mrkdwn, et le domaine d'envoi peut venir du d= DKIM (revue de 523c0cd)
             'text' => "{$pct}% in spam for ".$this->escape($domain),
             'blocks' => [
                 ['type' => 'header', 'text' => ['type' => 'plain_text', 'text' => mb_substr($title, 0, 150)]],

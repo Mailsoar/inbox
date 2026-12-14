@@ -98,7 +98,7 @@ class FilterRuleMatchingTest extends TestCase
     public function test_the_provider_check_reads_the_domain_after_the_last_at(): void
     {
         // Le validateur du formulaire lisait le domaine après le PREMIER @ : un fournisseur bloqué
-        // passait derrière une partie locale entre guillemets (revue de 2c0b6c6)
+        // passait derrière une partie locale entre guillemets (revue de 9db698a)
         EmailProvider::create(['name' => 'tempmail', 'display_name' => 'TempMail', 'provider_type' => 'temporary',
             'is_valid' => true, 'detection_priority' => 100, 'domains' => ['tempmail.example']]);
 

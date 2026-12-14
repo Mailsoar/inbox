@@ -54,7 +54,7 @@ class GdprEraseTest extends TestCase
 
         $this->artisan('gdpr:erase', ['email' => 'alice@example.com'])
             ->expectsOutputToContain('Fiche HubSpot à effacer à la main')
-            // Les alertes Slack ne portent qu'une adresse masquée : l'identifiant du test les retrouve (revue de 487d67c)
+            // Les alertes Slack ne portent qu'une adresse masquée : l'identifiant du test les retrouve (revue de b569fbe)
             ->expectsOutputToContain('MS-ER1111')
             ->assertSuccessful();
 
@@ -126,7 +126,7 @@ class GdprEraseTest extends TestCase
 
     public function test_a_contact_only_hubspot_knows_is_detached_from_the_colleagues(): void
     {
-        // Les tests d'alice déjà purgés : seule la recherche HubSpot par adresse retrouve sa fiche (revue de 595b172)
+        // Les tests d'alice déjà purgés : seule la recherche HubSpot par adresse retrouve sa fiche (revue de 523c0cd)
         Test::create(['unique_id' => 'MS-ERDOM5', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
             'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
         Test::where('unique_id', 'MS-ERDOM5')->update(['hubspot_domain_contact_id' => '95555']);
@@ -141,7 +141,7 @@ class GdprEraseTest extends TestCase
     public function test_an_alert_syncing_the_domain_holds_the_erasure_back(): void
     {
         // Un job d'alerte en vol a lu la fiche du domaine : détacher pendant qu'il tient le verrou, il la
-        // rattacherait juste après ; la commande attend le verrou des alertes, sinon s'arrête sans rien effacer (revue de 595b172)
+        // rattacherait juste après ; la commande attend le verrou des alertes, sinon s'arrête sans rien effacer (revue de 523c0cd)
         DmarcAnalyzer::useRules(Rules::fromString("com\n"));
         $this->seedFor('alice@acme.com', '7777');
         $lock = Cache::lock(SpamAlertService::hubspotLockKey('acme.com'), 60);
@@ -159,7 +159,7 @@ class GdprEraseTest extends TestCase
 
     public function test_an_alert_syncing_a_webmail_address_holds_its_erasure_back(): void
     {
-        // Sans domaine regroupé, le verrou des alertes porte sur l'adresse elle-même (revue de 4b25564)
+        // Sans domaine regroupé, le verrou des alertes porte sur l'adresse elle-même (revue de b46015f)
         $this->seedFor('alice@gmail.com', '7778');
         $lock = SpamAlertService::hubspotLock(SpamAlertService::hubspotLockScope('alice@gmail.com'));
         $this->assertTrue($lock->get());
@@ -175,7 +175,7 @@ class GdprEraseTest extends TestCase
     public function test_a_database_failure_erases_nothing_and_logs_no_address(): void
     {
         // Le message d'une QueryException porte les valeurs liées, donc l'adresse, et la console le
-        // journalise (revue de 4b25564)
+        // journalise (revue de b46015f)
         $this->seedFor('alice@acme.com', '7779');
         DB::statement('DROP TABLE user_preferences');
 
@@ -189,7 +189,7 @@ class GdprEraseTest extends TestCase
     public function test_a_database_failure_after_the_erasure_still_lists_the_domain_contact(): void
     {
         // Le second détachement suit la validation de l'effacement : son échec ne doit ni passer pour une
-        // annulation, ni taire la fiche de domaine, que la relance ne retrouverait plus (revue de e723177)
+        // annulation, ni taire la fiche de domaine, que la relance ne retrouverait plus (revue de 7bfe2b5)
         foreach (['MS-ERDOM8' => ['alice@acme.com', '97777'], 'MS-ERDOM9' => ['bob@acme.com', '95555']] as $id => [$email, $contact]) {
             Test::create(['unique_id' => $id, 'visitor_email' => $email, 'visitor_ip' => '203.0.113.1',
                 'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
@@ -214,7 +214,7 @@ class GdprEraseTest extends TestCase
     public function test_a_failed_count_in_a_dry_run_never_claims_an_erasure(): void
     {
         // En --dry-run, le second détachement n'est qu'un comptage : son échec ne doit pas dire « Effacement
-        // validé » (revue de 0b317b4)
+        // validé » (revue de 1477927)
         Test::create(['unique_id' => 'MS-ERDRY1', 'visitor_email' => 'bob@acme.com', 'visitor_ip' => '203.0.113.1',
             'timeout_at' => now(), 'expires_at' => now()->addDays(7)]);
         Test::where('unique_id', 'MS-ERDRY1')->update(['hubspot_domain_contact_id' => '95555']);
@@ -230,7 +230,7 @@ class GdprEraseTest extends TestCase
         // $this->artisan() et non Artisan::output(), vide au premier test d'un processus (T-095)
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com', '--dry-run' => true])
             ->expectsOutputToContain('Simulation')
-            // Le comptage a échoué : un nombre affiché serait faux (revue de 487d67c)
+            // Le comptage a échoué : un nombre affiché serait faux (revue de b569fbe)
             ->expectsOutputToContain('à détacher de cette fiche : inconnu')
             ->doesntExpectOutputToContain('Effacement validé')
             ->assertExitCode(1);
@@ -241,7 +241,7 @@ class GdprEraseTest extends TestCase
     public function test_alerts_of_purged_tests_are_searched_by_the_masked_address(): void
     {
         // Les tests partent au bout de la rétention, leurs alertes Slack restent : sans identifiant, la
-        // forme masquée qu'elles montrent est la seule piste (revue de c53b7af)
+        // forme masquée qu'elles montrent est la seule piste (revue de a2e449c)
         MarketingConsent::record('alice@acme.com', 'fr', '203.0.113.1');
 
         // Une seule attente : une négative sur ce message serait prise par la positive (.claude/testing.md)
@@ -253,7 +253,7 @@ class GdprEraseTest extends TestCase
     public function test_the_slack_step_names_the_sending_domains_to_tell_alerts_apart(): void
     {
         // a***@acme.com est aussi l'adresse masquée d'adam@acme.com : le domaine d'envoi n'est qu'un indice
-        // entre organisations différentes, l'historique de la fiche liste les tests de l'adresse (revue de e8c6f7b)
+        // entre organisations différentes, l'historique de la fiche liste les tests de l'adresse (revue de e65a871)
         $this->seedFor('alice@acme.com', '7781');
         Test::where('unique_id', 'MS-ER7781')->update(['sending_domain' => 'brand.example']);
 
@@ -279,7 +279,7 @@ class GdprEraseTest extends TestCase
     {
         // adam@acme.com, rattaché à la fiche d'alice, a la même adresse masquée, le même bouton HubSpot et
         // souvent le même domaine d'envoi : seule la note de son alerte le distingue, et l'historique de
-        // mailsoar_test_sending_domain mêle ses domaines à ceux d'alice (revue de be82838)
+        // mailsoar_test_sending_domain mêle ses domaines à ceux d'alice (revue de 6122921)
         $this->seedFor('alice@acme.com', '7782');
 
         $this->artisan('gdpr:erase', ['email' => 'alice@acme.com'])
@@ -291,7 +291,7 @@ class GdprEraseTest extends TestCase
     public function test_a_sending_domain_cannot_send_control_bytes_to_the_terminal(): void
     {
         // OutputFormatter::escape() laisse passer ESC : une séquence venue du d= d'une signature DKIM
-        // masquerait ou réécrirait la sortie de l'opérateur (revue de a896e9c)
+        // masquerait ou réécrirait la sortie de l'opérateur (revue de 5f193e2)
         $this->seedFor('alice@acme.com', '7784');
         Test::where('unique_id', 'MS-ER7784')->update(['sending_domain' => "x\e[8m.example"]);
 
@@ -303,7 +303,7 @@ class GdprEraseTest extends TestCase
     public function test_a_sending_domain_cannot_send_c1_controls_to_the_terminal(): void
     {
         // U+009B (CSI) encodé en UTF-8 : un octet à la fois, la regex C0 le laissait passer, et des
-        // terminaux l'interprètent comme ESC [ (revue de c7a61e0)
+        // terminaux l'interprètent comme ESC [ (revue de 91f7473)
         $this->seedFor('alice@acme.com', '7785');
         Test::where('unique_id', 'MS-ER7785')->update(['sending_domain' => "x\u{9B}8m.example"]);
 
@@ -314,7 +314,7 @@ class GdprEraseTest extends TestCase
 
     public function test_a_sending_domain_cannot_reorder_the_terminal_line(): void
     {
-        // U+202E (bidi) retourne l'affichage du reste de la consigne, sur tout terminal (revue de c7a61e0)
+        // U+202E (bidi) retourne l'affichage du reste de la consigne, sur tout terminal (revue de 91f7473)
         $this->seedFor('alice@acme.com', '7786');
         Test::where('unique_id', 'MS-ER7786')->update(['sending_domain' => "x\u{202E}elpmaxe.com"]);
 
@@ -326,7 +326,7 @@ class GdprEraseTest extends TestCase
     public function test_a_sending_domain_with_console_tags_does_not_break_the_slack_step(): void
     {
         // Le domaine d'envoi peut venir du d= d'une signature DKIM, que l'expéditeur choisit ; affiché sans
-        // échappement, « <fg=zz> » lèverait une exception après l'effacement validé (revue de be82838)
+        // échappement, « <fg=zz> » lèverait une exception après l'effacement validé (revue de 6122921)
         $this->seedFor('alice@acme.com', '7783');
         Test::where('unique_id', 'MS-ER7783')->update(['sending_domain' => '<fg=zz>.example']);
 

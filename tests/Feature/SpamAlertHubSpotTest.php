@@ -249,7 +249,7 @@ class SpamAlertHubSpotTest extends TestCase
     public function test_a_retry_names_the_domain_contact_even_if_the_domain_became_a_webmail(): void
     {
         // La note dépend de la colonne, pas du domaine recalculé : sans elle, gdpr:erase ferait effacer
-        // l'alerte d'un collègue dont le bouton mène à la fiche effacée (revue de a896e9c)
+        // l'alerte d'un collègue dont le bouton mène à la fiche effacée (revue de 5f193e2)
         $this->alert('alice@acme.com');
         $bob = $this->alert('bob@acme.com');
         Test::whereKey($bob->id)->update(['spam_alert_sent_at' => null]);
@@ -262,7 +262,7 @@ class SpamAlertHubSpotTest extends TestCase
 
     public function test_a_retry_names_the_domain_of_the_contact_not_the_subdomain_of_the_address(): void
     {
-        // bob@eu.acme.com rattaché sous acme.com : la reprise nomme la fiche, pas le sous-domaine (revue de c7a61e0)
+        // bob@eu.acme.com rattaché sous acme.com : la reprise nomme la fiche, pas le sous-domaine (revue de 91f7473)
         $this->alert('alice@acme.com');
         $bob = $this->alert('bob@eu.acme.com');
         $this->assertNotNull($bob->fresh()->hubspot_domain_contact_id);
@@ -277,7 +277,7 @@ class SpamAlertHubSpotTest extends TestCase
     public function test_a_retry_without_the_public_suffix_list_does_not_guess_the_domain(): void
     {
         // Le repli à libellés donnerait gouv.fr pour une fiche regroupée sous dgfip.gouv.fr : sans la
-        // liste, la reprise ne nomme pas de domaine (revue de 0e598ef)
+        // liste, la reprise ne nomme pas de domaine (revue de 7410c38)
         $this->alert('alice@dgfip.gouv.fr');
         $bob = $this->alert('bob@dgfip.gouv.fr');
         $this->assertNotNull($bob->fresh()->hubspot_domain_contact_id);
@@ -303,7 +303,7 @@ class SpamAlertHubSpotTest extends TestCase
 
     public function test_a_sending_domain_cannot_ping_the_channel_from_the_notification_text(): void
     {
-        // Le domaine d'envoi peut venir du d= DKIM, sans contrôle : le texte de notification est du mrkdwn (revue de 595b172)
+        // Le domaine d'envoi peut venir du d= DKIM, sans contrôle : le texte de notification est du mrkdwn (revue de 523c0cd)
         $test = $this->scenario(['spam'], 'MS-HSPING', '<!channel>', 'alice@acme.com');
         app(SpamAlertService::class)->handle($test);
 
@@ -315,7 +315,7 @@ class SpamAlertHubSpotTest extends TestCase
     public function test_an_alert_whose_test_was_erased_meanwhile_sends_nothing(): void
     {
         // gdpr:erase passe entre la réservation de l'alerte et la synchro HubSpot (pendant l'analyse) :
-        // rien ne doit recréer la fiche de l'adresse effacée, ni partir dans Slack (revue de 4b25564)
+        // rien ne doit recréer la fiche de l'adresse effacée, ni partir dans Slack (revue de b46015f)
         $real = app(ComplianceScoreService::class);
         $this->partialMock(ComplianceScoreService::class, fn ($mock) => $mock->shouldReceive('analyze')
             ->andReturnUsing(function (Test $test) use ($real) {
@@ -336,7 +336,7 @@ class SpamAlertHubSpotTest extends TestCase
     public function test_a_last_attempt_held_back_by_an_erasure_posts_nothing(): void
     {
         // gdpr:erase tient le verrou pendant sa recherche HubSpot, les tests déjà effacés : le dernier essai
-        // ne doit pas demander dans Slack de ressaisir à la main la personne effacée (revue de e723177)
+        // ne doit pas demander dans Slack de ressaisir à la main la personne effacée (revue de 7bfe2b5)
         $real = app(ComplianceScoreService::class);
         $this->partialMock(ComplianceScoreService::class, fn ($mock) => $mock->shouldReceive('analyze')
             ->andReturnUsing(function (Test $test) use ($real) {
@@ -359,7 +359,7 @@ class SpamAlertHubSpotTest extends TestCase
 
     public function test_an_alert_whose_test_was_erased_before_its_claim_says_so(): void
     {
-        // Effacé entre le calcul du taux et la réservation : « erased », pas « already_sent » (revue de e723177)
+        // Effacé entre le calcul du taux et la réservation : « erased », pas « already_sent » (revue de 7bfe2b5)
         $alice = $this->scenario(['spam'], 'MS-HSERA3', 'brand.example', 'alice@acme.com');
         $erased = false;
         DB::connection()->beforeExecuting(function (string $sql) use ($alice, &$erased) {
@@ -376,7 +376,7 @@ class SpamAlertHubSpotTest extends TestCase
     public function test_a_failed_link_write_after_the_sync_does_not_ask_for_a_manual_entry(): void
     {
         // La fiche est écrite dans HubSpot, seul le lien local échoue : la note « add the lead manually »
-        // ferait saisir un doublon (revue de 487d67c)
+        // ferait saisir un doublon (revue de b569fbe)
         DB::connection()->beforeExecuting(function (string $sql, array $bindings) {
             if (str_starts_with($sql, 'update "tests" set "hubspot_contact_id"')) {
                 throw new QueryException('pgsql', $sql, $bindings, new \PDOException('serialization failure'));

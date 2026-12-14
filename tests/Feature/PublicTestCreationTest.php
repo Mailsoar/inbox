@@ -92,7 +92,7 @@ class PublicTestCreationTest extends TestCase
     public function test_a_session_language_outside_fr_and_en_is_ignored(): void
     {
         // Les écrivains de la session comparaient en mode lâche : un JSON {"lang": true} y laissait
-        // true, que store() passait tel quel à setLocale (revue de 2c0b6c6)
+        // true, que store() passait tel quel à setLocale (revue de 9db698a)
         config(['services.recaptcha.secret' => 'secret', 'services.recaptcha.site_key' => 'site']);
         Http::fake(['www.google.com/*' => Http::response(['success' => false])]);
 
@@ -105,7 +105,7 @@ class PublicTestCreationTest extends TestCase
     public function test_the_page_language_becomes_the_test_language(): void
     {
         // Le vrai TestService enregistre app()->getLocale() : la langue du test, donc le propriétaire
-        // HubSpot du lead et la langue du consentement, suit la page ; avant 2c0b6c6 tout était « en »
+        // HubSpot du lead et la langue du consentement, suit la page ; avant 9db698a tout était « en »
         // (T-081 : à annoncer aux commerciaux)
         config(['mailsoar.default_test_size' => 1]);
         EmailAccount::create(['email' => 'seed@example.com', 'provider' => 'gmail', 'account_type' => 'b2c', 'is_active' => true]);
@@ -120,7 +120,7 @@ class PublicTestCreationTest extends TestCase
 
     public function test_an_unreadable_quota_counter_refuses_and_is_logged(): void
     {
-        // Un compteur illisible refuse (T-035), mais plus en silence (revue de 2c0b6c6)
+        // Un compteur illisible refuse (T-035), mais plus en silence (revue de 9db698a)
         Log::spy();
         $this->assertSame(0, VerificationRateLimit::getRemaining('unknown', 'acme.com'));
         Log::shouldHaveReceived('error')->withArgs(fn ($message, $context) => str_contains($message, 'quota')
@@ -375,7 +375,7 @@ class PublicTestCreationTest extends TestCase
 
     public function test_an_ip_address_literal_is_refused(): void
     {
-        // x@[1.2.3.4] passait filter_var et n'avait aucun domaine : hors du quota par domaine (revue de dfec56b)
+        // x@[1.2.3.4] passait filter_var et n'avait aucun domaine : hors du quota par domaine (revue de 9e22197)
         $this->successfulCreation();
 
         foreach (['x@[1.2.3.4]', 'y@[IPv6:::1]'] as $email) {
@@ -454,7 +454,7 @@ class PublicTestCreationTest extends TestCase
             'verified_at' => now(), 'verified_user_agent' => 'Symfony',
         ])->get(route('test.my-tests-authenticated'))
             ->assertOk()->assertViewHas('quotaRemaining', 0)->assertViewHas('quotaLimit', 3)
-            // Le quota partagé par le domaine est nommé : « 0 / 3 » seul ne dit pas pourquoi (revue de dfec56b)
+            // Le quota partagé par le domaine est nommé : « 0 / 3 » seul ne dit pas pourquoi (revue de 9e22197)
             ->assertSee(__('messages.my_tests.quota_scope_domain'));
     }
 

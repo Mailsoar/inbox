@@ -36,7 +36,7 @@ class ValidEmailProvider implements Rule
         }
 
         // Littéral d'adresse IP (x@[1.2.3.4]) : accepté par filter_var, mais sans domaine, donc hors du
-        // quota par domaine (revue de dfec56b) ; aucun vrai testeur n'en saisit
+        // quota par domaine (revue de 9e22197) ; aucun vrai testeur n'en saisit
         if (str_starts_with(EmailHelper::domainOf($value), '[')) {
             $this->reason = 'Format d\'email invalide';
 
